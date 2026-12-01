@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:serlink/core/failure/app_failure.dart';
 import 'package:serlink/features/settings/application/app_language_settings.dart';
+import 'package:serlink/features/snippets/application/snippet_write_service.dart';
+import 'package:serlink/features/sync/application/sync_exceptions.dart';
 import 'package:serlink/features/vault/application/vault_service.dart';
 import 'package:serlink/l10n/l10n.dart';
 
@@ -188,6 +190,97 @@ void main() {
         failure,
       ),
       'Custom error.',
+    );
+  });
+
+  test('localizes all vault, snippet, sync, and system-locale exceptions', () {
+    final l10n = lookupSerlinkLocalizations(AppLanguage.english);
+    expect(lookupSerlinkLocalizations(AppLanguage.system), isNotNull);
+
+    expect(localizedVaultExceptionMessage(l10n, 'plain-error'), 'plain-error');
+    for (final code in [
+      'vault.invalid_passphrase',
+      'vault.invalid_recovery_key',
+      'vault.invalid_recovery_key_format',
+      'vault.local_unlock_not_enabled',
+      'vault.local_unlock_failed',
+      'vault.local_unlock_unavailable',
+      'vault.empty_passphrase',
+      'vault_backup.missing_header',
+      'vault.unknown_code',
+    ]) {
+      expect(
+        localizedVaultExceptionMessage(l10n, VaultException(code, 'fallback')),
+        isNotEmpty,
+        reason: code,
+      );
+    }
+
+    expect(
+      localizedSnippetWriteExceptionMessage(l10n, 'plain-snippet-error'),
+      'plain-snippet-error',
+    );
+    for (final code in [
+      'snippet.name_required',
+      'snippet.command_required',
+      'snippet.not_found',
+      'snippet.other',
+    ]) {
+      expect(
+        localizedSnippetWriteExceptionMessage(
+          l10n,
+          SnippetWriteException(code, 'fallback'),
+        ),
+        isNotEmpty,
+        reason: code,
+      );
+    }
+
+    expect(
+      localizedSyncRunExceptionMessage(l10n, 'plain-sync-error'),
+      'plain-sync-error',
+    );
+    for (final code in [
+      'sync.vault_header_missing',
+      'sync.remote_manifest_unavailable',
+      'sync.remote_manifest_missing',
+      'sync.remote_manifest_wrong_vault',
+      'sync.remote_manifest_invalid',
+      'sync.remote_manifest_mismatch',
+      'sync.remote_protocol_unsupported',
+      'sync.remote_vault_schema_unsupported',
+      'sync.remote_header_missing',
+      'sync.remote_header_invalid',
+      'sync.remote_reset_marker_invalid',
+      'sync.provider.conflict',
+      'sync.remote_vault_reset',
+      'sync.conflict_merge_empty',
+      'sync.conflict.record_missing',
+      'sync.vault_locked',
+      'sync.local_unhealthy',
+      'sync.provider_missing',
+      'sync.staged_snapshot_provider_invalid',
+      'sync.other',
+    ]) {
+      expect(
+        localizedSyncRunExceptionMessage(
+          l10n,
+          SyncRunException(code, 'fallback'),
+        ),
+        isNotEmpty,
+        reason: code,
+      );
+    }
+
+    expect(
+      localizedSessionFailureMessage(
+        l10n,
+        const AppFailure(
+          code: 'ssh_auth.agent_ambiguous',
+          message: 'fallback',
+        ),
+      ),
+      l10n.sshAuthAgentAmbiguousMessage,
     );
   });
 }

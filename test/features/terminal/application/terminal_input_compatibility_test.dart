@@ -327,6 +327,14 @@ void main() {
     final config = args[1]! as Map<String, Object?>;
 
     expect(config['viewId'], isNotNull);
+    expect(
+      config['smartDashesType'],
+      SmartDashesType.disabled.index.toString(),
+    );
+    expect(
+      config['smartQuotesType'],
+      SmartQuotesType.disabled.index.toString(),
+    );
     await tester.pump(const Duration(milliseconds: 400));
   });
 

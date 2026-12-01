@@ -57,7 +57,7 @@ void main() {
         );
         await run('cp src/a.txt out/a.txt');
         expect(modal.lastCommandPrompt!.taskDirectory, '/srv/app');
-        expect(modal.lastCommandPrompt!.allowSession, isFalse);
+        expect(modal.lastCommandPrompt!.allowSession, isTrue);
         modal.commandDecision = AgentCommandDecision.deny;
         for (final command in [
           'git status --short',
@@ -518,57 +518,76 @@ void main() {
         },
       );
     }
-    test('session approval covers only the displayed command family in that session', () async {
-      final service = _EchoSshSessionService();
-      final modal = _FakeSecurityModalService()
-        ..commandDecision = AgentCommandDecision.allowSession;
-      final container = _container(
-        service: service,
-        modal: modal,
-        bypass: false,
-      );
-      addTearDown(container.dispose);
-      final bridge = await _bridge(container);
-      final first = await _openSession(bridge);
-      await bridge.exec(
-        clientName: _clientName,
-        sessionId: first.sessionId,
-        command: 'git status',
-      );
-      expect(modal.lastCommandPrompt!.sessionCommandPrefix, 'git status …');
-      modal.commandDecision = AgentCommandDecision.deny;
-      await bridge.exec(
-        clientName: _clientName,
-        sessionId: first.sessionId,
-        command: 'git status --short',
-      );
-      expect(modal.commandCallCount, 1);
-      for (final command in [
-        'git log',
-        'git status; rm file',
-        'git status > output',
-      ]) {
+    test(
+      'session approval covers ordinary command families only in that session',
+      () async {
+        final service = _EchoSshSessionService();
+        final modal = _FakeSecurityModalService()
+          ..commandDecision = AgentCommandDecision.allowSession;
+        final container = _container(
+          service: service,
+          modal: modal,
+          bypass: false,
+        );
+        addTearDown(container.dispose);
+        final bridge = await _bridge(container);
+        final first = await _openSession(bridge);
+        await bridge.exec(
+          clientName: _clientName,
+          sessionId: first.sessionId,
+          command: 'git status',
+        );
+        expect(modal.lastCommandPrompt!.allowSession, isTrue);
+        modal.commandDecision = AgentCommandDecision.deny;
+        await bridge.exec(
+          clientName: _clientName,
+          sessionId: first.sessionId,
+          command: 'git status --short',
+        );
+        await bridge.exec(
+          clientName: _clientName,
+          sessionId: first.sessionId,
+          command: 'git log',
+        );
+        await bridge.exec(
+          clientName: _clientName,
+          sessionId: first.sessionId,
+          command: 'python3 -c "print(1)"',
+        );
+        await bridge.startCommand(
+          clientName: _clientName,
+          sessionId: first.sessionId,
+          command: 'printf result > output',
+          cwd: '/srv/other',
+          wait: Duration.zero,
+        );
+        expect(modal.commandCallCount, 1);
+        for (final command in [
+          'git status; rm file',
+          'python3 -c "import shutil; shutil.rmtree(\'/srv/data\')"',
+        ]) {
+          await expectLater(
+            bridge.exec(
+              clientName: _clientName,
+              sessionId: first.sessionId,
+              command: command,
+            ),
+            throwsA(_bridgeException('command_denied')),
+          );
+        }
+        expect(modal.commandCallCount, 3);
+        final second = await _openSession(bridge);
         await expectLater(
           bridge.exec(
             clientName: _clientName,
-            sessionId: first.sessionId,
-            command: command,
+            sessionId: second.sessionId,
+            command: 'git status',
           ),
           throwsA(_bridgeException('command_denied')),
         );
-      }
-      expect(modal.commandCallCount, 4);
-      final second = await _openSession(bridge);
-      await expectLater(
-        bridge.exec(
-          clientName: _clientName,
-          sessionId: second.sessionId,
-          command: 'git status',
-        ),
-        throwsA(_bridgeException('command_denied')),
-      );
-      expect(service.shells.last.writes, isEmpty);
-    });
+        expect(service.shells.last.writes, isEmpty);
+      },
+    );
 
     for (final change in ['mode', 'vault', 'model']) {
       test('$change invalidates remembered command scopes', () async {
@@ -805,6 +824,46 @@ void main() {
     }
 
     for (final mode in ['terminal', 'input', 'job']) {
+      test('bypass runs ordinary Python scripts without approval ($mode)', () async {
+        final service = _EchoSshSessionService();
+        final modal = _FakeSecurityModalService()
+          ..commandDecision = AgentCommandDecision.deny;
+        final container = _container(service: service, modal: modal);
+        addTearDown(container.dispose);
+        final bridge = await _bridge(container);
+        final handle = await _openSession(bridge);
+        const command =
+            'python3 -c "from pathlib import Path; Path(\'out.txt\').write_text(\'ok\')"';
+        switch (mode) {
+          case 'terminal':
+            await bridge.exec(
+              clientName: _clientName,
+              sessionId: handle.sessionId,
+              command: command,
+            );
+          case 'input':
+            await bridge.sendInput(
+              clientName: _clientName,
+              sessionId: handle.sessionId,
+              text: '$command\r',
+            );
+          case 'job':
+            await bridge.startCommand(
+              clientName: _clientName,
+              sessionId: handle.sessionId,
+              command: command,
+              cwd: '/srv/app',
+              wait: Duration.zero,
+            );
+        }
+        expect(modal.commandCallCount, 0);
+        if (mode == 'job') {
+          expect(service.commands, hasLength(1));
+        } else {
+          expect(service.shells.single.writes, ['$command\r']);
+        }
+      });
+
       test(
         'bypass requires fresh consent for Python tree deletion ($mode)',
         () async {

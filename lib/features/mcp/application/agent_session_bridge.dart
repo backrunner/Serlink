@@ -26,7 +26,6 @@ import 'mcp_command_job.dart';
 import '../domain/agent_grant.dart';
 import '../domain/agent_session.dart';
 import '../domain/command_risk.dart';
-import '../domain/command_approval_scope.dart';
 import '../domain/command_task_scope.dart';
 import 'mcp_authorization_service.dart';
 import 'command_decision_guard.dart';
@@ -62,16 +61,15 @@ class _AgentSessionEntry {
   Future<void> inputQueue = Future<void>.value();
   bool hasUnsubmittedInput = false;
   int inputGeneration = 0;
-  final commandScopes = <CommandApprovalScope>[];
+  bool ordinaryCommandsAllowed = false;
   CommandTaskScope? taskScope;
+  ({bool isolatedShell, String? cwd})? taskScopeContext;
   ({
     String approvalRevision,
     String? modelRevision,
     int vaultGeneration,
     int approvalGeneration,
     int? modelGeneration,
-    bool isolatedShell,
-    String? cwd,
   })?
   commandScopeContext;
 }
@@ -1605,7 +1603,7 @@ class AgentSessionBridge {
     if (!isolatedShell && utf8.encode(command).length > 8192) {
       throw const McpBridgeException('command_requires_job_mode');
     }
-    final assessment = _riskPolicy.assess(command);
+    final assessment = _riskPolicy.assess(command, destructiveOnly: true);
     if (assessment.level == CommandRiskLevel.blocked) {
       throw McpBridgeException('command_blocked', assessment.matchedRule);
     }
@@ -1639,13 +1637,16 @@ class AgentSessionBridge {
       vaultGeneration: vaultGeneration,
       approvalGeneration: approvalGeneration,
       modelGeneration: modelGeneration,
-      isolatedShell: isolatedShell,
-      cwd: cwd,
     );
     if (entry.commandScopeContext != scopeContext) {
-      entry.commandScopes.clear();
+      entry.ordinaryCommandsAllowed = false;
       entry.taskScope = null;
       entry.commandScopeContext = scopeContext;
+    }
+    final taskContext = (isolatedShell: isolatedShell, cwd: cwd);
+    if (entry.taskScopeContext != taskContext) {
+      entry.taskScope = null;
+      entry.taskScopeContext = taskContext;
     }
     // Session grants waive only ordinary approval. Hard blocks, fresh model
     // judgments and dangerous-command confirmation always run first.
@@ -1653,24 +1654,15 @@ class AgentSessionBridge {
     // A project grant may cover known ordinary file writes, never deletion,
     // opaque evaluation, system changes, or any hard block. The model already
     // assessed this exact source above, even when a task grant is remembered.
-    final taskEligible =
-        ordinary ||
-        {
-          'file_overwrite',
-          'output_redirection',
-        }.contains(assessment.matchedRule);
-    final task = isolatedShell && taskEligible
+    final task = isolatedShell && ordinary
         ? CommandTaskScope.fromCommand(command, cwd)
         : null;
     if (task != null && entry.taskScope?.directory == task.directory) {
       return permit;
     }
-    if (ordinary &&
-        (approval.bypass ||
-            entry.commandScopes.any((scope) => scope.matches(command)))) {
+    if (ordinary && (approval.bypass || entry.ordinaryCommandsAllowed)) {
       return permit;
     }
-    final scope = ordinary ? CommandApprovalScope.fromCommand(command) : null;
     final rule = assessment.matchedRule ?? 'standard_approval';
     final decision = await _securityModalService.confirmAgentCommand(
       AgentCommandPrompt(
@@ -1678,14 +1670,13 @@ class AgentSessionBridge {
         hostDisplayName: entry.hostDisplayName,
         command: command,
         ruleDescription: rule,
-        allowSession: scope != null,
-        sessionCommandPrefix: scope?.label,
+        allowSession: ordinary,
         isolatedShell: isolatedShell,
         workingDirectory: cwd,
         taskDirectory: task?.directory,
       ),
     );
-    if ((decision == AgentCommandDecision.allowSession && scope != null) ||
+    if ((decision == AgentCommandDecision.allowSession && ordinary) ||
         (decision == AgentCommandDecision.allowTask && task != null)) {
       // A cancelled/stale approval must not seed a future session permission.
       await _validateBeforeSend(permit);
@@ -1699,7 +1690,7 @@ class AgentSessionBridge {
       if (decision == AgentCommandDecision.allowTask) {
         entry.taskScope = task;
       } else {
-        entry.commandScopes.add(scope!);
+        entry.ordinaryCommandsAllowed = true;
       }
     } else if (decision != AgentCommandDecision.allowOnce) {
       throw McpBridgeException('command_denied', rule);

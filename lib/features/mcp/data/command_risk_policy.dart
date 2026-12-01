@@ -24,7 +24,10 @@ class CommandRiskPolicy {
   /// risk rules; unmatched commands already qualify for bypass without them.
   final List<RegExp> additionalSafePatterns;
 
-  CommandRiskAssessment assess(String command) {
+  /// [destructiveOnly] is the agent execution policy: syntax such as Python,
+  /// shell expansion and file redirection alone does not require confirmation.
+  /// The default retains the conservative classification for other callers.
+  CommandRiskAssessment assess(String command, {bool destructiveOnly = false}) {
     final steps = literalShellSteps(command);
     if (steps != null &&
         steps.every(
@@ -71,11 +74,13 @@ class CommandRiskPolicy {
         (step) => step.outputPaths.any((path) => path != '/dev/null'),
       );
       return CommandRiskAssessment(
-        level: replacesFile || redirected
+        level: !destructiveOnly && (replacesFile || redirected)
             ? CommandRiskLevel.needsConfirm
             : CommandRiskLevel.safe,
         command: command,
-        matchedRule: replacesFile
+        matchedRule: destructiveOnly
+            ? null
+            : replacesFile
             ? 'file_overwrite'
             : redirected
             ? 'output_redirection'
@@ -98,8 +103,32 @@ class CommandRiskPolicy {
     }
     // Never discard arguments from a pipeline that may feed xargs, a shell or
     // another evaluator. The original text remains the conservative backstop.
-    final assessment = _assessText(command);
+    final assessment = _assessText(command, destructiveOnly: destructiveOnly);
     if (assessment.level == CommandRiskLevel.safe &&
+        literal != null &&
+        literal.any(
+          (words) => {
+            'rm',
+            'rmdir',
+            'unlink',
+            'shred',
+            'srm',
+            'del',
+            'delete',
+            'erase',
+            'rd',
+            'remove-item',
+            'clear-recyclebin',
+          }.contains(words.first.split('/').last.toLowerCase()),
+        )) {
+      return CommandRiskAssessment(
+        level: CommandRiskLevel.needsConfirm,
+        command: command,
+        matchedRule: 'file_delete',
+      );
+    }
+    if (!destructiveOnly &&
+        assessment.level == CommandRiskLevel.safe &&
         literal != null &&
         literal.any((words) {
           final executable = words.first.split('/').last;
@@ -125,7 +154,10 @@ class CommandRiskPolicy {
     return assessment;
   }
 
-  CommandRiskAssessment _assessText(String command) {
+  CommandRiskAssessment _assessText(
+    String command, {
+    required bool destructiveOnly,
+  }) {
     // Join quoted fragments as a conservative matching view (r''m, 'rm',
     // "/bin/rm"). This may flag quoted prose; it never changes sent bytes.
     final normalized = command
@@ -143,7 +175,14 @@ class CommandRiskPolicy {
     final flattened = normalized.replaceAll(RegExp(r'[\r\n]+'), ' ');
     final statements = normalized.replaceAll(RegExp(r'[\r\n]+'), ';');
     for (final rule in _rules) {
-      if (rule.matches(flattened) || rule.matches(statements)) {
+      if (destructiveOnly && _syntaxReviewRules.contains(rule.id)) continue;
+      // In script bodies, `.unlink()` is an API call rather than the shell's
+      // unlink command. Recursive/bulk API deletion has dedicated rules below.
+      final matches = destructiveOnly && rule.id == 'file_delete'
+          ? _explicitShellDeletion.hasMatch(flattened) ||
+                _explicitShellDeletion.hasMatch(statements)
+          : rule.matches(flattened) || rule.matches(statements);
+      if (matches) {
         return CommandRiskAssessment(
           level: rule.level,
           matchedRule: rule.id,
@@ -157,6 +196,22 @@ class CommandRiskPolicy {
     );
   }
 }
+
+// These describe how code runs, not an observed destructive operation. Bypass
+// and session consent must not turn ordinary scripting into per-command review.
+const _syntaxReviewRules = {
+  'dynamic_execution',
+  'output_redirection',
+  'file_overwrite',
+  'pipe_remote_content_to_shell',
+  'eval_remote_content',
+  'dd_general',
+};
+
+final _explicitShellDeletion = RegExp(
+  r'(?:^|[\s;|&(/])(?:rm|rmdir|unlink|shred|srm|del|delete|erase|rd|Remove-Item|Clear-RecycleBin)(?=\s|$|[;|&])|\bfind\b[^;|]*\s-delete\b|\brsync\b[^;|&]*\s--delete(?:[-=]|\b)',
+  caseSensitive: false,
+);
 
 class _Rule {
   const _Rule(this.id, this.level, this._matcher);

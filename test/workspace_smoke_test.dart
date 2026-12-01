@@ -2381,6 +2381,26 @@ void main() {
     await tester.tap(find.byType(TerminalView));
     await tester.pump(const Duration(milliseconds: 200));
 
+    final terminalView = tester.widget<TerminalView>(find.byType(TerminalView));
+    expect(terminalView.keyboardType, TextInputType.text);
+    final setClientCall = tester.testTextInput.log.lastWhere(
+      (call) => call.method == 'TextInput.setClient',
+    );
+    final setClientConfig =
+        (setClientCall.arguments! as List<Object?>)[1]! as Map<String, Object?>;
+    expect(
+      (setClientConfig['inputType']! as Map<String, Object?>)['name'],
+      'TextInputType.text',
+    );
+    expect(
+      setClientConfig['smartDashesType'],
+      SmartDashesType.disabled.index.toString(),
+    );
+    expect(
+      setClientConfig['smartQuotesType'],
+      SmartQuotesType.disabled.index.toString(),
+    );
+
     final keyboardButton = find.byKey(const ValueKey('terminal-key-keyboard'));
     tester.view.viewInsets = const FakeViewPadding(bottom: 300);
     await tester.pumpAndSettle();

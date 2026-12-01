@@ -14,7 +14,8 @@ Current patches:
 - Paint terminal line backgrounds before foreground glyphs. This prevents
   adjacent colored cells from shaving Nerd Font and Powerline glyph overhangs.
 - Pass the Flutter view id to text input configuration so terminal text input
-  works on Flutter 3.44+ Windows.
+  works on Flutter 3.44+ Windows, and disable iOS smart dashes and smart quotes
+  so standard text keyboards do not rewrite shell flags or quotes.
 - Keep IME/composing text diffs stable when platforms report cumulative editing
   values after a committed composing character.
 - Keep scroll-region buffer lines attached when scroll-up/scroll-down moves

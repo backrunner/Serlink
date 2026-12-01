@@ -1032,7 +1032,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get securityAgentAllowOnceAction => '今回のみ許可';
 
   @override
-  String get securityAgentAllowSessionAction => '同種をセッション中許可';
+  String get securityAgentAllowSessionAction => 'セッション中許可';
 
   @override
   String get hostEditTitle => 'ホストを編集';
@@ -3246,7 +3246,8 @@ class AppLocalizationsJa extends AppLocalizations {
   String get settingsMcpBypassTitle => 'コマンド承認をバイパス';
 
   @override
-  String get settingsMcpBypassDescription => '通常のコマンドは自動実行し、高リスクのコマンドは毎回確認します。';
+  String get settingsMcpBypassDescription =>
+      'コマンドとスクリプトを自動実行し、削除や破壊的な操作を検出した場合に確認します。';
 
   @override
   String get settingsMcpBypassUnavailable => 'コマンド承認設定を読み込みまたは保存できません';
@@ -3280,9 +3281,8 @@ class AppLocalizationsJa extends AppLocalizations {
   String get settingsMcpGuardProviderTerms => 'プロバイダーの規約を見る';
 
   @override
-  String securityAgentSessionScope(String prefix) {
-    return 'このセッションの対象：$prefix';
-  }
+  String get securityAgentSessionScope =>
+      '接続を解放するまで、この接続の通常のコマンドとスクリプトを許可します。削除や破壊的な操作を検出した場合は引き続き確認します。';
 
   @override
   String get securityAgentAllowTaskAction => 'プロジェクトの作業を許可';

@@ -40,7 +40,6 @@ class AgentCommandPrompt {
     required this.command,
     required this.ruleDescription,
     this.allowSession = true,
-    this.sessionCommandPrefix,
     this.isolatedShell = false,
     this.workingDirectory,
     this.taskDirectory,
@@ -52,8 +51,6 @@ class AgentCommandPrompt {
   final String ruleDescription;
   final bool allowSession;
 
-  /// Exact argv prefix (or exact argv) displayed before a session grant.
-  final String? sessionCommandPrefix;
   final bool isolatedShell;
   final String? workingDirectory;
 

@@ -1019,7 +1019,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get securityAgentAllowOnceAction => '仅允许一次';
 
   @override
-  String get securityAgentAllowSessionAction => '本会话允许同类';
+  String get securityAgentAllowSessionAction => '本次会话允许';
 
   @override
   String get hostEditTitle => '编辑主机';
@@ -3200,7 +3200,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsMcpBypassTitle => 'Bypass 命令审批';
 
   @override
-  String get settingsMcpBypassDescription => '自动执行普通命令，高危命令仍需逐次确认';
+  String get settingsMcpBypassDescription => '自动执行命令和脚本，检测到删除及破坏性操作时确认';
 
   @override
   String get settingsMcpBypassUnavailable => '无法读取或保存命令审批设置';
@@ -3234,9 +3234,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsMcpGuardProviderTerms => '查看供应商条款';
 
   @override
-  String securityAgentSessionScope(String prefix) {
-    return '本会话匹配：$prefix';
-  }
+  String get securityAgentSessionScope =>
+      '允许当前连接的普通命令和脚本，直到释放连接。检测到删除及破坏性操作时仍需确认。';
 
   @override
   String get securityAgentAllowTaskAction => '允许项目任务';

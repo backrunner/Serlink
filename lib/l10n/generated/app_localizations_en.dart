@@ -1111,7 +1111,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get securityAgentAllowOnceAction => 'Allow Once';
 
   @override
-  String get securityAgentAllowSessionAction => 'Allow Similar for Session';
+  String get securityAgentAllowSessionAction => 'Allow for Session';
 
   @override
   String get hostEditTitle => 'Edit Host';
@@ -3435,7 +3435,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsMcpBypassDescription =>
-      'Run ordinary commands automatically; confirm high-risk commands each time.';
+      'Run commands and scripts automatically; confirm detected deletion and destructive operations.';
 
   @override
   String get settingsMcpBypassUnavailable =>
@@ -3472,9 +3472,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsMcpGuardProviderTerms => 'View provider terms';
 
   @override
-  String securityAgentSessionScope(String prefix) {
-    return 'Session scope: $prefix';
-  }
+  String get securityAgentSessionScope =>
+      'Allow ordinary commands and scripts on this connection until it is released. Detected deletion and destructive operations still require confirmation.';
 
   @override
   String get securityAgentAllowTaskAction => 'Allow Project Task';

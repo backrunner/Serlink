@@ -111,6 +111,13 @@ Use `serlink_exec` with a complete command. Use `mode: "job"` and an explicit
 until finished and drain `hasMore` pages. Quiet terminal output is not proof of
 completion. Never work around a command rejection by splitting or encoding it.
 
+Bypass runs ordinary commands and scripts, including Python and shell execution,
+without per-command approval. Detected deletion and destructive operations still
+require fresh confirmation. In Standard mode, **Allow for Session** lets the
+user approve ordinary commands across the current connection; it does not waive
+destructive-operation checks or enabled model protection. Session permission ends
+when control is released or access, vault or protection settings change.
+
 For a project task, keep an explicit absolute `cwd` and the same session when
 using job mode. Newer apps can offer **Allow Project Task** in the full command
 dialog for recognized project queries and ordinary file writes. Only the user

@@ -658,7 +658,7 @@ void main() {
   });
 
   testWidgets(
-    'session approval displays the exact family and returns a scoped decision',
+    'session approval discloses connection scope and returns session consent',
     (tester) async {
       final key = GlobalKey<NavigatorState>();
       await tester.pumpWidget(_TestApp(navigatorKey: key));
@@ -669,11 +669,14 @@ void main() {
           hostDisplayName: 'Bastion',
           command: 'git status --short',
           ruleDescription: 'standard_approval',
-          sessionCommandPrefix: 'git status …',
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Session scope: git status …'), findsOneWidget);
+      expect(
+        find.textContaining('on this connection until it is released'),
+        findsOneWidget,
+      );
+      expect(find.text('Allow for Session'), findsOneWidget);
       await tester.tap(
         find.byKey(const ValueKey('agent-command-allow-session')),
       );
@@ -704,7 +707,6 @@ void main() {
             hostDisplayName: 'Bastion',
             command: 'pwd',
             ruleDescription: 'standard_approval',
-            sessionCommandPrefix: 'pwd …',
             isolatedShell: true,
             workingDirectory: '/srv/app',
             taskDirectory: '/srv/app',
@@ -783,7 +785,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Allow Similar for Session'), findsNothing);
+    expect(find.text('Allow for Session'), findsNothing);
     await tester.tap(find.text('Allow Once'));
     await tester.pumpAndSettle();
 

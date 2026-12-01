@@ -1945,7 +1945,7 @@ abstract class AppLocalizations {
   /// No description provided for @securityAgentAllowSessionAction.
   ///
   /// In en, this message translates to:
-  /// **'Allow Similar for Session'**
+  /// **'Allow for Session'**
   String get securityAgentAllowSessionAction;
 
   /// No description provided for @hostEditTitle.
@@ -5941,7 +5941,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsMcpBypassDescription.
   ///
   /// In en, this message translates to:
-  /// **'Run ordinary commands automatically; confirm high-risk commands each time.'**
+  /// **'Run commands and scripts automatically; confirm detected deletion and destructive operations.'**
   String get settingsMcpBypassDescription;
 
   /// No description provided for @settingsMcpBypassUnavailable.
@@ -6007,8 +6007,8 @@ abstract class AppLocalizations {
   /// No description provided for @securityAgentSessionScope.
   ///
   /// In en, this message translates to:
-  /// **'Session scope: {prefix}'**
-  String securityAgentSessionScope(String prefix);
+  /// **'Allow ordinary commands and scripts on this connection until it is released. Detected deletion and destructive operations still require confirmation.'**
+  String get securityAgentSessionScope;
 
   /// No description provided for @securityAgentAllowTaskAction.
   ///

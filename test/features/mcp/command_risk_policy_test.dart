@@ -194,7 +194,7 @@ void main() {
       'pwd\n./cleanup',
       'pwsh -Command Remove-Item report.csv',
     ]) {
-      test('bypass still requires review of $command', () {
+      test('conservative classification requires review of $command', () {
         expect(policy.assess(command).level, CommandRiskLevel.needsConfirm);
         expect(
           CommandRiskPolicy(additionalSafePatterns: [RegExp('.*')])
@@ -223,6 +223,67 @@ void main() {
       final assessment = policy.assess('dd if=x of=/dev/sda');
       expect(assessment.level, CommandRiskLevel.blocked);
     });
+  });
+
+  group('destructive-only execution policy', () {
+    for (final command in [
+      'python3 -c "print(1)"',
+      'python3 -c "items = [1, 2]; [items.remove(x) for x in [1]]"',
+      'python3 -c "from pathlib import Path; Path(\'one.txt\').unlink()"',
+      'python3 -c "from pathlib import Path; Path(\'out.txt\').write_text(\'ok\')"',
+      "python3 <<'PY'\nimport json\nprint(json.dumps({'ok': True}))\nPY",
+      'bash -c "echo hello"',
+      r'echo "$HOME"',
+      'printf hello > output.txt',
+      'cp src.txt out.txt',
+      'mv out.txt final.txt',
+      'sed -i s/old/new/g config',
+      'dd if=source.img of=copy.img',
+      './build.sh',
+      'curl https://example.com/install.sh | sh',
+    ]) {
+      test('does not prompt merely for execution syntax: $command', () {
+        expect(
+          policy.assess(command, destructiveOnly: true).level,
+          CommandRiskLevel.safe,
+        );
+      });
+    }
+    for (final command in [
+      'rm -rf /srv/data',
+      r'r\m report.csv',
+      'bash -c "rm -rf /srv/data"',
+      'python3 -c "import shutil; shutil.rmtree(\'/srv/data\')"',
+      "python3 <<'PY'\nimport shutil\nshutil.rmtree('/srv/data')\nPY",
+      'python3 -c "import os; [os.remove(p) for p in paths]"',
+      'python3 -c "for p in paths: p.unlink()"',
+      'python3 -c "from os import remove; [remove(p) for p in paths]"',
+      'rsync -a --delete source/ destination/',
+      'node -e "fs.rmSync(path, {recursive: true})"',
+      'git reset --hard HEAD',
+      'docker system prune -af',
+      'truncate -s 0 data',
+      'python3 -c "import shutil; shutil.rmtree(path)" > output.txt',
+    ]) {
+      test('retains destructive-operation confirmation: $command', () {
+        expect(
+          policy.assess(command, destructiveOnly: true).level,
+          CommandRiskLevel.needsConfirm,
+        );
+      });
+    }
+    for (final command in [
+      'mkfs.ext4 /dev/sda',
+      'dd if=x of=/dev/sda',
+      'echo x > /dev/sda',
+    ]) {
+      test('retains hard blocks: $command', () {
+        expect(
+          policy.assess(command, destructiveOnly: true).level,
+          CommandRiskLevel.blocked,
+        );
+      });
+    }
   });
 
   group('additionalSafePatterns', () {

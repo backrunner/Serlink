@@ -832,11 +832,10 @@ class _AgentCommandDialogState extends State<_AgentCommandDialog> {
                   ],
                 ),
               ],
-              if (prompt.allowSession &&
-                  prompt.sessionCommandPrefix != null) ...[
+              if (prompt.allowSession) ...[
                 const SizedBox(height: 12),
                 Text(
-                  l10n.securityAgentSessionScope(prompt.sessionCommandPrefix!),
+                  l10n.securityAgentSessionScope,
                   style: Theme.of(context).textTheme.bodySmall
                       ?.copyWith(color: context.tokens.textSecondary),
                 ),

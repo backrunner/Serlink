@@ -1,7 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 import 'package:serlink/app/app_dependencies.dart';
 import 'package:serlink/features/settings/application/ssh_config_import_settings.dart';
 
@@ -83,6 +87,62 @@ void main() {
 
       expect((await repository.read()).autoImport, isTrue);
       expect(container.read(appSshConfigAutoImportProvider).value, isTrue);
+    },
+  );
+
+  test(
+    'FileSshConfigImportSettingsRepository persists, normalizes, and handles corrupt files',
+    () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      final tempDir = await Directory.systemTemp.createTemp('serlink-ssh-cfg-');
+      addTearDown(() async {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(
+              const MethodChannel('plugins.flutter.io/path_provider'),
+              null,
+            );
+        await tempDir.delete(recursive: true);
+      });
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+            const MethodChannel('plugins.flutter.io/path_provider'),
+            (call) async => tempDir.path,
+          );
+
+      const repo = FileSshConfigImportSettingsRepository();
+      final initial = await repo.read();
+      expect(initial.autoImport, isFalse);
+      expect(initial.initialScanCompleted, isFalse);
+      expect(initial.observedAliases, isEmpty);
+
+      await repo.save(
+        const SshConfigImportSettings(
+          autoImport: true,
+          initialScanCompleted: true,
+          observedAliases: {'Prod', ' alpha ', ''},
+        ),
+      );
+      final loaded = await repo.read();
+      expect(loaded.autoImport, isTrue);
+      expect(loaded.initialScanCompleted, isTrue);
+      expect(loaded.observedAliases, {'alpha', 'prod'});
+
+      // Concurrent updates serialize cleanly.
+      await Future.wait([
+        repo.update((s) => s.copyWith(observedAliases: {...s.observedAliases, 'beta'})),
+        repo.update((s) => s.copyWith(observedAliases: {...s.observedAliases, 'gamma'})),
+      ]);
+      final merged = await repo.read();
+      expect(merged.observedAliases, {'alpha', 'beta', 'gamma', 'prod'});
+
+      // Corrupt JSON falls back to defaults.
+      final file = File(p.join(tempDir.path, 'Serlink', 'ssh-config-import.json'));
+      await file.writeAsString('{broken');
+      expect((await repo.read()).autoImport, isFalse);
+
+      // Non-Map JSON falls back to defaults.
+      await file.writeAsString(jsonEncode(['not-a-map']));
+      expect((await repo.read()).autoImport, isFalse);
     },
   );
 }

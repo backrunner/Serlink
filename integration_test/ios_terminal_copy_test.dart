@@ -10,7 +10,7 @@ import 'package:xterm/xterm.dart';
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('iOS copies a touch selection to the system clipboard', (
+  testWidgets('iOS copies selected text and pastes at the terminal cursor', (
     tester,
   ) async {
     final reports = <String>[];
@@ -96,6 +96,32 @@ void main() {
     await tester.tap(copy);
     await tester.pumpAndSettle();
     expect((await Clipboard.getData(Clipboard.kTextPlain))?.text, '第二');
+
+    final paste = find.text('Paste');
+    await tester.longPressAt(
+      cell(terminal.buffer.cursorX, terminal.buffer.absoluteCursorY),
+    );
+    await tester.pumpAndSettle();
+    expect(paste, findsOneWidget);
+    expect(copy, findsNothing);
+    expect(endHandle, findsNothing);
+    expect(view.currentState!.hasInputConnection, isFalse);
+    expect(reports, isEmpty);
+    await tester.tap(paste);
+    await tester.pumpAndSettle();
+    expect(reports, ['第二']);
+    expect(paste, findsNothing);
+    reports.clear();
+
+    // Moving the shell cursor invalidates a paste menu opened at the old prompt.
+    await tester.longPressAt(
+      cell(terminal.buffer.cursorX + 2, terminal.buffer.absoluteCursorY),
+    );
+    await tester.pumpAndSettle();
+    expect(paste, findsOneWidget);
+    terminal.write('\r\nnew prompt> ');
+    await tester.pumpAndSettle();
+    expect(paste, findsNothing);
 
     await tester.tapAt(cell(2, 0));
     await tester.pump(kDoubleTapTimeout + const Duration(milliseconds: 50));

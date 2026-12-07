@@ -684,6 +684,60 @@ void main() {
     );
   });
 
+  testWidgets(
+    'Android cursor long press waits for Paste and excludes read-only terminals',
+    (tester) async {
+      final reports = <String>[];
+      final terminal = Terminal(onOutput: reports.add);
+      final view = GlobalKey<TerminalViewState>();
+      var pasteCount = 0;
+      Widget app({bool readOnly = false}) => MaterialApp(
+        home: Scaffold(
+          body: TerminalView(
+            terminal,
+            key: view,
+            readOnly: readOnly,
+            deferKeyboardActivation: true,
+            onPaste: () async {
+              pasteCount++;
+            },
+          ),
+        ),
+      );
+      await tester.pumpWidget(app());
+      terminal.write('\x1b[?1000h\x1b[?1006hprompt> ');
+      await tester.pump();
+      final render = view.currentState!.renderTerminal;
+      final cursor = render.localToGlobal(
+        render.getOffset(CellOffset(terminal.buffer.cursorX, 0)) +
+            render.cellSize.center(Offset.zero),
+      );
+      final paste = find.text('Paste');
+      await tester.longPressAt(cursor);
+      await tester.pumpAndSettle();
+      expect(paste, findsOneWidget);
+      expect(pasteCount, 0);
+      expect(reports, isEmpty);
+      expect(tester.testTextInput.isVisible, isFalse);
+      await tester.tap(paste);
+      await tester.pumpAndSettle();
+      expect(pasteCount, 1);
+      expect(paste, findsNothing);
+
+      await tester.longPressAt(cursor);
+      await tester.pumpAndSettle();
+      expect(paste, findsOneWidget);
+      await tester.pumpWidget(app(readOnly: true));
+      expect(paste, findsNothing);
+      await tester.longPressAt(cursor);
+      await tester.pumpAndSettle();
+      expect(paste, findsNothing);
+      expect(pasteCount, 1);
+      expect(reports, isEmpty);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
   testWidgets('short and long swipes do not open the keyboard', (tester) async {
     final terminal = Terminal(maxLines: 200)
       ..write([for (var i = 0; i < 80; i += 1) 'line $i\r\n'].join());

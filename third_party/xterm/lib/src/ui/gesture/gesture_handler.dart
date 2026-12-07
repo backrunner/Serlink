@@ -1,6 +1,8 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart'
+    show AdaptiveTextSelectionToolbar, materialTextSelectionControls;
 import 'package:xterm/src/core/buffer/buffer.dart';
 import 'package:xterm/src/core/buffer/cell_offset.dart';
 import 'package:xterm/src/core/mouse/button.dart';
@@ -69,34 +71,47 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
   LongPressStartDetails? _lastLongPressStartDetails;
 
   Buffer? _touchSelectionBuffer;
+  CellOffset? _pasteCell;
+
+  bool get _usesTouchToolbar =>
+      defaultTargetPlatform == TargetPlatform.iOS ||
+      defaultTargetPlatform == TargetPlatform.android ||
+      defaultTargetPlatform == TargetPlatform.fuchsia;
 
   @override
   void didUpdateWidget(TerminalGestureHandler oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.terminalController != oldWidget.terminalController) {
+    if (widget.terminalController != oldWidget.terminalController ||
+        (_pasteCell != null && widget.readOnly)) {
       _touchSelectionBuffer = null;
+      _pasteCell = null;
     }
   }
 
   void _showTouchSelection() {
-    if (defaultTargetPlatform == TargetPlatform.iOS &&
+    if (_usesTouchToolbar &&
         widget.terminalController.selection?.isCollapsed == false) {
-      setState(
-          () => _touchSelectionBuffer = terminalView.widget.terminal.buffer);
+      setState(() {
+        _pasteCell = null;
+        _touchSelectionBuffer = terminalView.widget.terminal.buffer;
+      });
     }
   }
 
   void _hideTouchSelection() {
     if (_touchSelectionBuffer != null) {
-      setState(() => _touchSelectionBuffer = null);
+      setState(() {
+        _touchSelectionBuffer = null;
+        _pasteCell = null;
+      });
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final detector = TerminalGestureDetector(
-      deferTouchTaps: defaultTargetPlatform == TargetPlatform.iOS &&
-          terminalView.widget.deferKeyboardActivation,
+      deferTouchTaps:
+          _usesTouchToolbar && terminalView.widget.deferKeyboardActivation,
       onTapUp: widget.onTapUp,
       onSingleTapUp: onSingleTapUp,
       onTapDown: onTapDown,
@@ -112,7 +127,7 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
       onDoubleTapDown: onDoubleTapDown,
       child: widget.child,
     );
-    if (defaultTargetPlatform != TargetPlatform.iOS) return detector;
+    if (!_usesTouchToolbar) return detector;
     return Stack(
       fit: StackFit.passthrough,
       children: [
@@ -127,6 +142,7 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
               buffer: buffer,
               view: terminalView,
               controller: widget.terminalController,
+              pasteCell: _pasteCell,
               onDismiss: _hideTouchSelection,
             ),
           ),
@@ -226,10 +242,33 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
 
   void onLongPressStart(LongPressStartDetails details) {
     _lastLongPressStartDetails = details;
+    final terminal = terminalView.widget.terminal;
+    final buffer = terminal.buffer;
+    final cell = renderTerminal.getCellOffset(details.localPosition);
+    // The blank space after a prompt is an easier touch target than one cell.
+    if (_usesTouchToolbar &&
+        !widget.readOnly &&
+        terminal.cursorVisibleMode &&
+        cell.y == buffer.absoluteCursorY &&
+        (cell.x == buffer.cursorX ||
+            (cell.x > buffer.cursorX &&
+                buffer.cursorX >= buffer.currentLine.getTrimmedLength()))) {
+      widget.terminalController.clearSelection();
+      setState(() {
+        _pasteCell = CellOffset(buffer.cursorX, buffer.absoluteCursorY);
+        _touchSelectionBuffer = buffer;
+      });
+      return;
+    }
+    _hideTouchSelection();
     renderTerminal.selectWord(details.localPosition);
   }
 
   void onLongPressMoveUpdate(LongPressMoveUpdateDetails details) {
+    if (_pasteCell != null) {
+      if (details.offsetFromOrigin.distance <= kTouchSlop) return;
+      _hideTouchSelection();
+    }
     renderTerminal.selectWord(
       _lastLongPressStartDetails!.localPosition,
       details.localPosition,

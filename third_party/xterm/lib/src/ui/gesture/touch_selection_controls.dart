@@ -8,6 +8,7 @@ class _TerminalTouchSelectionControls extends StatefulWidget {
     required this.scrollController,
     required this.view,
     required this.controller,
+    required this.pasteCell,
     required this.onDismiss,
   });
 
@@ -16,6 +17,7 @@ class _TerminalTouchSelectionControls extends StatefulWidget {
   final ScrollController scrollController;
   final TerminalViewState view;
   final TerminalController controller;
+  final CellOffset? pasteCell;
   final VoidCallback onDismiss;
 
   @override
@@ -41,12 +43,21 @@ class _TerminalTouchSelectionControlsState
 
   void _onOutput() {
     if (widget.terminal.buffer != widget.buffer ||
-        widget.controller.selection == null) {
+        (widget.pasteCell != null
+            ? !_canPaste
+            : widget.controller.selection == null)) {
       widget.onDismiss();
     } else {
       setState(() {});
     }
   }
+
+  bool get _canPaste =>
+      !widget.view.widget.readOnly &&
+      widget.terminal.buffer == widget.buffer &&
+      widget.terminal.cursorVisibleMode &&
+      widget.pasteCell ==
+          CellOffset(widget.buffer.cursorX, widget.buffer.absoluteCursorY);
 
   @override
   Widget build(BuildContext context) {
@@ -55,17 +66,43 @@ class _TerminalTouchSelectionControlsState
           Listenable.merge([widget.controller, widget.scrollController]),
       builder: (context, _) {
         return LayoutBuilder(builder: (context, constraints) {
+          final render = widget.view.renderTerminal;
+          final lineHeight = render.lineHeight;
+          final height = constraints.maxHeight;
+          if (widget.pasteCell case final cell?) {
+            final position = render.getOffset(cell);
+            if (!_canPaste ||
+                position.dy + lineHeight <= 0 ||
+                position.dy >= height) {
+              return const SizedBox.shrink();
+            }
+            return AdaptiveTextSelectionToolbar.buttonItems(
+              anchors: TextSelectionToolbarAnchors(
+                primaryAnchor: position - const Offset(0, 8),
+                secondaryAnchor: position + Offset(0, lineHeight + 8),
+              ),
+              buttonItems: [
+                ContextMenuButtonItem(
+                  type: ContextMenuButtonType.paste,
+                  onPressed: () {
+                    if (_canPaste) {
+                      Actions.invoke(context,
+                          const PasteTextIntent(SelectionChangedCause.toolbar));
+                    }
+                    widget.onDismiss();
+                  },
+                ),
+              ],
+            );
+          }
           final range = widget.controller.selection?.normalized;
           if (widget.terminal.buffer != widget.buffer ||
               range == null ||
               range.isCollapsed) {
             return const SizedBox.shrink();
           }
-          final render = widget.view.renderTerminal;
           final start = render.getOffset(range.begin);
           final end = render.getOffset(range.end);
-          final lineHeight = render.lineHeight;
-          final height = constraints.maxHeight;
           if (end.dy + lineHeight <= 0 || start.dy >= height) {
             return const SizedBox.shrink();
           }
@@ -74,7 +111,7 @@ class _TerminalTouchSelectionControlsState
             _handle(start, startHandle: true),
             _handle(end, startHandle: false),
             if (_dragOffset == null)
-              CupertinoAdaptiveTextSelectionToolbar.buttonItems(
+              AdaptiveTextSelectionToolbar.buttonItems(
                 anchors: TextSelectionToolbarAnchors(
                   primaryAnchor: Offset(midX, start.dy.clamp(0, height) - 8),
                   secondaryAnchor:
@@ -106,7 +143,9 @@ class _TerminalTouchSelectionControlsState
     final type = startHandle
         ? TextSelectionHandleType.left
         : TextSelectionHandleType.right;
-    final controls = cupertinoTextSelectionControls;
+    final controls = defaultTargetPlatform == TargetPlatform.iOS
+        ? cupertinoTextSelectionControls
+        : materialTextSelectionControls;
     final origin = cell +
         Offset(0, lineHeight) -
         controls.getHandleAnchor(type, lineHeight);

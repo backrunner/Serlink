@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
@@ -68,6 +69,9 @@ class _TerminalGestureDetectorState extends State<TerminalGestureDetector> {
   bool _deferTouch(PointerDeviceKind? kind) =>
       widget.deferTouchTaps && kind == PointerDeviceKind.touch;
 
+  bool get _waitForDoubleTap =>
+      widget.deferTouchTaps && defaultTargetPlatform == TargetPlatform.iOS;
+
   @override
   void dispose() {
     _doubleTapTimer?.cancel();
@@ -81,13 +85,14 @@ class _TerminalGestureDetectorState extends State<TerminalGestureDetector> {
   // The down handler is force-run on success of a single tap and optimistically
   // run before a long press success.
   void _handleTapDown(TapDownDetails details) {
+    _isDoubleTap = false;
     if (_deferTouch(details.kind)) {
       // A press that becomes a selection must not send a click to the TUI.
       _touchDown = details;
-      return;
+      if (_waitForDoubleTap) return;
+    } else {
+      widget.onTapDown?.call(details);
     }
-    _isDoubleTap = false;
-    widget.onTapDown?.call(details);
 
     if (_doubleTapTimer != null &&
         _isWithinDoubleTapTolerance(details.globalPosition)) {
@@ -105,9 +110,11 @@ class _TerminalGestureDetectorState extends State<TerminalGestureDetector> {
     if (_deferTouch(details.kind)) {
       final down = _touchDown;
       _touchDown = null;
-      if (down != null) widget.onTapDown?.call(down);
-      widget.onSingleTapUp?.call(details);
-      return;
+      if (down != null && !_isDoubleTap) widget.onTapDown?.call(down);
+      if (_waitForDoubleTap) {
+        widget.onSingleTapUp?.call(details);
+        return;
+      }
     }
     if (!_isDoubleTap) {
       _doubleTapTimer?.cancel();
@@ -150,7 +157,7 @@ class _TerminalGestureDetectorState extends State<TerminalGestureDetector> {
       },
     );
 
-    if (widget.deferTouchTaps) {
+    if (_waitForDoubleTap) {
       gestures[DoubleTapGestureRecognizer] =
           GestureRecognizerFactoryWithHandlers<DoubleTapGestureRecognizer>(
         () => DoubleTapGestureRecognizer(

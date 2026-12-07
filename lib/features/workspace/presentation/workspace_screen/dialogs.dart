@@ -9,6 +9,12 @@ const double _dialogWidthManagement = 688;
 const double _dialogWidthWide = 728;
 const double _dialogWidthReview = 868;
 
+const _mobileFormDialogStyle = FDialogStyleDelta.delta(
+  insetPadding: EdgeInsetsGeometryDelta.value(
+    EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+  ),
+);
+
 double _adaptiveDialogWidth(BuildContext context, double preferredWidth) {
   final width = MediaQuery.sizeOf(context).width;
   final horizontalMargin = width < 600 ? 32.0 : 96.0;
@@ -202,7 +208,7 @@ class _DialogSection extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: EdgeInsets.all(context.usesTouchControls ? 12 : 16),
       decoration: BoxDecoration(
         color: t.surfaceBase,
         borderRadius: SerlinkRadii.dialog,
@@ -237,7 +243,10 @@ class _DialogSection extends StatelessWidget {
               if (action != null) ...[const SizedBox(width: 12), action!],
             ],
           ),
-          if (children.isNotEmpty) ...[const SizedBox(height: 14), ...children],
+          if (children.isNotEmpty) ...[
+            SizedBox(height: context.usesTouchControls ? 8 : 14),
+            ...children,
+          ],
         ],
       ),
     );

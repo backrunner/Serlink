@@ -153,6 +153,7 @@ class _HostRow extends StatelessWidget {
     );
     if (mobile) {
       return _SwipeActionsRow(
+        menuTitle: host.displayName,
         actions: [
           _SwipeRowAction(
             keyPrefix: 'mobile-host-edit',
@@ -168,7 +169,7 @@ class _HostRow extends StatelessWidget {
             danger: true,
           ),
         ],
-        child: buildRow(false),
+        child: FTooltipGroup(longPress: false, child: buildRow(false)),
       );
     }
 

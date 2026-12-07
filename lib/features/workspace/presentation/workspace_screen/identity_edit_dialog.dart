@@ -70,6 +70,10 @@ class _IdentityEditDialogState extends ConsumerState<_IdentityEditDialog> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return SerlinkDialog(
+      key: const ValueKey('credential-editor-dialog'),
+      style: context.usesTouchControls
+          ? _mobileFormDialogStyle
+          : const FDialogStyleDelta.context(),
       maxWidth: _adaptiveDialogWidth(context, _dialogWidthMedium),
       title: Text(
         _creating ? l10n.credentialAddTitle : l10n.credentialEditTitle,

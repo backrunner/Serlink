@@ -785,10 +785,12 @@ String _localUnlockErrorMessage(AppLocalizations l10n, Object error) {
   return l10n.settingsLocalUnlockUpdateFailed;
 }
 
-Future<void> _showIdentityManagerDialog(
-  BuildContext context,
-  WidgetRef ref,
-) async {
+final _managedIdentitiesProvider =
+    FutureProvider.autoDispose<List<IdentityConfig>>(
+      (ref) => ref.watch(identityRepositoryProvider).list(),
+    );
+
+Future<void> _showIdentityManagerDialog(BuildContext context) async {
   await showSerlinkDialog<void>(
     context: context,
     barrierDismissible: false,
@@ -803,87 +805,81 @@ class _IdentityManagerDialog extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final capabilities = ref.watch(platformCapabilitiesProvider);
-    return FutureBuilder<List<IdentityConfig>>(
-      future: ref.read(identityRepositoryProvider).list(),
-      builder: (context, snapshot) {
-        final identities = [
-          for (final identity in snapshot.data ?? const <IdentityConfig>[])
-            if (_identitySupportedByCapabilities(identity, capabilities))
-              identity,
-        ];
-        return SerlinkDialog(
-          maxWidth: _adaptiveDialogWidth(context, _dialogWidthManagement),
-          title: Text(l10n.credentialsDialogTitle),
-          content: SizedBox(
-            width: 640,
-            child: _DialogList(
-              loading: snapshot.connectionState != ConnectionState.done,
-              empty: _DialogState(
-                icon: Icons.badge_outlined,
-                title: l10n.credentialsEmptyTitle,
-                body: l10n.credentialsEmptyBody,
-              ),
-              items: [
-                for (final identity in identities)
-                  _DialogListItem(
-                    icon: Icons.badge_outlined,
-                    title: identity.displayName,
-                    subtitle: [
-                      _identityKindLabel(l10n, identity.kind),
-                      if (identity.usernameHint case final username?)
-                        l10n.identityUserLabel(username),
-                      if (identity.certificatePrincipal case final principal?)
-                        l10n.identityPrincipalLabel(principal),
-                    ].join(' · '),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        SerlinkIconButton(
-                          tooltip: l10n.credentialsEditTooltip,
-                          onPressed: () =>
-                              _editManagedIdentity(context, ref, identity),
-                          icon: const Icon(Icons.edit_outlined, size: 18),
-                        ),
-                        SerlinkIconButton(
-                          tooltip: l10n.credentialsDeleteTooltip,
-                          onPressed: () =>
-                              _deleteIdentity(context, ref, identity),
-                          icon: const Icon(Icons.delete_outline, size: 18),
-                        ),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
+    final records = ref.watch(_managedIdentitiesProvider);
+    final identities = [
+      for (final identity in records.value ?? const <IdentityConfig>[])
+        if (_identitySupportedByCapabilities(identity, capabilities)) identity,
+    ];
+    return SerlinkDialog(
+      maxWidth: _adaptiveDialogWidth(context, _dialogWidthManagement),
+      title: Text(l10n.credentialsDialogTitle),
+      content: SizedBox(
+        width: 640,
+        child: _DialogList(
+          loading: records.isLoading && !records.hasValue,
+          empty: _DialogState(
+            icon: Icons.badge_outlined,
+            title: l10n.credentialsEmptyTitle,
+            body: l10n.credentialsEmptyBody,
           ),
-          actions: [
-            SerlinkOutlinedButton.icon(
-              key: const ValueKey('credentials-add-button'),
-              onPressed: () => _addManagedIdentity(context, ref),
-              icon: const Icon(Icons.add_rounded, size: 18),
-              label: Text(l10n.hostAddCredentialAction),
-            ),
-            SerlinkFilledButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: Text(l10n.doneAction),
-            ),
+          items: [
+            for (final identity in identities)
+              _DialogListItem(
+                icon: Icons.badge_outlined,
+                title: identity.displayName,
+                subtitle: [
+                  _identityKindLabel(l10n, identity.kind),
+                  if (identity.usernameHint case final username?)
+                    l10n.identityUserLabel(username),
+                  if (identity.certificatePrincipal case final principal?)
+                    l10n.identityPrincipalLabel(principal),
+                ].join(' · '),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SerlinkIconButton(
+                      tooltip: l10n.credentialsEditTooltip,
+                      onPressed: () =>
+                          _editManagedIdentity(context, ref, identity),
+                      icon: const Icon(Icons.edit_outlined, size: 18),
+                    ),
+                    SerlinkIconButton(
+                      tooltip: l10n.credentialsDeleteTooltip,
+                      onPressed: () => _deleteIdentity(context, ref, identity),
+                      icon: const Icon(Icons.delete_outline, size: 18),
+                    ),
+                  ],
+                ),
+              ),
           ],
-        );
-      },
+        ),
+      ),
+      actions: [
+        SerlinkOutlinedButton.icon(
+          key: const ValueKey('credentials-add-button'),
+          onPressed: () => _addManagedIdentity(context, ref),
+          icon: const Icon(Icons.add_rounded, size: 18),
+          label: Text(l10n.hostAddCredentialAction),
+        ),
+        SerlinkFilledButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l10n.doneAction),
+        ),
+      ],
     );
   }
 }
 
 Future<void> _addManagedIdentity(BuildContext context, WidgetRef ref) async {
-  final created = await showSerlinkFormDialog<Object?>(
+  final created = await showSerlinkDialog<Object?>(
     context: context,
+    useSafeArea: true,
     barrierDismissible: false,
     builder: (context) => const _IdentityEditDialog(),
   );
   if (created is IdentityConfig && context.mounted) {
-    Navigator.of(context).pop();
+    ref.invalidate(_managedIdentitiesProvider);
     _showSnackBar(context, context.l10n.credentialAddedSnack);
-    await _showIdentityManagerDialog(context, ref);
   }
 }
 
@@ -892,15 +888,15 @@ Future<void> _editManagedIdentity(
   WidgetRef ref,
   IdentityConfig identity,
 ) async {
-  final updated = await showSerlinkFormDialog<bool>(
+  final updated = await showSerlinkDialog<bool>(
     context: context,
+    useSafeArea: true,
     barrierDismissible: false,
     builder: (context) => _IdentityEditDialog(identity: identity),
   );
   if (updated == true && context.mounted) {
-    Navigator.of(context).pop();
+    ref.invalidate(_managedIdentitiesProvider);
     _showSnackBar(context, context.l10n.credentialUpdatedSnack);
-    await _showIdentityManagerDialog(context, ref);
   }
 }
 
@@ -955,9 +951,8 @@ Future<void> _deleteIdentity(
         );
     await ref.read(identityRepositoryProvider).delete(identity.id);
     if (context.mounted) {
-      Navigator.of(context).pop();
+      ref.invalidate(_managedIdentitiesProvider);
       _showSnackBar(context, context.l10n.credentialDeletedSnack);
-      await _showIdentityManagerDialog(context, ref);
     }
   } on Object {
     if (context.mounted) {

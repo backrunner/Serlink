@@ -81,7 +81,10 @@ class _MobileHeader extends ConsumerWidget {
       style: const FHeaderStyleDelta.delta(
         constraints: BoxConstraints(minHeight: 54),
         padding: EdgeInsetsGeometryDelta.value(
-          EdgeInsets.fromLTRB(16, 9, 16, 9),
+          EdgeInsets.symmetric(
+            horizontal: _mobileSurfaceHorizontalPadding,
+            vertical: 9,
+          ),
         ),
       ),
       title: _MobileHeaderTitle(

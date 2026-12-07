@@ -9,7 +9,9 @@ class _TerminalToolbar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final compact = ref.watch(
-      platformCapabilitiesProvider.select((capabilities) => capabilities.isIOS),
+      platformCapabilitiesProvider.select(
+        (capabilities) => capabilities.prefersMobileWorkspaceShell,
+      ),
     );
     if (compact) {
       return _TerminalToolbarOverflowMenu(snapshot: snapshot);
@@ -147,45 +149,40 @@ class _TerminalToolbarOverflowMenu extends StatelessWidget {
       ),
     ];
 
-    return SizedBox(
-      height: 44,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6),
-        child: FPopoverMenu(
-          divider: FItemDivider.none,
-          style: const FPopoverMenuStyleDelta.delta(
-            itemGroupStyle: FItemGroupStyleDelta.delta(spacing: 2),
-          ),
-          menuBuilder: (context, controller, _) => [
-            for (final action in actions)
-              FItemGroup(
-                children: [
-                  FItem(
-                    key: action.key,
-                    title: Text(action.label),
-                    prefix: Icon(action.icon, size: 16),
-                    enabled: action.onPressed != null,
-                    selected: action.selected,
-                    onPress: action.onPressed == null
-                        ? null
-                        : () {
-                            controller.hide();
-                            action.onPressed!();
-                          },
-                  ),
-                ],
-              ),
-          ],
-          builder: (context, controller, _) => Center(
-            child: SerlinkIconButton(
-              key: const ValueKey('terminal-toolbar-overflow-button'),
-              tooltip: l10n.terminalToolbarMoreActionsTooltip,
-              constraints: const BoxConstraints.tightFor(width: 30, height: 30),
-              padding: EdgeInsets.zero,
-              icon: const Icon(Icons.more_horiz, size: 20),
-              onPressed: controller.toggle,
+    return Padding(
+      padding: const EdgeInsetsDirectional.only(
+        end: _mobileSurfaceHorizontalPadding,
+      ),
+      child: FPopoverMenu(
+        divider: FItemDivider.none,
+        style: const FPopoverMenuStyleDelta.delta(
+          itemGroupStyle: FItemGroupStyleDelta.delta(spacing: 2),
+        ),
+        menuBuilder: (context, controller, _) => [
+          for (final action in actions)
+            FItemGroup(
+              children: [
+                FItem(
+                  key: action.key,
+                  title: Text(action.label),
+                  prefix: Icon(action.icon, size: 16),
+                  enabled: action.onPressed != null,
+                  selected: action.selected,
+                  onPress: action.onPressed == null
+                      ? null
+                      : () {
+                          controller.hide();
+                          action.onPressed!();
+                        },
+                ),
+              ],
             ),
-          ),
+        ],
+        builder: (context, controller, _) => _MobileHeaderIconButton(
+          key: const ValueKey('terminal-toolbar-overflow-button'),
+          tooltip: l10n.terminalToolbarMoreActionsTooltip,
+          icon: Icons.more_horiz,
+          onPressed: controller.toggle,
         ),
       ),
     );

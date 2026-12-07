@@ -41,45 +41,52 @@ class _WorkspaceTabsState extends ConsumerState<_WorkspaceTabs> {
         Container(
           height: 44,
           decoration: BoxDecoration(color: context.tokens.surfaceBase),
-          child: Row(
-            children: [
-              Expanded(
-                child: ListView.separated(
-                  key: const ValueKey('workspace-tab-strip'),
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 7,
+          child: SafeArea(
+            left: mobile,
+            right: mobile,
+            top: false,
+            bottom: false,
+            child: Row(
+              children: [
+                Expanded(
+                  child: ListView.separated(
+                    key: const ValueKey('workspace-tab-strip'),
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 7,
+                    ),
+                    itemBuilder: (context, index) {
+                      if (!mobile && index == state.tabs.length) {
+                        return _NewTabButton(onPressed: openNewConnection);
+                      }
+                      final tab = state.tabs[index];
+                      return Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _TabPill(
+                            tab: tab,
+                            selected: tab.id == active.id,
+                            dragEnabled: tabDragEnabled,
+                            onTap: () => controller.setActiveTab(tab.id),
+                            onDragEnter: () => controller.setActiveTab(tab.id),
+                            onClose: () => controller.closeTab(tab.id),
+                          ),
+                          const SizedBox(width: 6),
+                        ],
+                      );
+                    },
+                    separatorBuilder: (context, index) =>
+                        const SizedBox.shrink(),
+                    itemCount: state.tabs.length + (mobile ? 0 : 1),
                   ),
-                  itemBuilder: (context, index) {
-                    if (!mobile && index == state.tabs.length) {
-                      return _NewTabButton(onPressed: openNewConnection);
-                    }
-                    final tab = state.tabs[index];
-                    return Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        _TabPill(
-                          tab: tab,
-                          selected: tab.id == active.id,
-                          dragEnabled: tabDragEnabled,
-                          onTap: () => controller.setActiveTab(tab.id),
-                          onDragEnter: () => controller.setActiveTab(tab.id),
-                          onClose: () => controller.closeTab(tab.id),
-                        ),
-                        const SizedBox(width: 6),
-                      ],
-                    );
-                  },
-                  separatorBuilder: (context, index) => const SizedBox.shrink(),
-                  itemCount: state.tabs.length + (mobile ? 0 : 1),
                 ),
-              ),
-              if (toolbar != null) ...[
-                const SizedBox(width: SerlinkSpacing.sm),
-                _TerminalToolbar(snapshot: toolbar),
+                if (toolbar != null) ...[
+                  const SizedBox(width: SerlinkSpacing.sm),
+                  _TerminalToolbar(snapshot: toolbar),
+                ],
               ],
-            ],
+            ),
           ),
         ),
         Expanded(

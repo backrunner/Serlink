@@ -11,6 +11,13 @@ import 'serlink_tokens.dart';
 extension SerlinkContextX on BuildContext {
   SerlinkTokens get tokens =>
       Theme.of(this).extension<SerlinkTokens>() ?? SerlinkTokens.dark;
+
+  bool get usesTouchControls => switch (Theme.of(this).platform) {
+    TargetPlatform.iOS ||
+    TargetPlatform.android ||
+    TargetPlatform.fuchsia => true,
+    _ => false,
+  };
 }
 
 /// Builds a Material [ColorScheme] whose slots agree with the semantic tokens,

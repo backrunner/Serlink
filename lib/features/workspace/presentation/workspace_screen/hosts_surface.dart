@@ -746,7 +746,7 @@ class _HostGroupHeader extends StatelessWidget {
           children: [
             AnimatedRotation(
               turns: entry.collapsed ? 0 : 0.25,
-              duration: const Duration(milliseconds: 160),
+              duration: SerlinkDisclosureBody.durationOf(context),
               curve: Curves.easeOut,
               child: Icon(
                 Icons.arrow_forward_ios,

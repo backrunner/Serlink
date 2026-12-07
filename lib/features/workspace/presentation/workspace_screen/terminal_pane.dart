@@ -262,7 +262,7 @@ class _TerminalPaneState extends ConsumerState<_TerminalPane>
         tabId: widget.tabId,
         hostId: activeHostId,
         paneIndex: widget.activePane,
-        preferSheet: ref.read(platformCapabilitiesProvider).isIOS,
+        preferSheet: ref.read(platformCapabilitiesProvider).prefersTouchUi,
       ),
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {

@@ -527,7 +527,7 @@ class _McpManagerDialogState extends ConsumerState<_McpManagerDialog>
                 const Spacer(),
                 AnimatedRotation(
                   turns: _installExpanded ? 0.5 : 0,
-                  duration: const Duration(milliseconds: 150),
+                  duration: SerlinkDisclosureBody.durationOf(context),
                   child: Icon(
                     Icons.keyboard_arrow_down,
                     size: 18,
@@ -538,66 +538,58 @@ class _McpManagerDialogState extends ConsumerState<_McpManagerDialog>
             ),
           ),
         ),
-        AnimatedSize(
-          duration: const Duration(milliseconds: 180),
-          curve: Curves.easeOut,
-          alignment: Alignment.topCenter,
-          child: !_installExpanded
-              ? const SizedBox(width: double.infinity)
-              : Padding(
-                  padding: const EdgeInsets.only(top: 10),
-                  child: targets.isEmpty
-                      ? _McpEmptyCard(
-                          label: skillState.agentSkillsLoading
-                              ? l10n.settingsMcpAgentsScanning
-                              : l10n.settingsMcpInstallNoneDetected,
-                        )
-                      : _McpCard(
-                          children: [
-                            Text(
-                              l10n.settingsMcpGlobalSkillsHint,
-                              style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(color: t.textSecondary),
+        SerlinkDisclosureBody(
+          expanded: _installExpanded,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: targets.isEmpty
+                ? _McpEmptyCard(
+                    label: skillState.agentSkillsLoading
+                        ? l10n.settingsMcpAgentsScanning
+                        : l10n.settingsMcpInstallNoneDetected,
+                  )
+                : _McpCard(
+                    children: [
+                      Text(
+                        l10n.settingsMcpGlobalSkillsHint,
+                        style: Theme.of(context).textTheme.bodySmall
+                            ?.copyWith(color: t.textSecondary),
+                      ),
+                      const SizedBox(height: 12),
+                      for (
+                        var index = 0;
+                        index < targets.length;
+                        index += 1
+                      ) ...[
+                        if (index > 0) const _McpCardGap(),
+                        if (helperInstalled)
+                          _McpListItem.branded(
+                            iconAsset: _mcpAgentIconAsset(targets[index].id),
+                            title: targets[index].displayName,
+                            subtitle: _mcpShortPath(targets[index].configPath),
+                            action: _mcpInstallAction(
+                              l10n,
+                              installer,
+                              targets[index],
+                              helperPath,
                             ),
-                            const SizedBox(height: 12),
-                            for (
-                              var index = 0;
-                              index < targets.length;
-                              index += 1
-                            ) ...[
-                              if (index > 0) const _McpCardGap(),
-                              if (helperInstalled)
-                                _McpListItem.branded(
-                                  iconAsset: _mcpAgentIconAsset(
-                                    targets[index].id,
-                                  ),
-                                  title: targets[index].displayName,
-                                  subtitle: _mcpShortPath(
-                                    targets[index].configPath,
-                                  ),
-                                  action: _mcpInstallAction(
-                                    l10n,
-                                    installer,
-                                    targets[index],
-                                    helperPath,
-                                  ),
-                                ),
-                              if (helperInstalled) const SizedBox(height: 10),
-                              _McpListItem(
-                                icon: Icons.menu_book_outlined,
-                                title:
-                                    '${targets[index].displayName} · ${l10n.settingsMcpGlobalSkillTitle}',
-                                subtitle:
-                                    '${_skillStatusLabel(l10n, installations[index].status)} · ${_mcpShortPath(installations[index].path)}',
-                                action: _skillInstallAction(
-                                  l10n,
-                                  installations[index],
-                                ),
-                              ),
-                            ],
-                          ],
+                          ),
+                        if (helperInstalled) const SizedBox(height: 10),
+                        _McpListItem(
+                          icon: Icons.menu_book_outlined,
+                          title:
+                              '${targets[index].displayName} · ${l10n.settingsMcpGlobalSkillTitle}',
+                          subtitle:
+                              '${_skillStatusLabel(l10n, installations[index].status)} · ${_mcpShortPath(installations[index].path)}',
+                          action: _skillInstallAction(
+                            l10n,
+                            installations[index],
+                          ),
                         ),
-                ),
+                      ],
+                    ],
+                  ),
+          ),
         ),
       ],
     );

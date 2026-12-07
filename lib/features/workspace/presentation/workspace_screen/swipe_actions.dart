@@ -17,10 +17,15 @@ class _SwipeRowAction {
 }
 
 class _SwipeActionsRow extends StatefulWidget {
-  const _SwipeActionsRow({required this.child, required this.actions});
+  const _SwipeActionsRow({
+    required this.child,
+    required this.actions,
+    this.menuTitle,
+  });
 
   final Widget child;
   final List<_SwipeRowAction> actions;
+  final String? menuTitle;
 
   @override
   State<_SwipeActionsRow> createState() => _SwipeActionsRowState();
@@ -28,6 +33,7 @@ class _SwipeActionsRow extends StatefulWidget {
 
 class _SwipeActionsRowState extends State<_SwipeActionsRow> {
   double _dragOffset = 0;
+  double? _dragStartOffset;
 
   double get _revealWidth =>
       (_SwipeActionButton.side + SerlinkSpacing.sm) * widget.actions.length;
@@ -38,6 +44,7 @@ class _SwipeActionsRowState extends State<_SwipeActionsRow> {
   }
 
   void _handleDragEnd(DragEndDetails details) {
+    _dragStartOffset = null;
     final velocity = details.velocity.pixelsPerSecond.dx;
     final open =
         velocity < -220 ||
@@ -47,6 +54,54 @@ class _SwipeActionsRowState extends State<_SwipeActionsRow> {
 
   void _close() => setState(() => _dragOffset = 0);
 
+  void _cancelDrag() {
+    final start = _dragStartOffset;
+    _dragStartOffset = null;
+    if (start != null) setState(() => _dragOffset = start);
+  }
+
+  Future<void> _showMenu(LongPressStartDetails details) async {
+    final title = widget.menuTitle;
+    if (title == null || _dragOffset != 0) return;
+    final _SwipeRowAction? selected;
+    if (Theme.of(context).platform == TargetPlatform.iOS) {
+      selected = await showCupertinoModalPopup<_SwipeRowAction>(
+        context: context,
+        builder: (context) => CupertinoActionSheet(
+          title: Text(title),
+          actions: [
+            for (final action in widget.actions)
+              CupertinoActionSheetAction(
+                isDestructiveAction: action.danger,
+                onPressed: () => Navigator.pop(context, action),
+                child: Text(action.label),
+              ),
+          ],
+          cancelButton: CupertinoActionSheetAction(
+            onPressed: () => Navigator.pop(context),
+            child: Text(context.l10n.cancelAction),
+          ),
+        ),
+      );
+    } else {
+      final overlay =
+          Overlay.of(context).context.findRenderObject()! as RenderBox;
+      selected = await showMenu<_SwipeRowAction>(
+        context: context,
+        semanticLabel: title,
+        position: RelativeRect.fromSize(
+          overlay.globalToLocal(details.globalPosition) & Size.zero,
+          overlay.size,
+        ),
+        items: [
+          for (final action in widget.actions)
+            PopupMenuItem(value: action, child: Text(action.label)),
+        ],
+      );
+    }
+    if (mounted) selected?.onPressed();
+  }
+
   @override
   Widget build(BuildContext context) {
     final revealed = _dragOffset < 0;
@@ -54,9 +109,11 @@ class _SwipeActionsRowState extends State<_SwipeActionsRow> {
       borderRadius: SerlinkRadii.dialog,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
+        onLongPressStart: widget.menuTitle == null ? null : _showMenu,
+        onHorizontalDragStart: (_) => _dragStartOffset = _dragOffset,
         onHorizontalDragUpdate: _handleDragUpdate,
         onHorizontalDragEnd: _handleDragEnd,
-        onHorizontalDragCancel: _close,
+        onHorizontalDragCancel: _cancelDrag,
         child: Stack(
           children: [
             if (revealed)

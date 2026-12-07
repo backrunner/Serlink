@@ -704,6 +704,7 @@ void main() {
     // The agent list starts collapsed; expand it via the section header.
     expect(find.text('Claude Code'), findsNothing);
     await tester.tap(find.byKey(const ValueKey('settings-mcp-install-toggle')));
+    await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.text('Claude Code'), findsOneWidget);

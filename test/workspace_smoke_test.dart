@@ -77,7 +77,7 @@ void main() {
   _mobileTransferSwipeTests();
   _desktopTransferMenuTests();
   testWidgets(
-    'iOS snippet and credential editors use modal navigation actions',
+    'iOS snippet editor uses navigation actions and credentials open in a dialog',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(390, 844);
@@ -111,19 +111,49 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Manage').first);
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('credentials-add-button')));
+      final addCredential = find.byKey(
+        const ValueKey('credentials-add-button'),
+      );
+      final managerButton = tester.element(addCredential);
+      await tester.tap(addCredential);
       await tester.pumpAndSettle();
-      expect(find.byType(CupertinoNavigationBar), findsOneWidget);
+      final editor = find.byKey(const ValueKey('credential-editor-dialog'));
+      expect(
+        find.descendant(of: editor, matching: find.byType(FDialog)),
+        findsOneWidget,
+      );
+      expect(find.byType(CupertinoNavigationBar), findsNothing);
       expect(
         tester
             .getRect(find.byKey(const ValueKey('credential-save-button')))
             .bottom,
-        lessThan(100),
+        lessThan(844),
       );
       expect(tester.takeException(), isNull);
-      await tester.tap(find.text('Cancel'));
+      await tester.enterText(
+        find.byKey(const ValueKey('credential-display-name-field')),
+        'First credential',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('credential-password-field')),
+        'test-only',
+      );
+      await tester.tap(find.byKey(const ValueKey('credential-save-button')));
       await tester.pumpAndSettle();
-      expect(find.text('Credentials'), findsWidgets);
+      expect(find.text('First credential'), findsOneWidget);
+      expect(tester.element(addCredential), same(managerButton));
+      await tester.tap(_byTooltipLabel('Edit credential'));
+      await tester.pumpAndSettle();
+      expect(editor, findsOneWidget);
+      await tester.enterText(
+        find.byKey(const ValueKey('credential-display-name-field')),
+        'Renamed credential',
+      );
+      await tester.tap(find.byKey(const ValueKey('credential-save-button')));
+      await tester.pumpAndSettle();
+      expect(editor, findsNothing);
+      expect(find.text('Renamed credential'), findsOneWidget);
+      expect(tester.element(addCredential), same(managerButton));
     },
   );
 
@@ -1989,7 +2019,9 @@ void main() {
     );
   });
 
-  testWidgets('iOS host rows reveal edit/delete on swipe', (tester) async {
+  testWidgets('iOS host row long press and swipe are exclusive', (
+    tester,
+  ) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(390, 844);
     addTearDown(tester.view.resetPhysicalSize);
@@ -2055,6 +2087,19 @@ void main() {
     expect(find.text('Edit host'), findsNothing);
     expect(find.text('Delete host'), findsNothing);
 
+    await tester.longPress(find.text('Swipe Delete Host'));
+    await tester.pumpAndSettle();
+    final menu = find.byType(CupertinoActionSheet);
+    expect(menu, findsOneWidget);
+    expect(find.byKey(const ValueKey('mobile-host-edit-button')), findsNothing);
+    await tester.tap(
+      find.descendant(of: menu, matching: find.text('Edit host')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Edit Host'), findsOneWidget);
+    await tester.tap(find.widgetWithText(SerlinkTextButton, 'Cancel'));
+    await tester.pumpAndSettle();
+
     for (final keyPrefix in ['terminal', 'sftp']) {
       final buttonRect = tester.getRect(
         find.byKey(ValueKey('mobile-host-$keyPrefix-button')),
@@ -2086,6 +2131,10 @@ void main() {
     expect(editIcon, findsOneWidget);
     expect(deleteButton, findsOneWidget);
     expect(deleteIcon, findsOneWidget);
+    await tester.longPressAt(tester.getCenter(hostRow));
+    await tester.pumpAndSettle();
+    expect(menu, findsNothing);
+    expect(editButton, findsOneWidget);
     expect(
       find.descendant(of: editButton, matching: find.text('Edit host')),
       findsNothing,
@@ -2495,6 +2544,7 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.view.resetPadding);
       addTearDown(tester.view.resetViewPadding);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
       await _pumpLockedVaultApp(
         tester,
@@ -2560,6 +2610,14 @@ void main() {
         const ValueKey('terminal-toolbar-overflow-button'),
       );
       expect(overflowButton, findsOneWidget);
+      final newSession = find.byKey(
+        const ValueKey('mobile-new-session-button'),
+      );
+      expect(
+        tester.getCenter(overflowButton).dx,
+        moreOrLessEquals(tester.getCenter(newSession).dx),
+      );
+      expect(tester.getSize(overflowButton), const Size.square(44));
       final splitRight = find.byKey(
         const ValueKey('terminal-split-right-button'),
       );
@@ -2608,6 +2666,10 @@ void main() {
       expect(find.byType(FDialog), findsNothing);
       expect(settingsSheet, findsOneWidget);
       expect(settingsScrollFrame, findsOneWidget);
+      expect(
+        tester.getCenter(find.text('Save for host')).dy,
+        moreOrLessEquals(tester.getCenter(find.text('Done')).dy, epsilon: 1),
+      );
       final settingsSheetRect = tester.getRect(settingsSheet);
       expect(settingsSheetRect.top, greaterThanOrEqualTo(59));
       expect(settingsSheetRect.bottom, lessThanOrEqualTo(844));
@@ -2616,7 +2678,46 @@ void main() {
         lessThanOrEqualTo(500),
       );
 
+      for (final (width, textScale) in [
+        (320.0, 1.0),
+        (320.0, 1.5),
+        (430.0, 1.0),
+      ]) {
+        tester.view.physicalSize = Size(width, 844);
+        tester.platformDispatcher.textScaleFactorTestValue = textScale;
+        await tester.pumpAndSettle();
+        expect(
+          tester.getCenter(find.text('Save for host')).dy,
+          moreOrLessEquals(tester.getCenter(find.text('Done')).dy, epsilon: 1),
+        );
+        expect(tester.getRect(find.text('Done')).right, lessThan(width));
+        expect(tester.takeException(), isNull);
+      }
+      tester.view.physicalSize = const Size(390, 844);
+      await tester.pumpAndSettle();
+
       await tester.tap(find.text('Done'));
+      await tester.pumpAndSettle();
+      tester.view.physicalSize = const Size(844, 390);
+      tester.view.padding = const FakeViewPadding(
+        left: 44,
+        right: 25,
+        bottom: 21,
+      );
+      tester.view.viewPadding = const FakeViewPadding(
+        left: 44,
+        right: 25,
+        bottom: 21,
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.getCenter(overflowButton).dx,
+        moreOrLessEquals(tester.getCenter(newSession).dx),
+      );
+      expect(tester.takeException(), isNull);
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.padding = const FakeViewPadding(top: 59, bottom: 34);
+      tester.view.viewPadding = const FakeViewPadding(top: 59, bottom: 34);
       await tester.pumpAndSettle();
       await tester.tap(overflowButton);
       await tester.pumpAndSettle();

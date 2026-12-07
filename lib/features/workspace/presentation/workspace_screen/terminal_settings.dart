@@ -130,12 +130,18 @@ Future<void> _showTerminalSettingsDialog(
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => _TerminalSettingsDialog(
-        tabId: tabId,
-        hostId: hostId,
-        paneIndex: paneIndex,
-        presentation: _TerminalSettingsPresentation.sheet,
+      builder: (context) => Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: _TerminalSettingsDialog(
+          tabId: tabId,
+          hostId: hostId,
+          paneIndex: paneIndex,
+          presentation: _TerminalSettingsPresentation.sheet,
+        ),
       ),
     );
   }
@@ -320,24 +326,26 @@ class _TerminalSettingsDialogState
                   ),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                    child: OverflowBar(
+                      alignment: MainAxisAlignment.spaceBetween,
+                      spacing: 8,
+                      overflowSpacing: 4,
                       children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                l10n.terminalSettingsTitle,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.titleMedium
-                                    ?.copyWith(
-                                      color: t.textPrimary,
-                                      fontWeight: FontWeight.w700,
-                                    ),
+                        Text(
+                          l10n.terminalSettingsTitle,
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(
+                                color: t.textPrimary,
+                                fontWeight: FontWeight.w700,
                               ),
-                            ),
-                            const SizedBox(width: 6),
+                        ),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (hostAction != null) ...[
+                              Flexible(child: hostAction),
+                              const SizedBox(width: 8),
+                            ],
                             SerlinkFilledButton(
                               size: SerlinkButtonSize.sm,
                               onPressed: () => Navigator.of(context).pop(),
@@ -345,20 +353,15 @@ class _TerminalSettingsDialogState
                             ),
                           ],
                         ),
-                        if (hostAction != null) ...[
-                          const SizedBox(height: 6),
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: hostAction,
-                          ),
-                        ],
                       ],
                     ),
                   ),
                   Divider(height: 1, color: t.borderSubtle),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-                    child: scrollFrame,
+                  Flexible(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+                      child: scrollFrame,
+                    ),
                   ),
                 ],
               ),
@@ -461,13 +464,14 @@ class _TerminalSettingsContent extends StatelessWidget {
           children: [
             LayoutBuilder(
               builder: (context, constraints) {
-                if (constraints.maxWidth >= 440 &&
+                if (constraints.maxWidth >=
+                        (context.usesTouchControls ? 290 : 440) &&
                     MediaQuery.textScalerOf(context).scale(13) <= 16) {
                   return Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Expanded(child: darkTheme),
-                      const SizedBox(width: 16),
+                      SizedBox(width: context.usesTouchControls ? 8 : 16),
                       Expanded(child: lightTheme),
                     ],
                   );

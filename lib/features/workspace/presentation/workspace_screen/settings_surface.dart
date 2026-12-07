@@ -169,7 +169,7 @@ class _SettingsSurface extends ConsumerWidget {
               : _settingsCredentialsLocked(l10n, true),
           action: _SettingsTextButton(
             onPressed: canImportHostData
-                ? () => _showIdentityManagerDialog(context, ref)
+                ? () => _showIdentityManagerDialog(context)
                 : null,
             child: Text(l10n.settingsManageAction),
           ),

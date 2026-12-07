@@ -91,7 +91,7 @@ class SerlinkSelect<T> extends StatelessWidget {
     this.searchHint = 'Search',
     this.menuMaxHeight = 320,
     this.menuMinWidth,
-    this.size = FTextFieldSizeVariant.lg,
+    this.size,
     this.compact = false,
   });
 
@@ -103,11 +103,16 @@ class SerlinkSelect<T> extends StatelessWidget {
   final String searchHint;
   final double menuMaxHeight;
   final double? menuMinWidth;
-  final FTextFieldSizeVariant size;
+  final FTextFieldSizeVariant? size;
   final bool compact;
 
   @override
   Widget build(BuildContext context) {
+    final fieldSize =
+        size ??
+        (context.usesTouchControls
+            ? FTextFieldSizeVariant.md
+            : FTextFieldSizeVariant.lg);
     final compactStyle = compact ? _compactSelectStyle(context) : null;
     final itemStyle = compact
         ? _compactSelectItemStyle(context)
@@ -139,7 +144,7 @@ class SerlinkSelect<T> extends StatelessWidget {
             }
           },
         ),
-        size: size,
+        size: fieldSize,
         style: compactStyle ?? const FSelectStyleDelta.context(),
         hint: hintText,
         searchFieldProperties: FSelectSearchFieldProperties(hint: searchHint),
@@ -177,7 +182,7 @@ class SerlinkSelect<T> extends StatelessWidget {
           }
         },
       ),
-      size: size,
+      size: fieldSize,
       style: compactStyle ?? const FSelectStyleDelta.context(),
       hint: hintText,
       contentConstraints: contentConstraints,

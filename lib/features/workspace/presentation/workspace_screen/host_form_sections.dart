@@ -156,14 +156,38 @@ class _PrivateKeyFieldsState extends ConsumerState<_PrivateKeyFields> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Align(
-          alignment: Alignment.centerLeft,
-          child: SerlinkFilledButton.icon(
-            key: const ValueKey('host-import-private-key-button'),
-            onPressed: _importing ? null : _importKey,
-            icon: const Icon(Icons.file_open_outlined, size: 18),
-            label: Text(l10n.credentialImportPrivateKeyAction),
-          ),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            SerlinkFilledButton.icon(
+              key: const ValueKey('host-import-private-key-button'),
+              size: SerlinkButtonSize.md,
+              onPressed: _importing ? null : _importKey,
+              icon: const Icon(Icons.file_open_outlined, size: 18),
+              label: Text(l10n.credentialImportPrivateKeyAction),
+            ),
+            Semantics(
+              expanded: _manualEntry,
+              child: SerlinkOutlinedButton.icon(
+                key: const ValueKey('private-key-manual-entry-toggle'),
+                size: SerlinkButtonSize.md,
+                onPressed: _importing
+                    ? null
+                    : () => setState(() => _manualEntry = !_manualEntry),
+                icon: Icon(
+                  _manualEntry ? Icons.expand_less : Icons.edit_note_rounded,
+                  size: 18,
+                ),
+                label: Text(
+                  _manualEntry
+                      ? l10n.credentialHidePrivateKeyInputAction
+                      : l10n.credentialPastePrivateKeyAction,
+                ),
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 8),
         Text(
@@ -178,35 +202,22 @@ class _PrivateKeyFieldsState extends ConsumerState<_PrivateKeyFields> {
           const SizedBox(height: 8),
           SerlinkAlert.danger(message: _error!, compact: true),
         ],
-        Align(
-          alignment: Alignment.centerLeft,
-          child: SerlinkTextButton(
-            key: const ValueKey('private-key-manual-entry-toggle'),
-            onPressed: _importing
-                ? null
-                : () => setState(() {
-                    _manualEntry = !_manualEntry;
-                  }),
-            child: Text(
-              _manualEntry
-                  ? l10n.credentialHidePrivateKeyInputAction
-                  : l10n.credentialPastePrivateKeyAction,
+        SerlinkDisclosureBody(
+          expanded: _manualEntry,
+          child: Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: SerlinkTextField(
+              key: const ValueKey('host-private-key-field'),
+              controller: widget.privateKeyController,
+              minLines: 5,
+              maxLines: 8,
+              autocorrect: false,
+              enableSuggestions: false,
+              onChanged: (_) => widget.onKeyChanged?.call(),
+              decoration: InputDecoration(labelText: l10n.hostPrivateKeyLabel),
             ),
           ),
         ),
-        if (_manualEntry) ...[
-          SerlinkTextField(
-            key: const ValueKey('host-private-key-field'),
-            controller: widget.privateKeyController,
-            minLines: 5,
-            maxLines: 8,
-            autocorrect: false,
-            enableSuggestions: false,
-            onChanged: (_) => widget.onKeyChanged?.call(),
-            decoration: InputDecoration(labelText: l10n.hostPrivateKeyLabel),
-          ),
-          const SizedBox(height: 8),
-        ],
         const SizedBox(height: 12),
         SerlinkTextField(
           key: const ValueKey('host-key-passphrase-field'),
@@ -349,8 +360,8 @@ class _HostCollapsibleSectionState extends State<_HostCollapsibleSection> {
                 icon: widget.icon,
                 trailing: AnimatedRotation(
                   turns: widget.expanded ? 0.25 : 0,
-                  duration: const Duration(milliseconds: 160),
-                  curve: Curves.easeOut,
+                  duration: SerlinkDisclosureBody.durationOf(context),
+                  curve: Curves.easeInOutCubic,
                   child: Icon(
                     Icons.arrow_forward_ios,
                     size: 13,
@@ -362,7 +373,8 @@ class _HostCollapsibleSectionState extends State<_HostCollapsibleSection> {
           ),
         ),
       ),
-      child: widget.expanded ? widget.child : null,
+      expanded: widget.expanded,
+      child: widget.child,
     );
   }
 }
@@ -807,13 +819,15 @@ class _HostSectionFrame extends StatelessWidget {
   const _HostSectionFrame({
     required this.header,
     required this.padding,
-    this.child,
+    required this.child,
+    this.expanded = true,
     this.borderColor,
   });
 
   final Widget header;
   final EdgeInsetsGeometry padding;
-  final Widget? child;
+  final Widget child;
+  final bool expanded;
   final Color? borderColor;
 
   @override
@@ -844,10 +858,16 @@ class _HostSectionFrame extends StatelessWidget {
                 ),
                 child: header,
               ),
-              if (child != null) ...[
-                Divider(height: 1, color: t.borderSubtle),
-                Padding(padding: padding, child: child),
-              ],
+              SerlinkDisclosureBody(
+                expanded: expanded,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Divider(height: 1, color: t.borderSubtle),
+                    Padding(padding: padding, child: child),
+                  ],
+                ),
+              ),
             ],
           ),
         ),

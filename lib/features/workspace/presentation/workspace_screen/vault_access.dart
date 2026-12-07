@@ -511,9 +511,10 @@ class _VaultRecoverySurfaceState extends ConsumerState<_VaultRecoverySurface> {
                     onPressed: () => setState(() {
                       _detailsExpanded = !_detailsExpanded;
                     }),
-                    icon: Icon(
-                      _detailsExpanded ? Icons.expand_less : Icons.expand_more,
-                      size: 19,
+                    icon: AnimatedRotation(
+                      turns: _detailsExpanded ? 0.5 : 0,
+                      duration: SerlinkDisclosureBody.durationOf(context),
+                      child: const Icon(Icons.expand_more, size: 19),
                     ),
                     label: Text(
                       _detailsExpanded
@@ -521,8 +522,9 @@ class _VaultRecoverySurfaceState extends ConsumerState<_VaultRecoverySurface> {
                           : context.l10n.vaultRecoveryViewDetailsAction,
                     ),
                   ),
-                  if (_detailsExpanded)
-                    Padding(
+                  SerlinkDisclosureBody(
+                    expanded: _detailsExpanded,
+                    child: Padding(
                       padding: const EdgeInsets.only(top: 8),
                       child: SelectableText(
                         detail,
@@ -530,6 +532,7 @@ class _VaultRecoverySurfaceState extends ConsumerState<_VaultRecoverySurface> {
                             ?.copyWith(color: t.textSecondary, height: 1.4),
                       ),
                     ),
+                  ),
                 ],
                 _VaultErrorText(message: _localErrorMessage),
               ],

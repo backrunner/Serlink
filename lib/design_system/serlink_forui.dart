@@ -1145,9 +1145,9 @@ class SerlinkTextField extends StatelessWidget {
             controller: controller,
             focusNode: focusNode,
             placeholder: inputDecoration.hintText,
-            placeholderStyle: TextStyle(color: t.textMuted, fontSize: 17),
-            style: style ?? TextStyle(color: t.textPrimary, fontSize: 17),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+            placeholderStyle: TextStyle(color: t.textMuted, fontSize: 16),
+            style: style ?? TextStyle(color: t.textPrimary, fontSize: 16),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
               color: t.surfaceSunken,
               borderRadius: SerlinkRadii.control,
@@ -1202,7 +1202,11 @@ class SerlinkTextField extends StatelessWidget {
         controller: controller,
         onChange: (value) => onChanged?.call(value.text),
       ),
-      size: collapsed ? FTextFieldSizeVariant.sm : FTextFieldSizeVariant.lg,
+      size: collapsed
+          ? FTextFieldSizeVariant.sm
+          : context.usesTouchControls
+          ? FTextFieldSizeVariant.md
+          : FTextFieldSizeVariant.lg,
       label: inputDecoration.labelText == null
           ? null
           : Text(inputDecoration.labelText!),
@@ -1754,7 +1758,11 @@ class _SerlinkButtonCore extends StatelessWidget {
     return FButton(
       onPress: onPressed,
       variant: _foruiButtonVariant(variant),
-      size: _foruiButtonSize(size),
+      size: _foruiButtonSize(
+        context.usesTouchControls && size == SerlinkButtonSize.lg
+            ? SerlinkButtonSize.md
+            : size,
+      ),
       mainAxisSize: MainAxisSize.min,
       prefix: prefix,
       // Flexible lets long labels shrink on narrow layouts instead of

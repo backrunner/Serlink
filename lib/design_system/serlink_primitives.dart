@@ -139,8 +139,50 @@ class SurfacePanel extends StatelessWidget {
   }
 }
 
+/// Keeps the content visible through the closing animation, then unmounts it.
+class SerlinkDisclosureBody extends StatelessWidget {
+  const SerlinkDisclosureBody({
+    super.key,
+    required this.expanded,
+    required this.child,
+  });
+
+  final bool expanded;
+  final Widget child;
+
+  static Duration durationOf(BuildContext context) =>
+      MediaQuery.disableAnimationsOf(context)
+      ? Duration.zero
+      : const Duration(milliseconds: 220);
+
+  @override
+  Widget build(BuildContext context) {
+    final target = expanded ? 1.0 : 0.0;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: target, end: target),
+      duration: durationOf(context),
+      curve: Curves.easeInOutCubic,
+      child: ExcludeFocus(
+        excluding: !expanded,
+        child: ExcludeSemantics(
+          excluding: !expanded,
+          child: IgnorePointer(ignoring: !expanded, child: child),
+        ),
+      ),
+      builder: (context, height, body) => !expanded && height == 0
+          ? const SizedBox.shrink()
+          : ClipRect(
+              child: Align(
+                alignment: Alignment.topCenter,
+                heightFactor: height,
+                child: body,
+              ),
+            ),
+    );
+  }
+}
+
 /// A titled group of rows used across Settings and the Import/Export dialog.
-/// Replaces the duplicated `_SettingsSection` and `_DataExchangeSection`.
 class SurfaceSection extends StatelessWidget {
   const SurfaceSection({
     super.key,

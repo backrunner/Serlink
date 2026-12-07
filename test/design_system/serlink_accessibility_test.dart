@@ -8,6 +8,38 @@ import 'package:serlink/app/app_theme.dart';
 import 'package:serlink/design_system/design_system.dart';
 
 void main() {
+  testWidgets(
+    'disclosure animates in both directions and respects reduced motion',
+    (tester) async {
+      final disclosure = find.byType(SerlinkDisclosureBody);
+      Widget frame(bool expanded, {bool reduceMotion = false}) => MediaQuery(
+        data: MediaQueryData(disableAnimations: reduceMotion),
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: SerlinkDisclosureBody(
+            expanded: expanded,
+            child: const SizedBox(width: 80, height: 100),
+          ),
+        ),
+      );
+      await tester.pumpWidget(frame(false));
+      expect(tester.getSize(disclosure).height, 0);
+      await tester.pumpWidget(frame(true));
+      await tester.pump(const Duration(milliseconds: 110));
+      expect(tester.getSize(disclosure).height, inExclusiveRange(0, 100));
+      await tester.pumpAndSettle();
+      expect(tester.getSize(disclosure).height, 100);
+      await tester.pumpWidget(frame(false));
+      await tester.pump(const Duration(milliseconds: 110));
+      expect(tester.getSize(disclosure).height, inExclusiveRange(0, 100));
+      await tester.pumpAndSettle();
+      expect(tester.getSize(disclosure).height, 0);
+      await tester.pumpWidget(frame(true, reduceMotion: true));
+      await tester.pump();
+      expect(tester.getSize(disclosure).height, 100);
+    },
+  );
+
   test('filled button labels meet normal text contrast in both themes', () {
     for (final theme in [
       SerlinkTheme.foruiLight(),

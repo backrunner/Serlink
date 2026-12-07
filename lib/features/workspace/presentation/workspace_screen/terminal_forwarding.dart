@@ -154,6 +154,8 @@ class _ForwardingDialogState extends State<_ForwardingDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final fieldGap = context.usesTouchControls ? 8.0 : 12.0;
+    final sectionGap = context.usesTouchControls ? 10.0 : 16.0;
     final viewportHeight = math.min(
       560.0,
       math.max(320.0, MediaQuery.sizeOf(context).height - 180.0),
@@ -161,6 +163,9 @@ class _ForwardingDialogState extends State<_ForwardingDialog> {
     final dialogWidth = _adaptiveDialogWidth(context, _dialogWidthMedium);
     final contentWidth = math.max(280.0, dialogWidth - 48.0);
     return SerlinkDialog(
+      style: context.usesTouchControls
+          ? _mobileFormDialogStyle
+          : const FDialogStyleDelta.context(),
       maxWidth: dialogWidth,
       title: Text(l10n.forwardingDialogTitle),
       content: _DialogScrollFrame(
@@ -206,7 +211,7 @@ class _ForwardingDialogState extends State<_ForwardingDialog> {
                                 textInputAction: TextInputAction.next,
                               ),
                             ),
-                            const SizedBox(width: 12),
+                            SizedBox(width: fieldGap),
                             Expanded(
                               flex: 2,
                               child: SerlinkTextField(
@@ -222,7 +227,7 @@ class _ForwardingDialogState extends State<_ForwardingDialog> {
                             ),
                           ],
                         ),
-                        const SizedBox(height: 12),
+                        SizedBox(height: fieldGap),
                         SerlinkTextField(
                           key: const ValueKey(
                             'local-forward-remote-port-field',
@@ -244,7 +249,7 @@ class _ForwardingDialogState extends State<_ForwardingDialog> {
                       ],
                     ),
             ),
-            const SizedBox(height: 16),
+            SizedBox(height: sectionGap),
             _ForwardSection(
               title: l10n.forwardingRemoteTitle,
               subtitle: widget.activeRemoteForward == null
@@ -281,7 +286,7 @@ class _ForwardingDialogState extends State<_ForwardingDialog> {
                                 textInputAction: TextInputAction.next,
                               ),
                             ),
-                            const SizedBox(width: 12),
+                            SizedBox(width: fieldGap),
                             Expanded(
                               child: SerlinkTextField(
                                 key: const ValueKey(
@@ -297,7 +302,7 @@ class _ForwardingDialogState extends State<_ForwardingDialog> {
                             ),
                           ],
                         ),
-                        const SizedBox(height: 12),
+                        SizedBox(height: fieldGap),
                         Row(
                           children: [
                             Expanded(
@@ -313,7 +318,7 @@ class _ForwardingDialogState extends State<_ForwardingDialog> {
                                 textInputAction: TextInputAction.next,
                               ),
                             ),
-                            const SizedBox(width: 12),
+                            SizedBox(width: fieldGap),
                             Expanded(
                               child: SerlinkTextField(
                                 key: const ValueKey(
@@ -339,7 +344,7 @@ class _ForwardingDialogState extends State<_ForwardingDialog> {
                       ],
                     ),
             ),
-            const SizedBox(height: 16),
+            SizedBox(height: sectionGap),
             _ForwardSection(
               title: l10n.forwardingSocksTitle,
               subtitle: widget.activeDynamicForward == null
@@ -372,7 +377,7 @@ class _ForwardingDialogState extends State<_ForwardingDialog> {
                             textInputAction: TextInputAction.next,
                           ),
                         ),
-                        const SizedBox(width: 12),
+                        SizedBox(width: fieldGap),
                         Expanded(
                           child: SerlinkTextField(
                             key: const ValueKey(

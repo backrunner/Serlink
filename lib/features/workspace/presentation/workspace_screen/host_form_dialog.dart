@@ -1045,8 +1045,9 @@ class _HostFormDialogState extends ConsumerState<_HostFormDialog> {
   }
 
   Future<void> _editIdentity(IdentityConfig identity) async {
-    final updated = await showSerlinkFormDialog<bool>(
+    final updated = await showSerlinkDialog<bool>(
       context: context,
+      useSafeArea: true,
       barrierDismissible: false,
       builder: (context) => _IdentityEditDialog(identity: identity),
     );

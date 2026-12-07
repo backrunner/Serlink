@@ -129,6 +129,8 @@ abstract class EscapeHandler {
 
   void setMouseMode(MouseMode mode);
 
+  void setMouseModeEnabled(MouseMode mode, bool enabled);
+
   void setCursorBlinkMode(bool enabled);
 
   void setCursorVisibleMode(bool enabled);
@@ -144,6 +146,8 @@ abstract class EscapeHandler {
   void setReportFocusMode(bool enabled);
 
   void setMouseReportMode(MouseReportMode mode);
+
+  void setMouseReportModeEnabled(MouseReportMode mode, bool enabled);
 
   void setAltBufferMouseScrollMode(bool enabled);
 

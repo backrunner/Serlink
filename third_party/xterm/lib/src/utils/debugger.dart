@@ -400,6 +400,11 @@ class _TerminalDebuggerHandler implements EscapeHandler {
   }
 
   @override
+  void setMouseModeEnabled(MouseMode mode, bool enabled) {
+    onCommand('setMouseModeEnabled($mode, $enabled)');
+  }
+
+  @override
   void setCursorBlinkMode(bool enabled) {
     onCommand('setCursorBlinkMode($enabled)');
   }
@@ -437,6 +442,11 @@ class _TerminalDebuggerHandler implements EscapeHandler {
   @override
   void setMouseReportMode(MouseReportMode mode) {
     onCommand('setMouseReportMode($mode)');
+  }
+
+  @override
+  void setMouseReportModeEnabled(MouseReportMode mode, bool enabled) {
+    onCommand('setMouseReportModeEnabled($mode, $enabled)');
   }
 
   @override

@@ -2042,6 +2042,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get terminalLifecycleExited => '終了';
 
   @override
+  String get terminalPasteFailed => 'ターミナルにペーストできませんでした。';
+
+  @override
   String get terminalLifecycleFailed => '失敗';
 
   @override

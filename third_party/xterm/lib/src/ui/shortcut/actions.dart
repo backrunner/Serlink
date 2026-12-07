@@ -4,11 +4,12 @@ import 'package:xterm/src/terminal.dart';
 import 'package:xterm/src/ui/controller.dart';
 import 'package:xterm/src/ui/selection_mode.dart';
 
-class TerminalActions extends StatelessWidget {
+class TerminalActions extends StatefulWidget {
   const TerminalActions({
     super.key,
     required this.terminal,
     required this.controller,
+    this.onPaste,
     required this.child,
   });
 
@@ -16,32 +17,56 @@ class TerminalActions extends StatelessWidget {
 
   final TerminalController controller;
 
+  final Future<void> Function()? onPaste;
+
   final Widget child;
+
+  @override
+  State<TerminalActions> createState() => _TerminalActionsState();
+}
+
+class _TerminalActionsState extends State<TerminalActions> {
+  var _pasteInFlight = false;
+
+  Future<void> _handlePaste() async {
+    if (_pasteInFlight) {
+      return;
+    }
+    _pasteInFlight = true;
+    try {
+      final onPaste = widget.onPaste;
+      if (onPaste != null) {
+        await onPaste();
+        return;
+      }
+      final terminal = widget.terminal;
+      final data = await Clipboard.getData(Clipboard.kTextPlain);
+      final text = data?.text;
+      if (mounted && identical(terminal, widget.terminal) && text != null) {
+        terminal.paste(text);
+        widget.controller.clearSelection();
+      }
+    } finally {
+      _pasteInFlight = false;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return Actions(
       actions: {
         PasteTextIntent: CallbackAction<PasteTextIntent>(
-          onInvoke: (intent) async {
-            final data = await Clipboard.getData(Clipboard.kTextPlain);
-            final text = data?.text;
-            if (text != null) {
-              terminal.paste(text);
-              controller.clearSelection();
-            }
-            return null;
-          },
+          onInvoke: (intent) => _handlePaste(),
         ),
         CopySelectionTextIntent: CallbackAction<CopySelectionTextIntent>(
           onInvoke: (intent) async {
-            final selection = controller.selection;
+            final selection = widget.controller.selection;
 
             if (selection == null) {
               return;
             }
 
-            final text = terminal.buffer.getText(selection);
+            final text = widget.terminal.buffer.getText(selection);
 
             await Clipboard.setData(ClipboardData(text: text));
 
@@ -50,14 +75,14 @@ class TerminalActions extends StatelessWidget {
         ),
         SelectAllTextIntent: CallbackAction<SelectAllTextIntent>(
           onInvoke: (intent) {
-            controller.setSelection(
-              terminal.buffer.createAnchor(
+            widget.controller.setSelection(
+              widget.terminal.buffer.createAnchor(
                 0,
-                terminal.buffer.height - terminal.viewHeight,
+                widget.terminal.buffer.height - widget.terminal.viewHeight,
               ),
-              terminal.buffer.createAnchor(
-                terminal.viewWidth,
-                terminal.buffer.height - 1,
+              widget.terminal.buffer.createAnchor(
+                widget.terminal.viewWidth,
+                widget.terminal.buffer.height - 1,
               ),
               mode: SelectionMode.line,
             );
@@ -65,7 +90,7 @@ class TerminalActions extends StatelessWidget {
           },
         ),
       },
-      child: child,
+      child: widget.child,
     );
   }
 }

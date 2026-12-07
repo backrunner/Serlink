@@ -624,6 +624,7 @@
   "terminalLifecycleRunning": "运行中",
   "terminalLifecycleStarting": "正在启动",
   "terminalLifecycleExited": "已退出",
+  "terminalPasteFailed": "无法粘贴到终端。",
   "terminalLifecycleFailed": "失败",
   "terminalLifecycleStopping": "正在停止",
   "terminalLifecycleConnected": "已连接",

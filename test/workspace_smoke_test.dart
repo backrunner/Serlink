@@ -2429,6 +2429,43 @@ void main() {
     await tester.tap(keyboardButton);
     await tester.pump();
     expect(tester.testTextInput.isVisible, isTrue);
+
+    terminalView.terminal.write('\x1b[?1049h');
+    await tester.pump();
+    expect(terminalView.terminal.isUsingAltBuffer, isTrue);
+    sshService.shell.writes.clear();
+
+    await tester.tap(find.byKey(const ValueKey('terminal-key-ctrl')));
+    await tester.pump();
+    tester.testTextInput.enterText('  j');
+    await tester.idle();
+    expect(sshService.shell.writes, ['\n']);
+    sshService.shell.writes.clear();
+
+    await tester.testTextInput.receiveAction(TextInputAction.newline);
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(
+        text: '  \n',
+        selection: TextSelection.collapsed(offset: 3),
+      ),
+    );
+    await tester.idle();
+    await tester.pump();
+    expect(sshService.shell.writes, ['\r']);
+    sshService.shell.writes.clear();
+
+    await tester.tap(find.byKey(const ValueKey('terminal-key-alt')));
+    await tester.pump();
+    await tester.testTextInput.receiveAction(TextInputAction.newline);
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(
+        text: '  \n',
+        selection: TextSelection.collapsed(offset: 3),
+      ),
+    );
+    await tester.idle();
+    await tester.pump();
+    expect(sshService.shell.writes, ['\x1b\r']);
     sshService.shell.writes.clear();
 
     for (var i = 0; i < 2; i += 1) {
@@ -2445,7 +2482,7 @@ void main() {
     expect(sshService.shell.writes, ['\x7f', '\x7f']);
     await tester.pump(const Duration(milliseconds: 400));
     expect(tester.takeException(), isNull);
-  });
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
   testWidgets(
     'iOS terminal tabs scroll without drag and use overflow actions',
@@ -3261,6 +3298,284 @@ void main() {
       findsNothing,
     );
   });
+
+  testWidgets('split pane paste stays bound to its original connection', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1200, 800);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    var clipboard = Completer<Map<String, Object?>>();
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      return call.method == 'Clipboard.getData' ? clipboard.future : null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+
+    final localTerminal = _FakeLocalTerminalService();
+    await _pumpLockedVaultApp(
+      tester,
+      localTerminal: localTerminal,
+      capabilities: const PlatformCapabilities(
+        operatingSystem: 'macos',
+        targetPlatform: TargetPlatform.macOS,
+      ),
+    );
+    await _submitVaultPassphrase(tester, 'correct horse battery staple');
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(SerlinkApp)),
+    );
+    final controller = container.read(workspaceTabControllerProvider.notifier);
+    await controller.openLocalTerminal();
+    await _pumpUntil(tester, () => localTerminal.shells.length == 1);
+    final tabId = container.read(workspaceTabControllerProvider).tabs.single.id;
+    controller.enableTerminalSplit(tabId, axis: Axis.horizontal);
+    await tester.pumpAndSettle();
+    expect(localTerminal.shells, hasLength(2));
+    final firstPane = find.descendant(
+      of: find.byType(TerminalView).first,
+      matching: find.byType(Scrollable),
+    );
+    void pasteInFirstPane() => Actions.invoke(
+      tester.element(firstPane),
+      const PasteTextIntent(SelectionChangedCause.keyboard),
+    );
+    pasteInFirstPane();
+    clipboard.complete({'text': 'first pane'});
+    await tester.pumpAndSettle();
+    expect(localTerminal.shells.first.writes, ['first pane']);
+    expect(localTerminal.shells.last.writes, isEmpty);
+
+    clipboard = Completer<Map<String, Object?>>();
+    pasteInFirstPane();
+    controller.reconnectTerminalPane(tabId, 0);
+    // Stream cancellation can finish outside the widget binding's fake clock.
+    for (var i = 0; i < 10 && localTerminal.shells.length < 3; i++) {
+      await tester.pump();
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    }
+    await tester.pump();
+    expect(localTerminal.shells, hasLength(3));
+    clipboard.complete({'text': 'stale clipboard'});
+    await tester.pumpAndSettle();
+    expect(localTerminal.shells.first.writes, ['first pane']);
+    expect(localTerminal.shells.last.writes, isEmpty);
+  });
+
+  testWidgets(
+    'iOS terminal paste ignores concurrent triggers during slow remote clipboard read',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final sshService = _FakeSshSessionService();
+      var clipboardReads = 0;
+      Completer<Map<String, Object?>>? pendingClipboard;
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.getData') {
+          clipboardReads += 1;
+          return pendingClipboard!.future;
+        }
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+
+      await _pumpLockedVaultApp(
+        tester,
+        capabilities: const PlatformCapabilities(
+          operatingSystem: 'ios',
+          targetPlatform: TargetPlatform.iOS,
+        ),
+        sshService: sshService,
+      );
+      await _submitVaultPassphrase(tester, 'correct horse battery staple');
+
+      await _tapAddHost(tester);
+      await tester.enterText(
+        find.byKey(const ValueKey('host-display-name-field')),
+        'Universal Paste',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('host-hostname-field')),
+        'paste.internal',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('host-username-field')),
+        'ops',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('host-password-field')),
+        'server-password',
+      );
+      await tester.tap(find.byKey(const ValueKey('host-save-button')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(_byTooltipLabel('Terminal'));
+      await tester.pumpAndSettle();
+      sshService.shell.writes.clear();
+
+      pendingClipboard = Completer<Map<String, Object?>>();
+      final pasteKey = find.byKey(const ValueKey('terminal-key-paste'));
+      await tester.tap(pasteKey);
+      await tester.pump();
+      expect(clipboardReads, 1);
+      expect(
+        find.descendant(
+          of: pasteKey,
+          matching: find.byType(CircularProgressIndicator),
+        ),
+        findsOneWidget,
+      );
+
+      // Additional taps and Cmd+V shortcut while the remote clipboard fetch is
+      // still pending must not trigger extra reads or writes.
+      await tester.tap(pasteKey);
+      final terminalContext = tester.element(
+        find.descendant(
+          of: find.byType(TerminalView),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      Actions.invoke(
+        terminalContext,
+        const PasteTextIntent(SelectionChangedCause.keyboard),
+      );
+      await tester.pump();
+      expect(clipboardReads, 1);
+      expect(sshService.shell.writes, isEmpty);
+
+      pendingClipboard.complete(<String, Object?>{'text': 'uname -a'});
+      await tester.pumpAndSettle();
+
+      expect(sshService.shell.writes, ['uname -a']);
+      expect(
+        find.descendant(
+          of: pasteKey,
+          matching: find.byType(CircularProgressIndicator),
+        ),
+        findsNothing,
+      );
+
+      // Once completed, another paste works normally.
+      pendingClipboard = Completer<Map<String, Object?>>()
+        ..complete(<String, Object?>{'text': 'pwd'});
+      await tester.tap(pasteKey);
+      await tester.pumpAndSettle();
+      expect(sshService.shell.writes, ['uname -a', 'pwd']);
+      expect(clipboardReads, 2);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'iOS terminal snippet picker shows empty state and top-right add button',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final sshService = _FakeSshSessionService();
+      await _pumpLockedVaultApp(
+        tester,
+        capabilities: const PlatformCapabilities(
+          operatingSystem: 'ios',
+          targetPlatform: TargetPlatform.iOS,
+        ),
+        sshService: sshService,
+      );
+      await _submitVaultPassphrase(tester, 'correct horse battery staple');
+
+      await _tapAddHost(tester);
+      await tester.enterText(
+        find.byKey(const ValueKey('host-display-name-field')),
+        'Snippet Picker',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('host-hostname-field')),
+        'snippets.internal',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('host-username-field')),
+        'ops',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('host-password-field')),
+        'server-password',
+      );
+      await tester.tap(find.byKey(const ValueKey('host-save-button')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(_byTooltipLabel('Terminal'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('terminal-key-snippets')));
+      await tester.pumpAndSettle();
+
+      final emptyState = find.byKey(
+        const ValueKey('terminal-snippets-empty-state'),
+      );
+      final addButton = find.byKey(
+        const ValueKey('terminal-snippet-add-button'),
+      );
+      expect(emptyState, findsOneWidget);
+      expect(find.text('No Snippets'), findsOneWidget);
+      expect(
+        find.text('Add command snippets to reuse frequent terminal commands.'),
+        findsOneWidget,
+      );
+      expect(addButton, findsOneWidget);
+      expect(
+        find.widgetWithText(SerlinkFilledButton, 'Add snippet'),
+        findsNothing,
+      );
+
+      final titleRect = tester.getRect(
+        find.descendant(
+          of: find.byType(SerlinkDialog),
+          matching: find.text('Snippets'),
+        ),
+      );
+      final addRect = tester.getRect(addButton);
+      expect(addRect.left, greaterThan(titleRect.left));
+      expect(addRect.bottom, lessThan(tester.getRect(emptyState).top));
+
+      await tester.tap(addButton);
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const ValueKey('snippet-command-field')),
+        'uptime',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('snippet-name-field')),
+        'System uptime',
+      );
+      await tester.tap(find.byKey(const ValueKey('snippet-save-button')));
+      await tester.pumpAndSettle();
+
+      expect(emptyState, findsNothing);
+      expect(find.text('System uptime'), findsOneWidget);
+      expect(find.text('uptime'), findsOneWidget);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(SerlinkApp)),
+      );
+      await container.read(vaultSessionControllerProvider.notifier).lock();
+      await tester.pumpAndSettle();
+      expect(addButton, findsNothing);
+      expect(find.text('System uptime'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 Future<_LockedVaultHarness> _pumpLockedVaultApp(

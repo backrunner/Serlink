@@ -53,6 +53,8 @@ class CustomTextEdit extends StatefulWidget {
 
 class CustomTextEditState extends State<CustomTextEdit> with TextInputClient {
   TextInputConnection? _connection;
+  bool _suppressNextNewlineInsert = false;
+  int _newlineSuppressionGeneration = 0;
 
   @override
   void initState() {
@@ -133,6 +135,9 @@ class CustomTextEditState extends State<CustomTextEdit> with TextInputClient {
 
   KeyEventResult _onKeyEvent(FocusNode focusNode, KeyEvent event) {
     if (_currentEditingState.composing.isCollapsed) {
+      if (event is KeyDownEvent) {
+        _suppressNextNewlineInsert = false;
+      }
       return widget.onKeyEvent(focusNode, event);
     }
 
@@ -161,6 +166,7 @@ class CustomTextEditState extends State<CustomTextEdit> with TextInputClient {
       // baseline as well, or input after a focus/foreground change is treated
       // as already sent. An interrupted composition must not suppress keys.
       final wasComposing = !_currentEditingState.composing.isCollapsed;
+      _suppressNextNewlineInsert = false;
       _currentEditingState = _initEditingState;
       _seenText = _initEditingState.text;
       if (wasComposing) {
@@ -190,6 +196,7 @@ class CustomTextEditState extends State<CustomTextEdit> with TextInputClient {
   }
 
   void _closeInputConnectionIfNeeded() {
+    _suppressNextNewlineInsert = false;
     _connection?.close();
     _connection = null;
   }
@@ -224,6 +231,7 @@ class CustomTextEditState extends State<CustomTextEdit> with TextInputClient {
 
     // Get input after composing is done
     if (!_currentEditingState.composing.isCollapsed) {
+      _suppressNextNewlineInsert = false;
       final text = _currentEditingState.text;
       final composingText = _currentEditingState.composing.textInside(text);
       widget.onComposing(composingText);
@@ -232,13 +240,19 @@ class CustomTextEditState extends State<CustomTextEdit> with TextInputClient {
 
     widget.onComposing(null);
 
+    final suppressNewline = _suppressNextNewlineInsert;
+    _suppressNextNewlineInsert = false;
+
     if (widget.deleteDetection) {
       if (_currentEditingState.text.length < _initEditingState.text.length) {
         widget.onDelete();
       } else {
-        widget.onInsert(
-          _currentEditingState.text.substring(_initEditingState.text.length),
+        final inserted = _currentEditingState.text.substring(
+          _initEditingState.text.length,
         );
+        if (inserted.isNotEmpty && !(suppressNewline && inserted == '\n')) {
+          widget.onInsert(inserted);
+        }
       }
 
       if (_currentEditingState.text != _initEditingState.text) {
@@ -250,14 +264,30 @@ class CustomTextEditState extends State<CustomTextEdit> with TextInputClient {
 
     final newText = _currentEditingState.text;
     if (newText.length > _seenText.length) {
-      widget.onInsert(newText.substring(_seenText.length));
+      final inserted = newText.substring(_seenText.length);
+      if (!(suppressNewline && inserted == '\n')) {
+        widget.onInsert(inserted);
+      }
     }
     _seenText = newText;
   }
 
   @override
   void performAction(TextInputAction action) {
-    // print('performAction $action');
+    // iOS sends performAction(newline) followed by a '\n' text edit for
+    // UIReturnKeyDefault; ignore only that paired newline insertion.
+    if (!kIsWeb &&
+        defaultTargetPlatform == TargetPlatform.iOS &&
+        action == TextInputAction.newline) {
+      _suppressNextNewlineInsert = true;
+      final generation = ++_newlineSuppressionGeneration;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_newlineSuppressionGeneration == generation) {
+          _suppressNextNewlineInsert = false;
+        }
+      });
+      WidgetsBinding.instance.ensureVisualUpdate();
+    }
     widget.onAction(action);
   }
 
@@ -273,6 +303,7 @@ class CustomTextEditState extends State<CustomTextEdit> with TextInputClient {
 
   @override
   void connectionClosed() {
+    _suppressNextNewlineInsert = false;
     _connection?.connectionClosedReceived();
     _connection = null;
   }

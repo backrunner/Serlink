@@ -2020,6 +2020,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get terminalLifecycleExited => '已退出';
 
   @override
+  String get terminalPasteFailed => '无法粘贴到终端。';
+
+  @override
   String get terminalLifecycleFailed => '失败';
 
   @override

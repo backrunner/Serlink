@@ -16,6 +16,11 @@ Current patches:
 - Pass the Flutter view id to text input configuration so terminal text input
   works on Flutter 3.44+ Windows, and disable iOS smart dashes and smart quotes
   so standard text keyboards do not rewrite shell flags or quotes.
+- Route software keyboard Return actions (`TextInputAction.newline` and submit
+  actions) and standalone newline insertions through `TerminalKey.enter`
+  (`\r`, or `\r\n` in line-feed mode), deduplicating iOS's paired
+  `performAction(newline)` and `'\n'` editing update so full-screen raw-mode
+  TUIs respond to Enter.
 - Keep IME/composing text diffs stable when platforms report cumulative editing
   values after a committed composing character.
 - Keep scroll-region buffer lines attached when scroll-up/scroll-down moves
@@ -37,3 +42,10 @@ Current patches:
   long press or double tap on iOS. Selection gestures leave keyboard input and
   terminal mouse reporting to single taps. Word selection and handle dragging
   keep both cells of double-width glyphs together.
+- Encode mouse wheel buttons using standard VT/SGR IDs (64–67) without the
+  Shift bit, fix normal-mode row coordinates, honor the last selected mouse protocol
+  and encoding, ignore resets of inactive modes, and only attach alternate-buffer `InfiniteScrollView`
+  when mouse wheel reporting or `simulateScroll` is active (using local pointer
+  positions and floor-based line offsets).
+- Add a single-flight `onPaste` hook in `TerminalActions` / `TerminalView` so
+  concurrent paste triggers do not queue duplicate clipboard reads.

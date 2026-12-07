@@ -38,22 +38,26 @@ class TerminalScrollGestureHandler extends StatefulWidget {
 
 class _TerminalScrollGestureHandlerState
     extends State<TerminalScrollGestureHandler> {
-  /// Whether the application is in alternate screen buffer. If false, then this
-  /// widget does nothing.
-  var isAltBuffer = false;
+  /// Whether this widget should intercept vertical scroll gestures for the
+  /// alternate screen buffer (mouse wheel reporting or simulated arrow keys).
+  var _interceptAltScroll = false;
 
   /// The variable that tracks the line offset in last scroll event. Used to
   /// determine how many the scroll events should be sent to the terminal.
   var lastLineOffset = 0;
 
-  /// This variable tracks the last offset where the scroll gesture started.
-  /// Used to calculate the cell offset of the terminal mouse event.
+  /// This variable tracks the last local offset where the scroll gesture
+  /// started. Used to calculate the cell offset of the terminal mouse event.
   var lastPointerPosition = Offset.zero;
+
+  bool get _shouldInterceptAltScroll =>
+      widget.terminal.isUsingAltBuffer &&
+      (widget.terminal.mouseMode.reportScroll || widget.simulateScroll);
 
   @override
   void initState() {
     widget.terminal.addListener(_onTerminalUpdated);
-    isAltBuffer = widget.terminal.isUsingAltBuffer;
+    _interceptAltScroll = _shouldInterceptAltScroll;
     super.initState();
   }
 
@@ -68,14 +72,20 @@ class _TerminalScrollGestureHandlerState
     if (oldWidget.terminal != widget.terminal) {
       oldWidget.terminal.removeListener(_onTerminalUpdated);
       widget.terminal.addListener(_onTerminalUpdated);
-      isAltBuffer = widget.terminal.isUsingAltBuffer;
+      _interceptAltScroll = _shouldInterceptAltScroll;
+      lastLineOffset = 0;
+    } else if (_interceptAltScroll != _shouldInterceptAltScroll) {
+      _interceptAltScroll = _shouldInterceptAltScroll;
+      lastLineOffset = 0;
     }
     super.didUpdateWidget(oldWidget);
   }
 
   void _onTerminalUpdated() {
-    if (isAltBuffer != widget.terminal.isUsingAltBuffer) {
-      isAltBuffer = widget.terminal.isUsingAltBuffer;
+    final shouldIntercept = _shouldInterceptAltScroll;
+    if (_interceptAltScroll != shouldIntercept) {
+      _interceptAltScroll = shouldIntercept;
+      lastLineOffset = 0;
       setState(() {});
     }
   }
@@ -100,7 +110,12 @@ class _TerminalScrollGestureHandlerState
   }
 
   void _onScroll(double offset) {
-    final currentLineOffset = offset ~/ widget.getLineHeight();
+    final lineHeight = widget.getLineHeight();
+    if (lineHeight <= 0) {
+      return;
+    }
+
+    final currentLineOffset = (offset / lineHeight).floor();
 
     final delta = currentLineOffset - lastLineOffset;
 
@@ -113,16 +128,19 @@ class _TerminalScrollGestureHandlerState
 
   @override
   Widget build(BuildContext context) {
-    if (!isAltBuffer) {
+    if (!_interceptAltScroll) {
       return widget.child;
     }
 
     return Listener(
       onPointerSignal: (event) {
-        lastPointerPosition = event.position;
+        lastPointerPosition = event.localPosition;
       },
       onPointerDown: (event) {
-        lastPointerPosition = event.position;
+        lastPointerPosition = event.localPosition;
+      },
+      onPointerPanZoomStart: (event) {
+        lastPointerPosition = event.localPosition;
       },
       child: InfiniteScrollView(
         onScroll: _onScroll,

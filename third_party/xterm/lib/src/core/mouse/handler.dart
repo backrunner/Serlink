@@ -78,6 +78,7 @@ class ClickMouseHandler implements TerminalMouseHandler {
         }
         return null;
       case MouseMode.none:
+      case MouseMode.highlight:
       case MouseMode.upDownScroll:
       case MouseMode.upDownScrollDrag:
       case MouseMode.upDownScrollMove:
@@ -95,6 +96,7 @@ class UpDownMouseHandler implements TerminalMouseHandler {
       case MouseMode.none:
       case MouseMode.clickOnly:
         return null;
+      case MouseMode.highlight:
       case MouseMode.upDownScroll:
       case MouseMode.upDownScrollDrag:
       case MouseMode.upDownScrollMove:

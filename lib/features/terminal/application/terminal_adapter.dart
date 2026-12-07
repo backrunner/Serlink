@@ -116,10 +116,18 @@ class TerminalAdapter {
     if (!_attached) {
       return;
     }
-    _writeInput(data);
+    unawaited(_writeInput(data));
   }
 
+  Future<void> paste(String text) => _handleOutput(_terminal.encodePaste(text));
+
   Future<void> close() async {
+    _flushPendingTerminalWrite();
+    if (_attached) {
+      _terminal.onOutput = _previousOutput;
+      _terminal.onResize = _previousResize;
+      _attached = false;
+    }
     await _stdoutSubscription?.cancel();
     await _stderrSubscription?.cancel();
     _stdoutSubscription = null;
@@ -131,12 +139,6 @@ class TerminalAdapter {
     _resizeTimer?.cancel();
     _resizeTimer = null;
     _pendingResize = null;
-    _flushPendingTerminalWrite();
-    if (_attached) {
-      _terminal.onOutput = _previousOutput;
-      _terminal.onResize = _previousResize;
-      _attached = false;
-    }
     await _session.close();
   }
 
@@ -246,23 +248,22 @@ class TerminalAdapter {
   }
 
   Future<void> _handleOutput(String data) async {
-    if (!await _pasteGuard.allow(data) || !_attached) {
+    if (!_attached || !await _pasteGuard.allow(data) || !_attached) {
       return;
     }
-    _writeInput(data);
-    if (_attached) {
-      _previousOutput?.call(data);
-    }
+    final write = _writeInput(data);
+    _previousOutput?.call(data);
+    await write;
   }
 
-  void _writeInput(String data) {
+  Future<void> _writeInput(String data) {
     _onInput?.call(data);
     final mux = _zmodemMux;
     if (mux == null) {
-      unawaited(_session.write(utf8.encode(data)));
-      return;
+      return _session.write(utf8.encode(data));
     }
     mux.terminalWrite(data);
+    return _zmodemStdin!.done;
   }
 
   void _handleZModemFileOffer(ZModemOffer offer) {

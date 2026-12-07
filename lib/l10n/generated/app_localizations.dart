@@ -3844,6 +3844,12 @@ abstract class AppLocalizations {
   /// **'Exited'**
   String get terminalLifecycleExited;
 
+  /// No description provided for @terminalPasteFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not paste into the terminal.'**
+  String get terminalPasteFailed;
+
   /// No description provided for @terminalLifecycleFailed.
   ///
   /// In en, this message translates to:

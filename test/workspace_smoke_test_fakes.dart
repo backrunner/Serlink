@@ -218,6 +218,7 @@ class _FakeLocalTerminalService implements LocalTerminalService {
 
 class _FakeShellSession implements SshShellSession {
   final List<String> writes = [];
+  final _stdout = StreamController<List<int>>.broadcast();
   final Completer<void> _done = Completer<void>();
 
   @override
@@ -227,12 +228,13 @@ class _FakeShellSession implements SshShellSession {
   Stream<List<int>> get stderr => const Stream<List<int>>.empty();
 
   @override
-  Stream<List<int>> get stdout => const Stream<List<int>>.empty();
+  Stream<List<int>> get stdout => _stdout.stream;
 
   @override
   Future<void> close() async {
     if (!_done.isCompleted) {
       _done.complete();
+      await _stdout.close();
     }
   }
 

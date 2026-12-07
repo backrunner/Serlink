@@ -51,6 +51,7 @@ class _TerminalPaneState extends ConsumerState<_TerminalPane>
   bool _altLatched = false;
   bool _shiftLatched = false;
   bool _softwareKeyboardVisible = false;
+  bool _pasteBusy = false;
 
   @override
   void initState() {
@@ -168,6 +169,7 @@ class _TerminalPaneState extends ConsumerState<_TerminalPane>
                         detectSoftwareKeyboardDelete: capabilities
                             .terminalSoftwareKeyboardDeleteDetection,
                         deferKeyboardActivation: capabilities.prefersTouchUi,
+                        simulateScroll: !capabilities.prefersTouchUi,
                         onActivatePane: _setActivePane,
                         onClosePane: _closePane,
                         onReconnectPane: _reconnectPane,
@@ -176,6 +178,7 @@ class _TerminalPaneState extends ConsumerState<_TerminalPane>
                         onResizeSplit: _resizeSplit,
                         onKeyEvent: _terminalViewKeyHandler,
                         onInsertText: _handleTerminalTextInsert,
+                        onPaste: _pasteClipboard,
                       )
                     : _SingleTerminalViewport(
                         tabId: widget.tabId,
@@ -190,11 +193,13 @@ class _TerminalPaneState extends ConsumerState<_TerminalPane>
                         detectSoftwareKeyboardDelete: capabilities
                             .terminalSoftwareKeyboardDeleteDetection,
                         deferKeyboardActivation: capabilities.prefersTouchUi,
+                        simulateScroll: !capabilities.prefersTouchUi,
                         onReconnect: () => _reconnectPane(0),
                         onDropTabPane: (sourceTabId, placement) =>
                             _dropTabPane(sourceTabId, 0, placement),
                         onKeyEvent: _terminalViewKeyHandler,
                         onInsertText: _handleTerminalTextInsert,
+                        onPaste: () => _pasteClipboard(0),
                       ),
               );
             },
@@ -211,9 +216,10 @@ class _TerminalPaneState extends ConsumerState<_TerminalPane>
             onToggleAlt: _toggleAltLatch,
             onToggleShift: _toggleShiftLatch,
             onControlKey: _sendActiveTerminalControlKey,
-            onPaste: _pasteClipboard,
+            pasteBusy: _pasteBusy,
+            onPaste: () => _pasteClipboard(widget.activePane),
             onToggleSearch: _toggleSearch,
-            onOpenSnippets: () => _showTerminalSnippetPicker(context, ref),
+            onOpenSnippets: () => _showTerminalSnippetPicker(context),
             keyboardVisible: _softwareKeyboardVisible,
             onToggleKeyboard: _toggleSoftwareKeyboard,
           ),
@@ -408,20 +414,48 @@ class _TerminalPaneState extends ConsumerState<_TerminalPane>
     });
   }
 
-  Future<void> _pasteClipboard() async {
-    if (_activePaneState.lifecycle != SessionLifecycleState.connected) {
+  Future<void> _pasteClipboard(int paneIndex) async {
+    if (_pasteBusy) {
       return;
     }
-    final data = await Clipboard.getData(Clipboard.kTextPlain);
-    final text = data?.text;
-    if (!mounted ||
-        text == null ||
-        text.isEmpty ||
-        _activePaneState.lifecycle != SessionLifecycleState.connected) {
+    final targetPane = widget.panes[paneIndex];
+    final targetSessionId = targetPane.sessionId;
+    final adapter = _runtimeRegistry.terminalAdapterFor(targetSessionId);
+    if (adapter == null ||
+        targetPane.lifecycle != SessionLifecycleState.connected) {
       return;
     }
-    _clearLatchedModifiers();
-    _activeTerminal.paste(text);
+    final targetController = _terminalControllers[paneIndex];
+    setState(() => _pasteBusy = true);
+    try {
+      final data = await Clipboard.getData(Clipboard.kTextPlain);
+      final text = data?.text;
+      if (!mounted ||
+          text == null ||
+          text.isEmpty ||
+          !_paneSessionConnected(targetSessionId)) {
+        return;
+      }
+      if (!identical(
+        adapter,
+        _runtimeRegistry.terminalAdapterFor(targetSessionId),
+      )) {
+        return;
+      }
+      if (targetSessionId == _activePaneState.sessionId) {
+        _clearLatchedModifiers();
+      }
+      targetController.clearSelection();
+      await adapter.paste(text);
+    } on Object {
+      if (mounted) {
+        _showSnackBar(context, context.l10n.terminalPasteFailed);
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _pasteBusy = false);
+      }
+    }
   }
 
   void _setActivePane(int index) {
@@ -1072,6 +1106,7 @@ class _TerminalAccessoryBar extends StatefulWidget {
     required this.onToggleAlt,
     required this.onToggleShift,
     required this.onControlKey,
+    required this.pasteBusy,
     required this.onPaste,
     required this.onToggleSearch,
     required this.onOpenSnippets,
@@ -1087,6 +1122,7 @@ class _TerminalAccessoryBar extends StatefulWidget {
   final VoidCallback onToggleAlt;
   final VoidCallback onToggleShift;
   final ValueChanged<TerminalControlInputKey> onControlKey;
+  final bool pasteBusy;
   final VoidCallback onPaste;
   final VoidCallback onToggleSearch;
   final VoidCallback onOpenSnippets;
@@ -1171,7 +1207,8 @@ class _TerminalAccessoryBarState extends State<_TerminalAccessoryBar> {
                     _TerminalAccessoryIconKey(
                       keyValue: 'terminal-key-paste',
                       icon: Icons.content_paste,
-                      enabled: widget.connected,
+                      enabled: widget.connected && !widget.pasteBusy,
+                      busy: widget.pasteBusy,
                       onPressed: widget.onPaste,
                     ),
                   ],
@@ -1480,12 +1517,14 @@ class _TerminalAccessoryIconKey extends StatelessWidget {
     required this.icon,
     required this.enabled,
     required this.onPressed,
+    this.busy = false,
   });
 
   final String? keyValue;
   final IconData icon;
   final bool enabled;
   final VoidCallback? onPressed;
+  final bool busy;
 
   @override
   Widget build(BuildContext context) {
@@ -1494,13 +1533,13 @@ class _TerminalAccessoryIconKey extends StatelessWidget {
       key: keyValue == null ? null : ValueKey<String>(keyValue!),
       padding: const EdgeInsets.only(right: _terminalAccessoryGap),
       child: SerlinkPressable(
-        onTap: enabled ? onPressed : null,
+        onTap: enabled && !busy ? onPressed : null,
         borderRadius: _terminalAccessoryBorderRadius,
         hoverColor: t.accentPrimary.withValues(alpha: 0.1),
         pressedColor: t.accentPrimary.withValues(alpha: 0.2),
         child: AnimatedOpacity(
           duration: const Duration(milliseconds: 120),
-          opacity: enabled ? 1 : 0.45,
+          opacity: enabled || busy ? 1 : 0.45,
           child: DecoratedBox(
             decoration: BoxDecoration(
               color: t.surfaceSunken,
@@ -1509,7 +1548,17 @@ class _TerminalAccessoryIconKey extends StatelessWidget {
             ),
             child: SizedBox.square(
               dimension: _terminalAccessorySquareSide,
-              child: Icon(icon, size: 18, color: t.textPrimary),
+              child: busy
+                  ? Center(
+                      child: SizedBox.square(
+                        dimension: 14,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          valueColor: AlwaysStoppedAnimation(t.accentPrimary),
+                        ),
+                      ),
+                    )
+                  : Icon(icon, size: 18, color: t.textPrimary),
             ),
           ),
         ),

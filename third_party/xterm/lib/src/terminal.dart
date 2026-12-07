@@ -329,12 +329,12 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
   /// See also:
   /// - [textInput]
   void paste(String text) {
-    if (_bracketedPasteMode) {
-      onOutput?.call(_emitter.bracketedPaste(text));
-    } else {
-      textInput(text);
-    }
+    textInput(encodePaste(text));
   }
+
+  /// Encodes a paste for clients that await the transport write.
+  String encodePaste(String text) =>
+      _bracketedPasteMode ? _emitter.bracketedPaste(text) : text;
 
   // Handle a mouse event and return true if it was handled.
   bool mouseInput(
@@ -753,6 +753,15 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
   }
 
   @override
+  void setMouseModeEnabled(MouseMode mode, bool enabled) {
+    if (enabled) {
+      setMouseMode(mode);
+    } else if (_mouseMode == mode) {
+      setMouseMode(MouseMode.none);
+    }
+  }
+
+  @override
   void setCursorBlinkMode(bool enabled) {
     _cursorBlinkMode = enabled;
   }
@@ -790,6 +799,15 @@ class Terminal with Observable implements TerminalState, EscapeHandler {
   @override
   void setMouseReportMode(MouseReportMode mode) {
     _mouseReportMode = mode;
+  }
+
+  @override
+  void setMouseReportModeEnabled(MouseReportMode mode, bool enabled) {
+    if (enabled) {
+      setMouseReportMode(mode);
+    } else if (_mouseReportMode == mode) {
+      setMouseReportMode(MouseReportMode.normal);
+    }
   }
 
   @override

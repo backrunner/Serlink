@@ -67,6 +67,9 @@ class WorkspaceRuntimeRegistry {
     return true;
   }
 
+  TerminalAdapter? terminalAdapterFor(SessionId sessionId) =>
+      _terminalAdapters[sessionId];
+
   void attachTerminal({
     required SessionId sessionId,
     required SshShellSession session,

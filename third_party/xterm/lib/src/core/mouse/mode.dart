@@ -6,6 +6,9 @@ enum MouseMode {
 
   upDownScroll(reportScroll: true),
 
+  // Basic button reports for DEC 1001 (highlight tracking).
+  highlight(reportScroll: true),
+
   upDownScrollDrag(reportScroll: true),
 
   upDownScrollMove(reportScroll: true),

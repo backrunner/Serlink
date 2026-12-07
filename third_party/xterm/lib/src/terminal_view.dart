@@ -50,6 +50,7 @@ class TerminalView extends StatefulWidget {
     this.shortcuts,
     this.onKeyEvent,
     this.onInsertText,
+    this.onPaste,
     this.readOnly = false,
     this.hardwareKeyboardOnly = false,
     this.simulateScroll = true,
@@ -142,6 +143,9 @@ class TerminalView extends StatefulWidget {
   /// Intercepts text inserted by software keyboards or IMEs before it reaches
   /// the terminal input handler. Return `null` to consume the insertion.
   final TerminalInsertTextInterceptor? onInsertText;
+
+  /// Overrides default clipboard paste handling when provided.
+  final Future<void> Function()? onPaste;
 
   /// True if no input should send to the terminal.
   final bool readOnly;
@@ -278,12 +282,7 @@ class TerminalViewState extends State<TerminalView> {
           widget.terminal.keyInput(TerminalKey.backspace);
         },
         onComposing: _onComposing,
-        onAction: (action) {
-          _scrollToBottom();
-          if (action == TextInputAction.done) {
-            widget.terminal.keyInput(TerminalKey.enter);
-          }
-        },
+        onAction: _onAction,
         onKeyEvent: _handleKeyEvent,
         readOnly: widget.readOnly,
         child: child,
@@ -322,6 +321,7 @@ class TerminalViewState extends State<TerminalView> {
     child = TerminalActions(
       terminal: widget.terminal,
       controller: _controller,
+      onPaste: widget.onPaste,
       child: child,
     );
 
@@ -400,7 +400,36 @@ class TerminalViewState extends State<TerminalView> {
     return _customTextEditKey.currentState?.hasInputConnection == true;
   }
 
+  void _onAction(TextInputAction action) {
+    switch (action) {
+      case TextInputAction.newline:
+      case TextInputAction.done:
+      case TextInputAction.go:
+      case TextInputAction.send:
+      case TextInputAction.search:
+      case TextInputAction.next:
+      case TextInputAction.unspecified:
+      case TextInputAction.continueAction:
+      case TextInputAction.join:
+      case TextInputAction.route:
+      case TextInputAction.none:
+        _onInsert('\r');
+      case TextInputAction.previous:
+      case TextInputAction.emergencyCall:
+        _scrollToBottom();
+    }
+  }
+
   void _onInsert(String text) {
+    if (text.isEmpty) {
+      return;
+    }
+
+    final isEnter = text == '\r' || text == '\n' || text == '\r\n';
+    if (isEnter) {
+      text = '\r';
+    }
+
     final onInsertText = widget.onInsertText;
     if (onInsertText != null) {
       final interceptedText = onInsertText(text);
@@ -409,6 +438,14 @@ class TerminalViewState extends State<TerminalView> {
         return;
       }
       text = interceptedText;
+    }
+
+    if (isEnter && text == '\r') {
+      if (!widget.terminal.keyInput(TerminalKey.enter)) {
+        widget.terminal.textInput('\r');
+      }
+      _scrollToBottom();
+      return;
     }
 
     final key = charToTerminalKey(text.trim());

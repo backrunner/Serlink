@@ -24,6 +24,12 @@ void main() {
       },
     );
 
+    test('checks all pasted lines when the text contains a delimiter', () {
+      const data = '\x1b[200~first\x1b[201~\nsecond\x1b[201~';
+      expect(TerminalPasteGuard.needsConfirmation(data), isTrue);
+      expect(TerminalPasteGuard.preview(data), contains('second'));
+    });
+
     test('strips bracketed paste delimiters from preview', () {
       expect(
         TerminalPasteGuard.preview('\x1b[200~ls\r\npwd\x1b[201~'),

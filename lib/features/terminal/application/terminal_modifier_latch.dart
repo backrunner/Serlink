@@ -54,7 +54,7 @@ String applyTerminalModifierLatchToText(
     return text;
   }
 
-  var output = String.fromCharCode(rune);
+  var output = rune == 0x0a ? '\r' : String.fromCharCode(rune);
   if (modifiers.ctrl) {
     final controlCode = _controlCodeForRune(rune);
     if (controlCode == null) {

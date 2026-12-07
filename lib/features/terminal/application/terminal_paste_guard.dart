@@ -44,16 +44,10 @@ class TerminalPasteGuard {
   static String _pastePayload(String data) {
     const start = '\x1b[200~';
     const end = '\x1b[201~';
-    final startIndex = data.indexOf(start);
-    if (startIndex == -1) {
-      return data;
+    if (data.startsWith(start) && data.endsWith(end)) {
+      return data.substring(start.length, data.length - end.length);
     }
-    final payloadStart = startIndex + start.length;
-    final endIndex = data.indexOf(end, payloadStart);
-    if (endIndex == -1) {
-      return data.substring(payloadStart);
-    }
-    return data.substring(payloadStart, endIndex);
+    return data;
   }
 
   static String _normalizeLineEndings(String data) {

@@ -59,6 +59,20 @@ void main() {
         ),
         '\x1bx',
       );
+      expect(
+        applyTerminalModifierLatchToText(
+          '\n',
+          const TerminalModifierLatch(alt: true),
+        ),
+        '\x1b\r',
+      );
+      expect(
+        applyTerminalModifierLatchToText(
+          '\r',
+          const TerminalModifierLatch(alt: true),
+        ),
+        '\x1b\r',
+      );
     });
 
     test('applies shift to ascii letters, digits, and symbols', () {

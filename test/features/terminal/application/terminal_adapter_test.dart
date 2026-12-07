@@ -283,6 +283,37 @@ void main() {
 
     await adapter.close();
   });
+
+  test(
+    'paste awaits multiline confirmation and writes to shell session',
+    () async {
+      final terminal = Terminal();
+      final session = _FakeShellSession();
+      final decision = Completer<bool>();
+      final adapter = TerminalAdapter(
+        terminal: terminal,
+        session: session,
+        confirmMultilinePaste: (_) => decision.future,
+      );
+
+      adapter.attach();
+      var finished = false;
+      final future = adapter.paste('echo 1\necho 2').then((_) {
+        finished = true;
+      });
+
+      await Future<void>.delayed(Duration.zero);
+      expect(finished, isFalse);
+      expect(session.writes, isEmpty);
+
+      decision.complete(true);
+      await future;
+      expect(finished, isTrue);
+      expect(utf8.decode(session.writes.single), 'echo 1\necho 2');
+
+      await adapter.close();
+    },
+  );
 }
 
 class _NoopZModemTransferHandler implements TerminalZModemTransferHandler {

@@ -160,10 +160,8 @@ class _WorkspaceListHeader extends StatelessWidget {
             title,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w600,
-              color: t.textPrimary,
-            ),
+            style: Theme.of(context).textTheme.titleMedium
+                ?.copyWith(fontWeight: FontWeight.w600, color: t.textPrimary),
           ),
           const SizedBox(width: 8),
           _CountBadge(count: count),
@@ -423,36 +421,49 @@ Future<void> _showSnippetDialog(
   );
 }
 
-Future<void> _showTerminalSnippetPicker(
-  BuildContext context,
-  WidgetRef ref,
-) async {
-  final session = ref.read(vaultSessionControllerProvider).value;
-  final unlockGeneration = session?.vaultState == VaultState.unlocked
-      ? session!.unlockGeneration
-      : null;
+Future<void> _showTerminalSnippetPicker(BuildContext context) async {
   await showSerlinkDialog<void>(
     context: context,
-    builder: (context) =>
-        _TerminalSnippetPickerDialog(unlockGeneration: unlockGeneration),
+    useSafeArea: true,
+    builder: (context) => const _TerminalSnippetPickerDialog(),
   );
 }
 
 class _TerminalSnippetPickerDialog extends ConsumerWidget {
-  const _TerminalSnippetPickerDialog({required this.unlockGeneration});
-
-  final int? unlockGeneration;
+  const _TerminalSnippetPickerDialog();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
-    final generation = unlockGeneration;
+    final session = ref.watch(vaultSessionControllerProvider).value;
+    final generation = session?.vaultState == VaultState.unlocked
+        ? session!.unlockGeneration
+        : null;
     final snippets = generation == null
         ? null
         : ref.watch(snippetsProvider(generation));
     return SerlinkDialog(
       maxWidth: _adaptiveDialogWidth(context, _dialogWidthMedium),
-      title: Text(l10n.snippetsTitle),
+      title: Row(
+        children: [
+          Expanded(
+            child: Text(
+              l10n.snippetsTitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          if (generation != null) ...[
+            const SizedBox(width: 8),
+            SerlinkIconButton(
+              key: const ValueKey('terminal-snippet-add-button'),
+              tooltip: l10n.snippetsAddTooltip,
+              onPressed: () => _showSnippetDialog(context),
+              icon: const Icon(Icons.add),
+            ),
+          ],
+        ],
+      ),
       content: SizedBox(
         width: 560,
         child: ConstrainedBox(
@@ -460,18 +471,24 @@ class _TerminalSnippetPickerDialog extends ConsumerWidget {
           child: generation == null
               ? Text(l10n.snippetsLockedBody)
               : snippets!.when(
-                  skipLoadingOnReload: false,
-                  skipLoadingOnRefresh: false,
+                  skipLoadingOnReload: true,
+                  skipLoadingOnRefresh: true,
                   loading: () =>
                       _DynamicStatusText(label: l10n.snippetsLoading),
                   error: (error, stackTrace) => Text(error.toString()),
                   data: (items) {
                     if (items.isEmpty) {
-                      return Center(
-                        child: SerlinkFilledButton.icon(
-                          onPressed: () => _showSnippetDialog(context),
-                          icon: const Icon(Icons.add, size: 18),
-                          label: Text(l10n.snippetsAddAction),
+                      return SerlinkScrollView(
+                        key: const ValueKey('terminal-snippets-empty-state'),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 24),
+                          child: _DialogStateView(
+                            state: _DialogState(
+                              icon: Icons.code_rounded,
+                              title: l10n.snippetsEmptyTitle,
+                              body: l10n.snippetsEmptyBody,
+                            ),
+                          ),
                         ),
                       );
                     }

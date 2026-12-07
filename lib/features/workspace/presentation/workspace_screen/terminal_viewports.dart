@@ -19,10 +19,12 @@ class _SingleTerminalViewport extends StatefulWidget {
     required this.local,
     required this.detectSoftwareKeyboardDelete,
     required this.deferKeyboardActivation,
+    required this.simulateScroll,
     required this.onReconnect,
     required this.onDropTabPane,
     this.onKeyEvent,
     this.onInsertText,
+    this.onPaste,
   });
 
   final WorkspaceTabId tabId;
@@ -35,11 +37,13 @@ class _SingleTerminalViewport extends StatefulWidget {
   final bool local;
   final bool detectSoftwareKeyboardDelete;
   final bool deferKeyboardActivation;
+  final bool simulateScroll;
   final VoidCallback onReconnect;
   final void Function(WorkspaceTabId sourceTabId, _TerminalPaneDropPlacement)
   onDropTabPane;
   final FocusOnKeyEventCallback? onKeyEvent;
   final TerminalInsertTextInterceptor? onInsertText;
+  final Future<void> Function()? onPaste;
 
   @override
   State<_SingleTerminalViewport> createState() =>
@@ -103,8 +107,10 @@ class _SingleTerminalViewportState extends State<_SingleTerminalViewport> {
               keyboardType: TextInputType.text,
               deleteDetection: widget.detectSoftwareKeyboardDelete,
               deferKeyboardActivation: widget.deferKeyboardActivation,
+              simulateScroll: widget.simulateScroll,
               onKeyEvent: widget.onKeyEvent,
               onInsertText: widget.onInsertText,
+              onPaste: widget.onPaste,
             ),
             if (_terminalPaneNeedsOverlay(widget.pane.lifecycle))
               _TerminalPaneRecoveryOverlay(
@@ -325,6 +331,7 @@ class _SplitTerminalViewport extends StatelessWidget {
     required this.local,
     required this.detectSoftwareKeyboardDelete,
     required this.deferKeyboardActivation,
+    required this.simulateScroll,
     required this.onActivatePane,
     required this.onClosePane,
     required this.onReconnectPane,
@@ -333,6 +340,7 @@ class _SplitTerminalViewport extends StatelessWidget {
     required this.onResizeSplit,
     this.onKeyEvent,
     this.onInsertText,
+    required this.onPaste,
   });
 
   final WorkspaceTabId tabId;
@@ -347,6 +355,7 @@ class _SplitTerminalViewport extends StatelessWidget {
   final bool local;
   final bool detectSoftwareKeyboardDelete;
   final bool deferKeyboardActivation;
+  final bool simulateScroll;
   final ValueChanged<int> onActivatePane;
   final ValueChanged<int> onClosePane;
   final ValueChanged<int> onReconnectPane;
@@ -360,6 +369,7 @@ class _SplitTerminalViewport extends StatelessWidget {
   final void Function(List<int> splitPath, double ratio) onResizeSplit;
   final FocusOnKeyEventCallback? onKeyEvent;
   final TerminalInsertTextInterceptor? onInsertText;
+  final Future<void> Function(int paneIndex) onPaste;
 
   @override
   Widget build(BuildContext context) {
@@ -432,8 +442,10 @@ class _SplitTerminalViewport extends StatelessWidget {
       canClose: panes.length > 1,
       detectSoftwareKeyboardDelete: detectSoftwareKeyboardDelete,
       deferKeyboardActivation: deferKeyboardActivation,
+      simulateScroll: simulateScroll,
       onKeyEvent: onKeyEvent,
       onInsertText: onInsertText,
+      onPaste: () => onPaste(index),
       onTap: () => onActivatePane(index),
       onClose: () => onClosePane(index),
       onReconnect: () => onReconnectPane(index),
@@ -639,8 +651,10 @@ class _TerminalViewportPane extends StatefulWidget {
     required this.canClose,
     required this.detectSoftwareKeyboardDelete,
     required this.deferKeyboardActivation,
+    required this.simulateScroll,
     this.onKeyEvent,
     this.onInsertText,
+    this.onPaste,
     required this.onTap,
     required this.onClose,
     required this.onReconnect,
@@ -662,8 +676,10 @@ class _TerminalViewportPane extends StatefulWidget {
   final bool canClose;
   final bool detectSoftwareKeyboardDelete;
   final bool deferKeyboardActivation;
+  final bool simulateScroll;
   final FocusOnKeyEventCallback? onKeyEvent;
   final TerminalInsertTextInterceptor? onInsertText;
+  final Future<void> Function()? onPaste;
   final VoidCallback onTap;
   final VoidCallback onClose;
   final VoidCallback onReconnect;
@@ -799,8 +815,10 @@ class _TerminalViewportPaneState extends State<_TerminalViewportPane> {
                         keyboardType: TextInputType.text,
                         deleteDetection: widget.detectSoftwareKeyboardDelete,
                         deferKeyboardActivation: widget.deferKeyboardActivation,
+                        simulateScroll: widget.simulateScroll,
                         onKeyEvent: widget.onKeyEvent,
                         onInsertText: widget.onInsertText,
+                        onPaste: widget.onPaste,
                       ),
                       if (_terminalPaneNeedsOverlay(widget.lifecycle))
                         _TerminalPaneRecoveryOverlay(

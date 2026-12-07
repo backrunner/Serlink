@@ -1066,6 +1066,7 @@
   "terminalLifecycleRunning": "Running",
   "terminalLifecycleStarting": "Starting",
   "terminalLifecycleExited": "Exited",
+  "terminalPasteFailed": "Could not paste into the terminal.",
   "terminalLifecycleFailed": "Failed",
   "terminalLifecycleStopping": "Stopping",
   "terminalLifecycleConnected": "Connected",

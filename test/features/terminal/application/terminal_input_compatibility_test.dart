@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -422,6 +424,192 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
   });
 
+  for (final deleteDetection in [false, true]) {
+    testWidgets(
+      'iOS paired Return action and newline emit single carriage return in alt-screen TUI (delete=$deleteDetection)',
+      (tester) async {
+        final output = <String>[];
+        final terminal = Terminal(onOutput: output.add);
+        terminal.write('\x1b[?1049h');
+        expect(terminal.isUsingAltBuffer, isTrue);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: TerminalView(
+                terminal,
+                autofocus: true,
+                deleteDetection: deleteDetection,
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.byType(TerminalView));
+        await tester.pump(const Duration(milliseconds: 200));
+
+        final prefix = deleteDetection ? '  ' : '';
+        await tester.testTextInput.receiveAction(TextInputAction.newline);
+        tester.testTextInput.updateEditingValue(
+          TextEditingValue(
+            text: '$prefix\n',
+            selection: TextSelection.collapsed(offset: prefix.length + 1),
+          ),
+        );
+        await binding.idle();
+        await tester.pump();
+
+        expect(output, ['\r']);
+        output.clear();
+
+        final nextBase = deleteDetection ? prefix : '\n';
+        tester.testTextInput.updateEditingValue(
+          TextEditingValue(
+            text: '${nextBase}a',
+            selection: TextSelection.collapsed(offset: nextBase.length + 1),
+          ),
+        );
+        await binding.idle();
+        expect(output, ['a']);
+        output.clear();
+
+        if (deleteDetection) {
+          tester.testTextInput.updateEditingValue(
+            const TextEditingValue(
+              text: ' ',
+              selection: TextSelection.collapsed(offset: 1),
+            ),
+          );
+          await binding.idle();
+          expect(output, ['\x7f']);
+        }
+
+        await tester.pump(const Duration(milliseconds: 400));
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+    );
+
+    testWidgets(
+      'repeated paired iOS Return taps in same frame emit two carriage returns (delete=$deleteDetection)',
+      (tester) async {
+        final output = <String>[];
+        final terminal = Terminal(onOutput: output.add);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: TerminalView(
+                terminal,
+                autofocus: true,
+                deleteDetection: deleteDetection,
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.byType(TerminalView));
+        await tester.pump(const Duration(milliseconds: 200));
+
+        final firstText = deleteDetection ? '  \n' : '\n';
+        final secondText = deleteDetection ? '  \n' : '\n\n';
+        await tester.testTextInput.receiveAction(TextInputAction.newline);
+        tester.testTextInput.updateEditingValue(
+          TextEditingValue(
+            text: firstText,
+            selection: TextSelection.collapsed(offset: firstText.length),
+          ),
+        );
+        await tester.testTextInput.receiveAction(TextInputAction.newline);
+        tester.testTextInput.updateEditingValue(
+          TextEditingValue(
+            text: secondText,
+            selection: TextSelection.collapsed(offset: secondText.length),
+          ),
+        );
+        await binding.idle();
+        await tester.pump();
+
+        expect(output, ['\r', '\r']);
+        await tester.pump(const Duration(milliseconds: 400));
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+    );
+  }
+
+  testWidgets(
+    'action-only software Return emits carriage return without suppressing next-frame newline',
+    (tester) async {
+      final output = <String>[];
+      final terminal = Terminal(onOutput: output.add);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: TerminalView(terminal, autofocus: true)),
+        ),
+      );
+      await tester.tap(find.byType(TerminalView));
+      await tester.pump(const Duration(milliseconds: 200));
+
+      for (final action in const [
+        TextInputAction.newline,
+        TextInputAction.done,
+        TextInputAction.go,
+        TextInputAction.send,
+        TextInputAction.unspecified,
+      ]) {
+        await tester.testTextInput.receiveAction(action);
+        await tester.pump();
+        expect(output, ['\r']);
+        output.clear();
+      }
+
+      tester.testTextInput.updateEditingValue(
+        const TextEditingValue(
+          text: '\n',
+          selection: TextSelection.collapsed(offset: 1),
+        ),
+      );
+      await binding.idle();
+      expect(output, ['\r']);
+      await tester.pump(const Duration(milliseconds: 400));
+    },
+  );
+
+  testWidgets(
+    'standalone newline insertions emit carriage return and honor lineFeedMode',
+    (tester) async {
+      final output = <String>[];
+      final terminal = Terminal(onOutput: output.add);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: TerminalView(terminal, autofocus: true)),
+        ),
+      );
+      await tester.tap(find.byType(TerminalView));
+      await tester.pump(const Duration(milliseconds: 200));
+
+      binding.testTextInput.enterText('\n');
+      await binding.idle();
+      expect(output, ['\r']);
+      output.clear();
+
+      binding.testTextInput.enterText('\n\r\n');
+      await binding.idle();
+      expect(output, ['\r']);
+      output.clear();
+
+      terminal.setLineFeedMode(true);
+      binding.testTextInput.enterText('\n\r\n\n');
+      await binding.idle();
+      expect(output, ['\r\n']);
+      output.clear();
+
+      binding.testTextInput.enterText('\n\r\n\n\r\n');
+      await binding.idle();
+      expect(output, ['\r\n']);
+      await tester.pump(const Duration(milliseconds: 400));
+    },
+  );
+
   testWidgets('deferred keyboard activation waits for a completed tap', (
     tester,
   ) async {
@@ -636,6 +824,157 @@ void main() {
     expect(handled, isFalse);
     expect(output, isEmpty);
   });
+
+  test('mouse protocols and encodings switch without reviving old modes', () {
+    final terminal = Terminal()..write('\x1b[?1003h\x1b[?1000h\x1b[?1001l');
+    expect(terminal.mouseMode, MouseMode.upDownScroll);
+    terminal.write('\x1b[?1000l');
+    expect(terminal.mouseMode, MouseMode.none);
+
+    terminal.write('\x1b[?1006h\x1b[?1015h\x1b[?1005l');
+    expect(terminal.mouseReportMode, MouseReportMode.urxvt);
+    terminal.write('\x1b[?1015l');
+    expect(terminal.mouseReportMode, MouseReportMode.normal);
+  });
+
+  testWidgets(
+    'touch swipes scroll scrollback and never synthesize arrows in alt buffer',
+    (tester) async {
+      final output = <String>[];
+      final terminal = Terminal(maxLines: 200, onOutput: output.add)
+        ..write([for (var i = 0; i < 80; i += 1) 'line $i\r\n'].join());
+      final scrollController = ScrollController();
+      addTearDown(scrollController.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SizedBox(
+              width: 390,
+              height: 240,
+              child: TerminalView(
+                terminal,
+                scrollController: scrollController,
+                deferKeyboardActivation: true,
+                simulateScroll: false,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final terminalFinder = find.byType(TerminalView);
+      final initialOffset = scrollController.offset;
+      expect(initialOffset, greaterThan(0));
+
+      // Drag down to scroll up into history; no arrow key escape codes emitted.
+      await tester.drag(terminalFinder, const Offset(0, 120));
+      await tester.pump();
+      expect(scrollController.offset, lessThan(initialOffset));
+      expect(output, isEmpty);
+
+      // Switch to 1049 alt screen with mouse tracking off (e.g. tmux mouse off).
+      terminal.write('\x1b[?1049h\x1b[?1000l\x1b[?1002l\x1b[?1003l');
+      await tester.pump();
+
+      await tester.drag(terminalFinder, const Offset(0, 120));
+      await tester.drag(terminalFinder, const Offset(0, -120));
+      await tester.pump();
+      expect(output, isEmpty);
+
+      // Enable SGR mouse wheel tracking followed by ?1003l (like tmux mouse on).
+      terminal.write('\x1b[?1006h\x1b[?1000h\x1b[?1002h\x1b[?1003l');
+      await tester.pump();
+
+      await tester.drag(terminalFinder, const Offset(0, 120));
+      await tester.pump();
+      expect(
+        output.any((chunk) => RegExp(r'\x1b\[<64;\d+;\d+M').hasMatch(chunk)),
+        isTrue,
+        reason: 'expected SGR wheel-up button 64, got $output',
+      );
+      expect(
+        output.any((chunk) => chunk.contains('<68;')),
+        isFalse,
+        reason: 'must not set Shift bit (68) on wheel-up',
+      );
+
+      output.clear();
+      await tester.drag(terminalFinder, const Offset(0, -120));
+      await tester.pump();
+      expect(
+        output.any((chunk) => RegExp(r'\x1b\[<65;\d+;\d+M').hasMatch(chunk)),
+        isTrue,
+        reason: 'expected SGR wheel-down button 65, got $output',
+      );
+      expect(
+        output.any((chunk) => chunk.contains('<69;')),
+        isFalse,
+        reason: 'must not set Shift bit (69) on wheel-down',
+      );
+
+      // Check normal-mode mouse reporting row coordinates use 32 + y (not +1).
+      output.clear();
+      terminal.write('\x1b[?1006l');
+      terminal.mouseInput(
+        TerminalMouseButton.wheelUp,
+        TerminalMouseButtonState.down,
+        const CellOffset(0, 0),
+      );
+      expect(output, ['\x1b[M`!!']);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'TerminalActions ignores repeated PasteTextIntent while pending',
+    (tester) async {
+      final terminal = Terminal();
+      final completer = Completer<void>();
+      var pasteCalls = 0;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: TerminalView(
+              terminal,
+              autofocus: true,
+              onPaste: () async {
+                pasteCalls += 1;
+                await completer.future;
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      final context = tester.element(find.byType(Scrollable));
+      Actions.invoke(
+        context,
+        const PasteTextIntent(SelectionChangedCause.keyboard),
+      );
+      Actions.invoke(
+        context,
+        const PasteTextIntent(SelectionChangedCause.keyboard),
+      );
+      await tester.pump();
+      expect(pasteCalls, 1);
+
+      completer.complete();
+      await tester.pump();
+
+      Actions.invoke(
+        context,
+        const PasteTextIntent(SelectionChangedCause.keyboard),
+      );
+      await tester.pump();
+      expect(pasteCalls, 2);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 }
 
 void _expectAllBufferLinesAttached(Terminal terminal) {

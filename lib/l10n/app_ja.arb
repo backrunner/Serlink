@@ -624,6 +624,7 @@
   "terminalLifecycleRunning": "実行中",
   "terminalLifecycleStarting": "起動中",
   "terminalLifecycleExited": "終了",
+  "terminalPasteFailed": "ターミナルにペーストできませんでした。",
   "terminalLifecycleFailed": "失敗",
   "terminalLifecycleStopping": "停止中",
   "terminalLifecycleConnected": "接続済み",

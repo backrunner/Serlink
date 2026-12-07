@@ -1016,9 +1016,7 @@ class EscapeParser {
       case 7:
         return handler.setAutoWrapMode(enabled);
       case 9:
-        return enabled
-            ? handler.setMouseMode(MouseMode.clickOnly)
-            : handler.setMouseMode(MouseMode.none);
+        return handler.setMouseModeEnabled(MouseMode.clickOnly, enabled);
       case 12:
       case 13:
         return handler.setCursorBlinkMode(enabled);
@@ -1034,37 +1032,24 @@ class EscapeParser {
         return handler.setAppKeypadMode(enabled);
       case 1000:
       case 10061000:
-        return enabled
-            ? handler.setMouseMode(MouseMode.upDownScroll)
-            : handler.setMouseMode(MouseMode.none);
+        return handler.setMouseModeEnabled(MouseMode.upDownScroll, enabled);
       case 1001:
-        return enabled
-            ? handler.setMouseMode(MouseMode.upDownScroll)
-            : handler.setMouseMode(MouseMode.none);
+        return handler.setMouseModeEnabled(MouseMode.highlight, enabled);
       case 1002:
-        return enabled
-            ? handler.setMouseMode(MouseMode.upDownScrollDrag)
-            : handler.setMouseMode(MouseMode.none);
+        return handler.setMouseModeEnabled(MouseMode.upDownScrollDrag, enabled);
       case 1003:
-        return enabled
-            ? handler.setMouseMode(MouseMode.upDownScrollMove)
-            : handler.setMouseMode(MouseMode.none);
+        return handler.setMouseModeEnabled(MouseMode.upDownScrollMove, enabled);
       case 1004:
         return handler.setReportFocusMode(enabled);
       case 1005:
-        return enabled
-            ? handler.setMouseReportMode(MouseReportMode.utf)
-            : handler.setMouseReportMode(MouseReportMode.normal);
+        return handler.setMouseReportModeEnabled(MouseReportMode.utf, enabled);
       case 1006:
-        return enabled
-            ? handler.setMouseReportMode(MouseReportMode.sgr)
-            : handler.setMouseReportMode(MouseReportMode.normal);
+        return handler.setMouseReportModeEnabled(MouseReportMode.sgr, enabled);
       case 1007:
         return handler.setAltBufferMouseScrollMode(enabled);
       case 1015:
-        return enabled
-            ? handler.setMouseReportMode(MouseReportMode.urxvt)
-            : handler.setMouseReportMode(MouseReportMode.normal);
+        return handler.setMouseReportModeEnabled(
+            MouseReportMode.urxvt, enabled);
       case 1047:
         if (enabled) {
           handler.useAltBuffer();

@@ -14,13 +14,27 @@
   <img alt="Platforms: macOS, Windows, Linux, iOS" src="https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux%20%7C%20iOS-2563eb">
 </p>
 
+<p align="center">
+  <a href="https://serlink.alkinum.com"><strong>Website</strong></a> |
+  <a href="https://serlink.alkinum.com/docs/">Documentation</a> |
+  <a href="https://apps.apple.com/us/app/serlink-ssh-sftp-terminal/id6780579821">App Store (iOS/iPadOS)</a> |
+  <a href="https://serlink.alkinum.com/support/">Support</a>
+</p>
+
+<table>
+  <tr>
+    <td><img src="website/static/screenshots/en/02-terminal.jpg" alt="Serlink SSH terminal session on macOS" /></td>
+    <td><img src="website/static/screenshots/en/03-sftp.jpg" alt="Serlink SFTP remote file browser on macOS" /></td>
+  </tr>
+</table>
+
 Serlink brings SSH sessions, SFTP transfers, host profiles, command snippets,
 and encrypted sync into one focused Flutter app. It is built for people who
 move between servers often and want their connection data to stay private.
 
-> Serlink is in active development. The desktop core is substantial, iOS support
-> and Apple sync/release paths are being hardened, and public production builds
-> are not release-ready yet.
+> iPhone and iPad builds are available on the [US App Store](https://apps.apple.com/us/app/serlink-ssh-sftp-terminal/id6780579821).
+> Desktop builds for macOS, Windows, and Linux are in active development and can
+> be built from source below while public GitHub Release packages are prepared.
 
 ## Highlights
 
@@ -31,16 +45,17 @@ move between servers often and want their connection data to stay private.
 | Hosts and credentials | Host profiles, password identities, private keys, OpenSSH certificates, known-host verification, jump hosts, tags, and OpenSSH config import/export. |
 | Private vault | Encrypted Drift/SQLite storage, recovery keys, encrypted backups, secure-storage secrets, biometric unlock where available, and background privacy controls. |
 | Encrypted sync | WebDAV sync, private CloudKit sync on Apple platforms, device records, conflict review, tombstones, remote repair, TLS diagnostics, and certificate pinning. |
+| MCP server | Standalone stdio helper (`cli/serlink_mcp.dart`) so MCP clients such as Claude Code can run remote terminal commands and SFTP transfers through the local desktop app. |
 | Daily workflow | Command snippets, transfer history, redacted diagnostics, and app localization for English, Simplified Chinese, and Japanese. |
 
 ## Platform Snapshot
 
 | Platform | Status |
 | --- | --- |
-| macOS | Primary desktop target. A notarized direct DMG with local terminal tabs is published on [GitHub Releases](https://github.com/backrunner/Serlink/releases); App Store and TestFlight tooling is in progress. |
-| iOS | Active mobile foundation with CloudKit sync bridge, touch workspace, document gateway, and device validation work underway. |
-| Windows | Installer and portable builds are published on [GitHub Releases](https://github.com/backrunner/Serlink/releases) (Windows 10 1809+, x64). See [docs/windows_release.md](docs/windows_release.md). |
-| Linux | `.deb` and portable `.tar.gz` builds for x64 and arm64 are built by CI and attached to tagged [GitHub Releases](https://github.com/backrunner/Serlink/releases) (glibc 2.34+: Ubuntu 22.04, Debian 12, Fedora 35 and newer). Wayland and distro QA beyond Ubuntu are pending. See [docs/linux_release.md](docs/linux_release.md). |
+| macOS | Primary desktop target. Notarized direct DMG builds with local terminal tabs are packaged for tagged [GitHub Releases](https://github.com/backrunner/Serlink/releases) (build from source below until the first public desktop release is published); App Store and TestFlight tooling is in progress. |
+| iOS | Available for iPhone and iPad on the [US App Store](https://apps.apple.com/us/app/serlink-ssh-sftp-terminal/id6780579821), with CloudKit sync, touch workspace, and document gateway. |
+| Windows | Installer and portable builds (Windows 10 1809+, x64) are packaged for tagged [GitHub Releases](https://github.com/backrunner/Serlink/releases). See [docs/windows_release.md](docs/windows_release.md). |
+| Linux | `.deb` and portable `.tar.gz` builds for x64 and arm64 are built by CI for tagged [GitHub Releases](https://github.com/backrunner/Serlink/releases) (glibc 2.34+: Ubuntu 22.04, Debian 12, Fedora 35 and newer). Wayland and distro QA beyond Ubuntu are pending. See [docs/linux_release.md](docs/linux_release.md). |
 | Android | Not an active release target right now. |
 
 ## Website and support

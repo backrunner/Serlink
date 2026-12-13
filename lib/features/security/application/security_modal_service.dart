@@ -43,6 +43,7 @@ class AgentCommandPrompt {
     this.isolatedShell = false,
     this.workingDirectory,
     this.taskDirectory,
+    this.disconnectRisk = false,
   });
 
   final String clientName;
@@ -57,6 +58,18 @@ class AgentCommandPrompt {
   /// Non-null only for recognizable operations in an explicit isolated cwd.
   /// The UI must disclose file replacement and remote symlink limitations.
   final String? taskDirectory;
+
+  /// True when running [command] may drop the active SSH session or lock out
+  /// remote access to the host.
+  final bool disconnectRisk;
+
+  bool get hasDisconnectRisk =>
+      disconnectRisk ||
+      const {
+        'system_power',
+        'remote_access_lockout',
+        'iptables_flush',
+      }.contains(ruleDescription);
 }
 
 class AgentUploadPrompt {

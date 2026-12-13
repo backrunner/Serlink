@@ -3250,7 +3250,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get settingsMcpBypassDescription =>
-      'コマンドとスクリプトを自動実行し、削除や破壊的な操作を検出した場合に確認します。';
+      'コマンドとスクリプトを自動実行し、システム破損や接続喪失のおそれがある操作を検出した場合のみ確認します。';
 
   @override
   String get settingsMcpBypassUnavailable => 'コマンド承認設定を読み込みまたは保存できません';
@@ -3398,4 +3398,11 @@ class AppLocalizationsJa extends AppLocalizations {
   String settingsMcpApprovalTimeoutMinutes(int minutes) {
     return '$minutes分';
   }
+
+  @override
+  String get securityAgentCommandDisconnectWarningTitle => '接続が切断されるおそれがあります';
+
+  @override
+  String get securityAgentCommandDisconnectWarningBody =>
+      'このコマンドを実行すると、現在の SSH セッションが切断されたり、ホストへ再接続できなくなる可能性があります。';
 }

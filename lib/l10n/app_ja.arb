@@ -981,7 +981,7 @@
   "settingsMcpGuardConsentRequired": "モデル保護を有効にする前にコマンド共有に同意してください。",
   "settingsMcpGuardPrivacyPolicy": "データとプライバシー",
   "settingsMcpBypassTitle": "コマンド承認をバイパス",
-  "settingsMcpBypassDescription": "コマンドとスクリプトを自動実行し、削除や破壊的な操作を検出した場合に確認します。",
+  "settingsMcpBypassDescription": "コマンドとスクリプトを自動実行し、システム破損や接続喪失のおそれがある操作を検出した場合のみ確認します。",
   "settingsMcpBypassUnavailable": "コマンド承認設定を読み込みまたは保存できません",
   "settingsMcpGuardSummary": "ローカルルールに加え、エージェントの完全なコマンドを判定します。",
   "settingsMcpGuardProvider": "プロバイダー",
@@ -1036,5 +1036,7 @@
         "type": "int"
       }
     }
-  }
+  },
+  "securityAgentCommandDisconnectWarningTitle": "接続が切断されるおそれがあります",
+  "securityAgentCommandDisconnectWarningBody": "このコマンドを実行すると、現在の SSH セッションが切断されたり、ホストへ再接続できなくなる可能性があります。"
 }

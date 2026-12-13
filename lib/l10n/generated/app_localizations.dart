@@ -5947,7 +5947,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsMcpBypassDescription.
   ///
   /// In en, this message translates to:
-  /// **'Run commands and scripts automatically; confirm detected deletion and destructive operations.'**
+  /// **'Run commands and scripts automatically; confirm detected system-damaging or remote-lockout operations.'**
   String get settingsMcpBypassDescription;
 
   /// No description provided for @settingsMcpBypassUnavailable.
@@ -6195,6 +6195,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{minutes, plural, =1{1 minute} other{{minutes} minutes}}'**
   String settingsMcpApprovalTimeoutMinutes(int minutes);
+
+  /// No description provided for @securityAgentCommandDisconnectWarningTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection may be lost'**
+  String get securityAgentCommandDisconnectWarningTitle;
+
+  /// No description provided for @securityAgentCommandDisconnectWarningBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirming this command may disconnect the current SSH session or lock out remote access to this host.'**
+  String get securityAgentCommandDisconnectWarningBody;
 }
 
 class _AppLocalizationsDelegate

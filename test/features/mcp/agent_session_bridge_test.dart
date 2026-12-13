@@ -554,6 +554,16 @@ void main() {
           sessionId: first.sessionId,
           command: 'python3 -c "print(1)"',
         );
+        await bridge.exec(
+          clientName: _clientName,
+          sessionId: first.sessionId,
+          command: 'docker run --rm alpine echo ok',
+        );
+        await bridge.exec(
+          clientName: _clientName,
+          sessionId: first.sessionId,
+          command: 'python3 -c "d = {\'k\': 1}; del d[\'k\']"',
+        );
         await bridge.startCommand(
           clientName: _clientName,
           sessionId: first.sessionId,
@@ -565,6 +575,8 @@ void main() {
         for (final command in [
           'git status; rm file',
           'python3 -c "import shutil; shutil.rmtree(\'/srv/data\')"',
+          'git reset --hard HEAD',
+          'systemctl stop nginx',
         ]) {
           await expectLater(
             bridge.exec(
@@ -575,7 +587,7 @@ void main() {
             throwsA(_bridgeException('command_denied')),
           );
         }
-        expect(modal.commandCallCount, 3);
+        expect(modal.commandCallCount, 5);
         final second = await _openSession(bridge);
         await expectLater(
           bridge.exec(
@@ -780,6 +792,31 @@ void main() {
       'find . -delete',
       'git reset --hard HEAD',
       'pwd\nrm report.csv',
+      'python3 -c "import shutil; shutil.rmtree(\'/srv/data\')"',
+    ]) {
+      test('bypass runs routine cleanup without approval: $command', () async {
+        final service = _EchoSshSessionService();
+        final modal = _FakeSecurityModalService()
+          ..commandDecision = AgentCommandDecision.deny;
+        final container = _container(service: service, modal: modal);
+        addTearDown(container.dispose);
+        final bridge = await _bridge(container);
+        final handle = await _openSession(bridge);
+        await bridge.exec(
+          clientName: _clientName,
+          sessionId: handle.sessionId,
+          command: command,
+        );
+        expect(modal.commandCallCount, 0);
+        expect(service.shells.single.writes, ['$command\r']);
+      });
+    }
+
+    for (final command in [
+      'rm -rf /etc',
+      'shutdown -h now',
+      'systemctl stop sshd',
+      'pwd\nrm -rf /boot',
     ]) {
       for (final raw in [false, true]) {
         test('bypass waits for approval of $command (raw=$raw)', () async {
@@ -804,6 +841,10 @@ void main() {
           await modal.commandStarted.future;
           expect(service.shells.single.writes, isEmpty);
           expect(modal.lastCommandPrompt!.allowSession, isFalse);
+          expect(
+            modal.lastCommandPrompt!.hasDisconnectRisk,
+            command != 'pwd\nrm -rf /boot',
+          );
           modal.commandGate!.complete(AgentCommandDecision.allowOnce);
           await result;
           expect(service.shells.single.writes, ['$command\r']);
@@ -865,7 +906,7 @@ void main() {
       });
 
       test(
-        'bypass requires fresh consent for Python tree deletion ($mode)',
+        'bypass requires fresh consent for Python system-tree deletion ($mode)',
         () async {
           final service = _EchoSshSessionService();
           final modal = _FakeSecurityModalService()
@@ -874,8 +915,7 @@ void main() {
           addTearDown(container.dispose);
           final bridge = await _bridge(container);
           final handle = await _openSession(bridge);
-          const command =
-              'python3 -c "import shutil; shutil.rmtree(\'/srv/data\')"';
+          const command = 'python3 -c "import shutil; shutil.rmtree(\'/etc\')"';
           Future<Object?> run() => switch (mode) {
             'job' => bridge.startCommand(
               clientName: _clientName,
@@ -933,7 +973,7 @@ void main() {
           () => bridge.exec(
             clientName: _clientName,
             sessionId: handle.sessionId,
-            command: 'rm report.csv',
+            command: 'rm -rf /etc',
           ),
         );
         final expectedCode = switch (change) {
@@ -1009,7 +1049,7 @@ void main() {
           bridge.exec(
             clientName: _clientName,
             sessionId: handle.sessionId,
-            command: 'rm report.csv',
+            command: 'rm -rf /etc',
           ),
           throwsA(_bridgeException('command_denied')),
         );
@@ -2050,20 +2090,20 @@ void main() {
       await bridge.exec(
         clientName: _clientName,
         sessionId: handle.sessionId,
-        command: 'rm -rf /tmp/a',
+        command: 'rm -rf /etc',
       );
       model.decision = CommandDecision.dangerous;
       await expectLater(
         bridge.exec(
           clientName: _clientName,
           sessionId: handle.sessionId,
-          command: 'rm -rf /srv/data',
+          command: 'rm -rf /boot',
         ),
         throwsA(_bridgeException('command_blocked')),
       );
       expect(model.commands, hasLength(2));
       expect(modal.commandCallCount, 1);
-      expect(service.shells.single.writes, ['rm -rf /tmp/a\r']);
+      expect(service.shells.single.writes, ['rm -rf /etc\r']);
     });
 
     for (final failure in ['revoked', 'closed', 'changed']) {
@@ -2353,7 +2393,7 @@ void main() {
         bridge.exec(
           clientName: _clientName,
           sessionId: handle.sessionId,
-          command: 'rm -rf /tmp/junk',
+          command: 'rm -rf /etc',
         ),
         throwsA(_bridgeException('command_denied')),
       );
@@ -2373,12 +2413,12 @@ void main() {
       await bridge.exec(
         clientName: _clientName,
         sessionId: handle.sessionId,
-        command: 'rm -rf /tmp/a',
+        command: 'rm -rf /etc',
       );
       await bridge.exec(
         clientName: _clientName,
         sessionId: handle.sessionId,
-        command: 'rm -rf /tmp/b',
+        command: 'systemctl stop sshd',
       );
 
       expect(modal.commandCallCount, 2);
@@ -2399,12 +2439,12 @@ void main() {
       await bridge.exec(
         clientName: _clientName,
         sessionId: handle.sessionId,
-        command: 'rm -rf /tmp/a',
+        command: 'rm -rf /etc',
       );
       await bridge.exec(
         clientName: _clientName,
         sessionId: handle.sessionId,
-        command: 'rm -rf /tmp/b',
+        command: 'shutdown -h now',
       );
 
       expect(modal.commandCallCount, 2);
@@ -2473,7 +2513,7 @@ void main() {
           bridge.sendInput(
             clientName: _clientName,
             sessionId: handle.sessionId,
-            text: 'rm -rf /tmp/junk\n',
+            text: 'rm -rf /etc\n',
           ),
           throwsA(_bridgeException('command_denied')),
         );

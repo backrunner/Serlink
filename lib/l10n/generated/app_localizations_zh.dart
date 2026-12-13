@@ -3203,7 +3203,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsMcpBypassTitle => 'Bypass 命令审批';
 
   @override
-  String get settingsMcpBypassDescription => '自动执行命令和脚本，检测到删除及破坏性操作时确认';
+  String get settingsMcpBypassDescription => '自动执行命令和脚本，仅在检测到系统损坏或远程失联风险时确认';
 
   @override
   String get settingsMcpBypassUnavailable => '无法读取或保存命令审批设置';
@@ -3350,4 +3350,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String settingsMcpApprovalTimeoutMinutes(int minutes) {
     return '$minutes 分钟';
   }
+
+  @override
+  String get securityAgentCommandDisconnectWarningTitle => '可能会导致连接断开';
+
+  @override
+  String get securityAgentCommandDisconnectWarningBody =>
+      '确认执行后，当前 SSH 会话可能会立即断开，甚至导致无法重新连接该主机。';
 }

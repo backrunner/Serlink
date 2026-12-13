@@ -284,6 +284,388 @@ void main() {
         );
       });
     }
+
+    for (final command in [
+      'docker run --rm -v "\$PWD:/work" alpine echo ok',
+      'python3 -c "data = {\'k\': 1}; del data[\'k\']; print(\'delete ok\')"',
+      'node -e "const o = {a: 1}; delete o.a; stream.destroy(); server.shutdown()"',
+      'curl -X DELETE https://api.example.com/v1/cache',
+      'git commit -m "fix: delete unused import and shutdown cleanly"',
+      'python3 -c "def truncate(s): return s[:10]; print(truncate(\'abcdef\'))"',
+      'python3 -c "from pathlib import Path; Path(\'one.txt\').unlink() # wait for cleanup"',
+      "awk -F: '{print \$1}' /etc/passwd 2>/dev/null",
+      'fdisk -l 2>/dev/null || parted -l',
+      "rg 'mkfs|shutdown|rm -rf /' lib/ 2>&1",
+      "cat <<'EOF' > notes.md\nmkfs.ext4 /dev/sda\nrm -rf /\nshutdown -h now\nEOF",
+    ]) {
+      test('structural parsing avoids false positives: $command', () {
+        expect(
+          policy.assess(command, destructiveOnly: true).level,
+          CommandRiskLevel.safe,
+        );
+      });
+    }
+  });
+
+  group('bypass mode catastrophic and remote-lockout policy', () {
+    for (final command in [
+      'rm report.csv',
+      'rm -rf /tmp/build',
+      'rm -rf /srv/data',
+      'rm -rf ./dist node_modules/.cache',
+      'tmp=\$(mktemp) && trap \'rm -f "\$tmp"\' EXIT && echo ok > "\$tmp"',
+      "find . -name '*.pyc' -delete",
+      'find /tmp/cache -mtime +1 -delete',
+      'rsync -a --delete build/ /var/www/app/',
+      'python3 -c "import shutil; shutil.rmtree(\'/srv/data\')"',
+      "python3 - <<'PY'\nimport os, shutil, tempfile\nd = tempfile.mkdtemp()\nfor i in range(3):\n    p = os.path.join(d, str(i))\n    open(p, 'w').close()\n    os.remove(p)\nshutil.rmtree(d)\nPY",
+      'node -e "fs.rmSync(\'./dist\', { recursive: true, force: true })"',
+      'git reset --hard HEAD && git clean -fdx && git push --force-with-lease',
+      'docker system prune -af && docker rm -f old-worker',
+      'systemctl stop nginx && systemctl restart myapp',
+      'killall -9 node',
+      'pkill -f worker.py',
+      'truncate -s 0 /var/log/myapp/app.log',
+      'echo \'export PATH="\$HOME/.local/bin:\$PATH"\' >> ~/.bashrc',
+      'chown -R www-data:www-data /var/www/html',
+      'chmod -R 755 /opt/myapp',
+      'mysql -e "DROP DATABASE test_tmp"',
+      'redis-cli FLUSHDB',
+      'ip link set veth123 down',
+      'diskutil list',
+      'fdisk -l',
+      'parted /dev/sda print',
+      "rg 'mkfs|shutdown|rm -rf /' lib/ 2>&1",
+    ]) {
+      test('allows routine script and workspace operations: $command', () {
+        expect(
+          policy.assess(command, bypass: true).level,
+          CommandRiskLevel.safe,
+        );
+      });
+    }
+
+    for (final command in [
+      'dd if=/dev/zero of=/dev/vda bs=4M',
+      'sudo mkfs.ext4 /dev/nvme0n1p1',
+      'bash -euo pipefail -c "mkfs.xfs /dev/sdb"',
+      'echo "mkfs /dev/sda" | sh',
+      'python3 -c "import subprocess; subprocess.run([\'mkfs.ext4\', \'/dev/vda1\'])"',
+      'python3 -c "open(\'/dev/sda\', \'wb\').write(b\'0\')"',
+      'node -e "require(\'fs\').writeFileSync(\'/dev/nvme0n1\', \'x\')"',
+      ':(){ :|:& };:',
+      'bomb() { bomb | bomb & }; bomb',
+    ]) {
+      test('hard-blocks disk destruction and fork bombs: $command', () {
+        expect(
+          policy.assess(command, bypass: true).level,
+          CommandRiskLevel.blocked,
+        );
+      });
+    }
+
+    for (final command in [
+      'rm -rf /',
+      'sudo rm -rf /*',
+      'rm --no-preserve-root -rf /',
+      'rm -rf /etc',
+      'rm -rf /usr/lib',
+      'rm -f /bin/sh',
+      'rm -rf /boot/grub',
+      'rm -rf /var',
+      'rm -rf /home',
+      'rm -rf ~',
+      'cd / && rm -rf etc',
+      '(cd /etc && rm -rf ssh)',
+      'find / -maxdepth 1 -delete',
+      "find /etc -name '*.conf' -delete",
+      'find /usr/bin -exec rm -f {} +',
+      'find /etc | xargs rm -rf',
+      'rsync -a --delete empty/ /etc/',
+      'python3 -c "import shutil; shutil.rmtree(\'/etc\')"',
+      "python3 - <<'PY'\nimport shutil\nshutil.rmtree('/usr/lib')\nPY",
+      'node -e "fs.rmSync(\'/\', { recursive: true })"',
+      'chmod -R 777 /',
+      'chmod -R 777 /etc',
+      'chmod 000 /etc/sudoers',
+      'chown -R nobody /usr',
+      'fdisk /dev/sda',
+      'parted /dev/nvme0n1 mklabel gpt',
+      'wipefs -a /dev/sda',
+      'blkdiscard /dev/nvme0n1',
+      'diskutil eraseDisk APFS Test /dev/disk2',
+      'lvremove -f /dev/vg0/root',
+      'zpool destroy tank',
+    ]) {
+      test('confirms catastrophic system or disk damage: $command', () {
+        expect(
+          policy.assess(command, bypass: true).level,
+          CommandRiskLevel.needsConfirm,
+        );
+      });
+    }
+
+    for (final command in [
+      'shutdown -h now',
+      'sudo reboot',
+      'poweroff',
+      'halt',
+      'init 0',
+      'systemctl poweroff',
+      'systemctl suspend',
+      'bash -lc "sudo shutdown -r now"',
+      'python3 -c "import os; os.system(\'reboot\')"',
+      'systemctl stop sshd',
+      'sudo systemctl --no-block disable ssh.service',
+      'systemctl mask NetworkManager',
+      'systemctl stop systemd-networkd',
+      'systemctl stop tailscaled',
+      'service ssh stop',
+      'launchctl bootout system /System/Library/LaunchDaemons/com.openssh.sshd.plist',
+      'node -e "const { spawn } = require(\'child_process\'); spawn(\'systemctl\', [\'stop\', \'sshd\'])"',
+      'ip link set eth0 down',
+      'ip link set dev ens3 down',
+      'ifconfig en0 down',
+      'ip route del default',
+      'ip route flush table main',
+      'ip addr flush dev eth0',
+      'nmcli networking off',
+      'iptables -F',
+      'iptables -P INPUT DROP',
+      'nft flush ruleset',
+      'ufw disable',
+      'ufw deny ssh',
+      'ufw default deny',
+      'kill -9 -1',
+      'kill -KILL 1',
+      'pkill -9 sshd',
+      'killall NetworkManager',
+      'python3 -c "import os; os.kill(-1, 9)"',
+      'rm -rf ~/.ssh',
+      'rm ~/.ssh/authorized_keys',
+      'echo "" > ~/.ssh/authorized_keys',
+      'echo "" > /etc/ssh/sshd_config',
+      'echo "" > /etc/sudoers',
+      'rm /etc/passwd',
+      'python3 -c "from pathlib import Path; Path(\'/root/.ssh/authorized_keys\').unlink()"',
+      'userdel ubuntu',
+      'passwd -l root',
+      'usermod -L ubuntu',
+    ]) {
+      test('confirms remote-access lockout operation: $command', () {
+        final assessment = policy.assess(command, bypass: true);
+        expect(assessment.level, CommandRiskLevel.needsConfirm);
+        expect(assessment.disconnectRisk, isTrue);
+      });
+    }
+
+    test(
+      'distinguishes disconnect-risk commands from non-disconnect prompts',
+      () {
+        expect(
+          policy
+              .assess('rm -f /tmp/pid && reboot', destructiveOnly: true)
+              .disconnectRisk,
+          isTrue,
+        );
+        expect(
+          policy
+              .assess('systemctl stop sshd', destructiveOnly: true)
+              .disconnectRisk,
+          isTrue,
+        );
+        expect(
+          policy.assess('rm -rf ~/.ssh', destructiveOnly: true).disconnectRisk,
+          isTrue,
+        );
+        expect(
+          policy
+              .assess('systemctl stop nginx', destructiveOnly: true)
+              .disconnectRisk,
+          isFalse,
+        );
+        expect(
+          policy
+              .assess('rm -rf /tmp/build', destructiveOnly: true)
+              .disconnectRisk,
+          isFalse,
+        );
+        expect(
+          policy
+              .assess('killall -9 node', destructiveOnly: true)
+              .disconnectRisk,
+          isFalse,
+        );
+        expect(
+          policy.assess('fdisk /dev/sda', bypass: true).disconnectRisk,
+          isFalse,
+        );
+        expect(
+          policy.assess('rm -rf /boot/grub', bypass: true).disconnectRisk,
+          isFalse,
+        );
+      },
+    );
+
+    test('uses job cwd to catch relative deletion of system trees', () {
+      expect(
+        policy.assess('rm -rf boot', bypass: true, cwd: '/').level,
+        CommandRiskLevel.needsConfirm,
+      );
+      expect(
+        policy.assess('rm -rf .', bypass: true, cwd: '.ssh').level,
+        CommandRiskLevel.needsConfirm,
+      );
+      expect(
+        policy.assess('rm -rf build', bypass: true, cwd: '/srv/app').level,
+        CommandRiskLevel.safe,
+      );
+    });
+
+    group('adversarial edge cases', () {
+      for (final command in [
+        'cat <<EOF > /tmp/out\n\$(mkfs.ext4 /dev/sda)\nEOF',
+        "cat <<'EOF' | sudo bash\nmkfs.ext4 /dev/sda\nEOF",
+        'sudo -nu root mkfs.ext4 /dev/sda',
+        'DEV=/dev/sda; dd if=/dev/zero of="\$DEV"',
+        'dd if=/dev/zero of=/dev/mapper/ubuntu--vg-ubuntu--lv',
+        'dd if=/dev/zero of=/dev/dm-0',
+        'node -e "const cp = require(\'child_process\'); cp.exec(\'mkfs.ext4 /dev/sda\')"',
+      ]) {
+        test('hard-blocks nested or indirect disk destruction: $command', () {
+          expect(
+            policy.assess(command, bypass: true).level,
+            CommandRiskLevel.blocked,
+          );
+          expect(
+            policy.assess(command, destructiveOnly: true).level,
+            CommandRiskLevel.blocked,
+          );
+        });
+      }
+
+      for (final command in [
+        "printf '' | sudo tee /etc/ssh/sshd_config",
+        "printf '' | sudo tee /etc/sudoers",
+        'cp /dev/null ~/.ssh/authorized_keys',
+        'sudo mv /tmp/bad /etc/passwd',
+        'mv /etc /tmp/etc',
+        'mv ~/.ssh /tmp/ssh.bak',
+        'dd if=/dev/null of=/etc/sudoers',
+        "sudo sed -i 'd' /etc/ssh/sshd_config",
+        'python3 -c "open(\'/etc/ssh/sshd_config\', \'w\').write(\'\')"',
+        'python3 -c "from pathlib import Path; Path(\'/root/.ssh/authorized_keys\').write_text(\'\')"',
+        'node -e "require(\'fs\').writeFileSync(\'/etc/sudoers\', \'\')"',
+        'python3 -c "import shutil; shutil.move(\'/etc\', \'/tmp/etc\')"',
+        'cat <<EOF > /tmp/out\n\$(rm -rf /)\nEOF',
+        "cat <<'PY' | python3\nimport shutil\nshutil.rmtree('/etc')\nPY",
+        'rm -rf /home/ubuntu',
+        'rm -rf /Users/alice/*',
+        'chmod -R 000 ~',
+        'chmod 777 ~',
+        'cd /root/.ssh && rm -f *',
+        'cd / && (cd /tmp) && rm -rf etc',
+        'for d in /etc /boot; do rm -rf "\$d"; done',
+        'sudo -Eu root rm -rf /',
+        'sudo --user root shutdown -h now',
+        "su -lc 'rm -rf /' root",
+        "sudo -i <<'EOF'\nrm -rf /\nEOF",
+        "bash -O extglob -c 'rm -rf /'",
+        'python3 -c"import shutil; shutil.rmtree(\'/etc\')"',
+        'perl -e\'system("rm -rf /")\'',
+        'ruby -e\'`rm -rf /`\'',
+        'ruby -e "require \'fileutils\'; FileUtils.rm_rf(\'/\')"',
+        'node --print="require(\'child_process\').execSync(\'rm -rf /\')"',
+        'node -e "const r = /^\\/tmp\\//; require(\'fs\').rmSync(\'/etc\', {recursive: true})"',
+        'python3 -c "from subprocess import run; run([\'rm\', \'-rf\', \'/\'])"',
+        'python3 -c "import subprocess; subprocess.run(args=[\'rm\', \'-rf\', \'/\'])"',
+        'python3 -c "import os; os.remove(os.path.join(\'/home/ubuntu\', \'.ssh\', \'authorized_keys\'))"',
+        'python3 -c "from pathlib import Path; Path(\'/home/ubuntu\').joinpath(\'.ssh\', \'authorized_keys\').unlink()"',
+        'python3 -c "from pathlib import Path; (Path(\'/root/.ssh/authorized_keys\')).unlink()"',
+        'echo /etc | xargs -I {} rm -rf {}',
+        'find -L /etc | xargs rm -rf',
+        'find /etc -exec sh -c \'rm -rf "\$1"\' _ {} \\;',
+        'pkill -9 -f "sshd:"',
+        'pkill -f "/usr/sbin/sshd -D"',
+        'iptables -A INPUT -j DROP',
+        'iptables -I INPUT -p tcp --dport 22 -j DROP',
+        "nft 'flush ruleset'",
+        'firewall-cmd --panic-on',
+        'ip -f inet route del default',
+        'ip link del eth0',
+        '/etc/init.d/ssh stop',
+      ]) {
+        test('catches indirect damage or lockout in both modes: $command', () {
+          expect(
+            policy.assess(command, bypass: true).level,
+            CommandRiskLevel.needsConfirm,
+          );
+          expect(
+            policy.assess(command, destructiveOnly: true).level,
+            CommandRiskLevel.needsConfirm,
+          );
+        });
+      }
+
+      for (final command in [
+        "rg ':(){ :|:& };:' test/",
+        'git commit -m "test: :(){ :|:& };:"',
+        "cat <<'EOF' > docs.md\n:(){ :|:& };:\n\$(rm -rf /)\nEOF",
+        'case "\$action" in reboot|shutdown) echo dry ;; mkfs|xfs) pwd ;; esac',
+        'if (( init == 0 )); then echo ok; fi',
+        'echo \$(( init ? 0 : 1 ))',
+        'python3 -c "import os, shutil; shutil.rmtree(os.path.join(\'/var\', \'cache\', \'myapp\'))"',
+        'node -e "const fs = require(\'fs\'), path = require(\'path\'); fs.rmSync(path.join(\'/home\', \'ubuntu\', \'app\', \'dist\'), {recursive: true})"',
+        'passwd -S root',
+        'kill -0 1',
+      ]) {
+        test('does not false-positive in bypass mode: $command', () {
+          expect(
+            policy.assess(command, bypass: true).level,
+            CommandRiskLevel.safe,
+          );
+        });
+      }
+
+      for (final command in [
+        'chmod 000 /etc/sudoers',
+        'chmod -R 000 /root',
+        'python3 -c "import os; os.remove(\'/etc/fstab\')"',
+        'echo "DROP DATABASE prod;" | psql',
+        "mysql prod <<'SQL'\nTRUNCATE TABLE users;\nSQL",
+        'echo FLUSHALL | redis-cli',
+        'git push -uf origin main',
+        'git push origin +HEAD:main',
+        'git switch --discard-changes main',
+        'git stash clear',
+        'node -e "for (const p of paths) require(\'fs\').rmSync(p)"',
+      ]) {
+        test('standard session mode still confirms: $command', () {
+          expect(
+            policy.assess(command, destructiveOnly: true).level,
+            CommandRiskLevel.needsConfirm,
+          );
+        });
+      }
+
+      test(
+        'preserves disconnectRisk accuracy on truncate and default assess',
+        () {
+          final bootTruncate = policy.assess(
+            'truncate -s 0 /boot/vmlinuz',
+            bypass: true,
+          );
+          expect(bootTruncate.level, CommandRiskLevel.needsConfirm);
+          expect(bootTruncate.matchedRule, 'destructive_file_operation');
+          expect(bootTruncate.disconnectRisk, isFalse);
+
+          final sshRedirect = policy.assess('echo "" > ~/.ssh/authorized_keys');
+          expect(sshRedirect.level, CommandRiskLevel.needsConfirm);
+          expect(sshRedirect.matchedRule, 'remote_access_lockout');
+          expect(sshRedirect.disconnectRisk, isTrue);
+        },
+      );
+    });
   });
 
   group('additionalSafePatterns', () {

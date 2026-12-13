@@ -786,6 +786,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Allow for Session'), findsNothing);
+    expect(
+      find.byKey(const ValueKey('agent-command-disconnect-warning')),
+      findsNothing,
+    );
     await tester.tap(find.text('Allow Once'));
     await tester.pumpAndSettle();
 
@@ -794,6 +798,76 @@ void main() {
       completion(AgentCommandDecision.allowOnce),
     );
   });
+
+  for (final locale in [
+    const Locale('en'),
+    const Locale('zh'),
+    const Locale('ja'),
+  ]) {
+    testWidgets(
+      'disconnect-risk commands warn in dialog and require in-app review ($locale)',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 844);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final key = GlobalKey<NavigatorState>();
+        final notifications = _Notifications();
+        await tester.pumpWidget(_TestApp(navigatorKey: key, locale: locale));
+        final l10n = AppLocalizations.of(key.currentContext!);
+        final service = FlutterSecurityModalService(
+          key: key,
+          notifications: notifications,
+        );
+        final decisionFuture = service.confirmAgentCommand(
+          const AgentCommandPrompt(
+            clientName: 'claude-code',
+            hostDisplayName: 'Bastion',
+            command: 'systemctl stop sshd',
+            ruleDescription: 'remote_access_lockout',
+            allowSession: false,
+            disconnectRisk: true,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const ValueKey('agent-command-disconnect-warning')),
+          findsOneWidget,
+        );
+        expect(
+          find.text(l10n.securityAgentCommandDisconnectWarningTitle),
+          findsOneWidget,
+        );
+        expect(
+          find.text(l10n.securityAgentCommandDisconnectWarningBody),
+          findsOneWidget,
+        );
+        // Short disconnect-risk commands must not silently approve via notification.
+        expect(notifications.requests.single['directApproval'], isFalse);
+        expect(
+          notifications.requests.single['body'] as String,
+          contains(l10n.securityAgentCommandDisconnectWarningTitle),
+        );
+        notifications.actions.single.complete('allow');
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('agent-command-disconnect-warning')),
+          findsOneWidget,
+        );
+
+        final allowOnce = find.byKey(
+          const ValueKey('agent-command-allow-once'),
+        );
+        await tester.ensureVisible(allowOnce);
+        await tester.tap(allowOnce);
+        await tester.pumpAndSettle();
+
+        expect(await decisionFuture, AgentCommandDecision.allowOnce);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 }
 
 class _TestApp extends StatelessWidget {

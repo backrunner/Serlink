@@ -148,20 +148,30 @@ class FlutterSecurityModalService implements SecurityModalService {
     final context = _key.currentContext;
     if (context == null || !context.mounted) return AgentCommandDecision.deny;
     final l10n = context.l10n;
+    final disconnectRisk = prompt.hasDisconnectRisk;
     final direct =
+        !disconnectRisk &&
         prompt.command.length <= 80 &&
         !_notificationControls.hasMatch(
           '${prompt.command}${prompt.clientName}${prompt.hostDisplayName}',
         ) &&
         prompt.clientName.length + prompt.hostDisplayName.length < 60;
+    final safeClient = prompt.clientName.replaceAll(_notificationControls, ' ');
+    final safeHost = prompt.hostDisplayName.replaceAll(
+      _notificationControls,
+      ' ',
+    );
+    final summary = direct ? prompt.command : l10n.mcpApprovalReviewDetails;
     return _confirmAgent(
       context: context,
       builder: (context) => _AgentCommandDialog(prompt: prompt),
       denied: AgentCommandDecision.deny,
       allowed: AgentCommandDecision.allowOnce,
       title: l10n.securityAgentCommandTitle,
-      body:
-          '${l10n.securityAgentCommandBody(prompt.clientName, prompt.hostDisplayName)}\n${direct ? prompt.command : l10n.mcpApprovalReviewDetails}',
+      body: disconnectRisk
+          ? '${l10n.securityAgentCommandBody(safeClient, safeHost)}\n'
+                '${l10n.securityAgentCommandDisconnectWarningTitle}\n$summary'
+          : '${l10n.securityAgentCommandBody(safeClient, safeHost)}\n$summary',
       directApproval: direct,
       timeout: timeout,
     );
@@ -783,6 +793,15 @@ class _AgentCommandDialogState extends State<_AgentCommandDialog> {
                 Text(
                   l10n.securityAgentCommandRuleLabel(prompt.ruleDescription),
                 ),
+              if (prompt.hasDisconnectRisk) ...[
+                const SizedBox(height: 12),
+                SerlinkAlert.warning(
+                  key: const ValueKey('agent-command-disconnect-warning'),
+                  compact: true,
+                  title: l10n.securityAgentCommandDisconnectWarningTitle,
+                  message: l10n.securityAgentCommandDisconnectWarningBody,
+                ),
+              ],
               const SizedBox(height: 12),
               Container(
                 key: const ValueKey('agent-command-code-block'),
@@ -832,7 +851,7 @@ class _AgentCommandDialogState extends State<_AgentCommandDialog> {
                   ],
                 ),
               ],
-              if (prompt.allowSession) ...[
+              if (prompt.allowSession && !prompt.hasDisconnectRisk) ...[
                 const SizedBox(height: 12),
                 Text(
                   l10n.securityAgentSessionScope,
@@ -858,7 +877,7 @@ class _AgentCommandDialogState extends State<_AgentCommandDialog> {
           key: const ValueKey('agent-command-deny'),
           child: Text(l10n.denyAction),
         ),
-        if (prompt.allowSession)
+        if (prompt.allowSession && !prompt.hasDisconnectRisk)
           SerlinkOutlinedButton(
             key: const ValueKey('agent-command-allow-session'),
             onPressed: () =>
@@ -872,12 +891,20 @@ class _AgentCommandDialogState extends State<_AgentCommandDialog> {
                 Navigator.of(context).pop(AgentCommandDecision.allowTask),
             child: Text(l10n.securityAgentAllowTaskAction),
           ),
-        SerlinkFilledButton(
-          key: const ValueKey('agent-command-allow-once'),
-          onPressed: () =>
-              Navigator.of(context).pop(AgentCommandDecision.allowOnce),
-          child: Text(l10n.securityAgentAllowOnceAction),
-        ),
+        if (prompt.hasDisconnectRisk)
+          SerlinkFilledButton.danger(
+            key: const ValueKey('agent-command-allow-once'),
+            onPressed: () =>
+                Navigator.of(context).pop(AgentCommandDecision.allowOnce),
+            child: Text(l10n.securityAgentAllowOnceAction),
+          )
+        else
+          SerlinkFilledButton(
+            key: const ValueKey('agent-command-allow-once'),
+            onPressed: () =>
+                Navigator.of(context).pop(AgentCommandDecision.allowOnce),
+            child: Text(l10n.securityAgentAllowOnceAction),
+          ),
       ],
     );
   }

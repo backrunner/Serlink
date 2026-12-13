@@ -1603,9 +1603,17 @@ class AgentSessionBridge {
     if (!isolatedShell && utf8.encode(command).length > 8192) {
       throw const McpBridgeException('command_requires_job_mode');
     }
-    final assessment = _riskPolicy.assess(command, destructiveOnly: true);
-    if (assessment.level == CommandRiskLevel.blocked) {
-      throw McpBridgeException('command_blocked', assessment.matchedRule);
+    final effectiveCwd = isolatedShell ? cwd : null;
+    final standardAssessment = _riskPolicy.assess(
+      command,
+      destructiveOnly: true,
+      cwd: effectiveCwd,
+    );
+    if (standardAssessment.level == CommandRiskLevel.blocked) {
+      throw McpBridgeException(
+        'command_blocked',
+        standardAssessment.matchedRule,
+      );
     }
     late final McpCommandApprovalSettings approval;
     CommandDecisionPermit? modelPermit;
@@ -1624,6 +1632,12 @@ class AgentSessionBridge {
       throw McpBridgeException('command_blocked', error.code);
     }
     request?.checkActive();
+    final assessment = approval.bypass
+        ? _riskPolicy.assess(command, bypass: true, cwd: effectiveCwd)
+        : standardAssessment;
+    if (assessment.level == CommandRiskLevel.blocked) {
+      throw McpBridgeException('command_blocked', assessment.matchedRule);
+    }
     final permit = _CommandPermit(
       approval,
       modelPermit,
@@ -1674,6 +1688,7 @@ class AgentSessionBridge {
         isolatedShell: isolatedShell,
         workingDirectory: cwd,
         taskDirectory: task?.directory,
+        disconnectRisk: assessment.disconnectRisk,
       ),
     );
     if ((decision == AgentCommandDecision.allowSession && ordinary) ||

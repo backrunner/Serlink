@@ -3438,7 +3438,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsMcpBypassDescription =>
-      'Run commands and scripts automatically; confirm detected deletion and destructive operations.';
+      'Run commands and scripts automatically; confirm detected system-damaging or remote-lockout operations.';
 
   @override
   String get settingsMcpBypassUnavailable =>
@@ -3597,4 +3597,12 @@ class AppLocalizationsEn extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get securityAgentCommandDisconnectWarningTitle =>
+      'Connection may be lost';
+
+  @override
+  String get securityAgentCommandDisconnectWarningBody =>
+      'Confirming this command may disconnect the current SSH session or lock out remote access to this host.';
 }

@@ -981,7 +981,7 @@
   "settingsMcpGuardConsentRequired": "启用模型保护前，请先同意共享命令。",
   "settingsMcpGuardPrivacyPolicy": "数据与隐私",
   "settingsMcpBypassTitle": "Bypass 命令审批",
-  "settingsMcpBypassDescription": "自动执行命令和脚本，检测到删除及破坏性操作时确认",
+  "settingsMcpBypassDescription": "自动执行命令和脚本，仅在检测到系统损坏或远程失联风险时确认",
   "settingsMcpBypassUnavailable": "无法读取或保存命令审批设置",
   "settingsMcpGuardSummary": "在本地规则之外，额外检查代理提交的完整命令。",
   "settingsMcpGuardProvider": "供应商",
@@ -1036,5 +1036,7 @@
         "type": "int"
       }
     }
-  }
+  },
+  "securityAgentCommandDisconnectWarningTitle": "可能会导致连接断开",
+  "securityAgentCommandDisconnectWarningBody": "确认执行后，当前 SSH 会话可能会立即断开，甚至导致无法重新连接该主机。"
 }

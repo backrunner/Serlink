@@ -1736,7 +1736,7 @@
   },
   "settingsMcpGuardPrivacyPolicy": "Data & privacy",
   "settingsMcpBypassTitle": "Bypass command approval",
-  "settingsMcpBypassDescription": "Run commands and scripts automatically; confirm detected deletion and destructive operations.",
+  "settingsMcpBypassDescription": "Run commands and scripts automatically; confirm detected system-damaging or remote-lockout operations.",
   "settingsMcpBypassUnavailable": "Command approval settings could not be loaded or saved",
   "settingsMcpGuardSummary": "Checks complete agent commands in addition to local rules.",
   "settingsMcpGuardProvider": "Provider",
@@ -1824,5 +1824,7 @@
         "type": "int"
       }
     }
-  }
+  },
+  "securityAgentCommandDisconnectWarningTitle": "Connection may be lost",
+  "securityAgentCommandDisconnectWarningBody": "Confirming this command may disconnect the current SSH session or lock out remote access to this host."
 }

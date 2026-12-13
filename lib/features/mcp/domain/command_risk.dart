@@ -6,6 +6,7 @@ class CommandRiskAssessment {
     required this.level,
     required this.command,
     this.matchedRule,
+    this.disconnectRisk = false,
   });
 
   final CommandRiskLevel level;
@@ -15,4 +16,8 @@ class CommandRiskAssessment {
 
   /// The command as it was assessed.
   final String command;
+
+  /// Whether executing this command may drop the active SSH connection or lock
+  /// out future remote access to the host.
+  final bool disconnectRisk;
 }

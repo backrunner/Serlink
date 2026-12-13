@@ -1,33 +1,56 @@
-import 'package:path/path.dart' as p;
-
-import '../domain/command_risk.dart';
 import '../domain/command_approval_scope.dart';
+import '../domain/command_risk.dart';
 import '../domain/command_task_scope.dart';
+import 'command_risk_analyzer.dart';
 
 /// Assesses the risk of shell commands an MCP agent wants to run.
 ///
-/// This is deliberately NOT a full shell parser. A bounded lexer distinguishes
-/// literal read commands from their arguments. Other input is normalized and
-/// matched against ordered rules; the first matching rule wins. It does not resolve variables,
-/// aliases, command substitution, or arbitrary shell semantics, so it must be
-/// treated as a safety net layered on top of user confirmation, not as a
-/// sandbox.
+/// Standard and Bypass execution modes use [StructuredCommandRiskAnalyzer] to
+/// inspect shell pipelines, wrappers, redirections, heredocs and inline scripts
+/// (`sh -c`, `python -c`, `node -e`, stdin heredocs) at the command/call level
+/// rather than matching raw substrings inside comments or prose. It does not
+/// resolve remote environment state, aliases or arbitrary program semantics, so
+/// it remains a safety net layered on user authorization, not a remote sandbox.
 ///
 /// Rule order: blocked rules first, then mandatory confirmation rules. An
-/// allowlist cannot waive confirmation for a dangerous command. Anything
-/// unmatched is safe for bypass mode, not proven harmless in a remote shell.
+/// allowlist cannot waive confirmation for a dangerous command.
 class CommandRiskPolicy {
   CommandRiskPolicy({List<RegExp> additionalSafePatterns = const []})
     : additionalSafePatterns = List.unmodifiable(additionalSafePatterns);
+
+  static const StructuredCommandRiskAnalyzer _analyzer =
+      StructuredCommandRiskAnalyzer();
 
   /// Retained for callers with legacy allowlists. Patterns no longer waive
   /// risk rules; unmatched commands already qualify for bypass without them.
   final List<RegExp> additionalSafePatterns;
 
-  /// [destructiveOnly] is the agent execution policy: syntax such as Python,
-  /// shell expansion and file redirection alone does not require confirmation.
-  /// The default retains the conservative classification for other callers.
-  CommandRiskAssessment assess(String command, {bool destructiveOnly = false}) {
+  /// Assesses [command] under the requested policy tier:
+  /// - [bypass]: intercepts only irreversible machine/OS/disk damage and
+  ///   remote-access lockout operations.
+  /// - [destructiveOnly]: Standard-mode session-grant boundary; execution
+  ///   syntax alone does not prompt, while broader deletion, cleanup, service
+  ///   and account modifications still require fresh confirmation.
+  /// - Default: conservative classification that also flags dynamic execution,
+  ///   redirection and file replacement.
+  CommandRiskAssessment assess(
+    String command, {
+    bool destructiveOnly = false,
+    bool bypass = false,
+    String? cwd,
+  }) {
+    if (bypass) {
+      return _analyzer.assess(command, bypass: true, cwd: cwd);
+    }
+    if (destructiveOnly) {
+      return _analyzer.assess(command, bypass: false, cwd: cwd);
+    }
+
+    final structural = _analyzer.assess(command, bypass: false, cwd: cwd);
+    if (structural.level == CommandRiskLevel.blocked) {
+      return structural;
+    }
+
     final steps = literalShellSteps(command);
     if (steps != null &&
         steps.every(
@@ -48,16 +71,20 @@ class CommandRiskPolicy {
               (executable == 'cp' && !isLiteralNonClobberCopy(step.words));
         }
       }
-      if (targets.any(
-        (path) =>
-            RegExp(r'^/dev/(rdisk|sd|nvme|disk|hd|mmcblk)')
-                .hasMatch(p.posix.normalize(path)),
-      )) {
+      if (targets.any(isRawDiskDevicePath)) {
         return CommandRiskAssessment(
           level: CommandRiskLevel.blocked,
           command: command,
           matchedRule: 'redirect_to_disk_device',
         );
+      }
+      if (structural.disconnectRisk ||
+          const {
+            'remote_access_lockout',
+            'system_power',
+            'destructive_file_operation',
+          }.contains(structural.matchedRule)) {
+        return structural;
       }
       if (targets.any(
         (path) => RegExp(
@@ -74,13 +101,11 @@ class CommandRiskPolicy {
         (step) => step.outputPaths.any((path) => path != '/dev/null'),
       );
       return CommandRiskAssessment(
-        level: !destructiveOnly && (replacesFile || redirected)
+        level: replacesFile || redirected
             ? CommandRiskLevel.needsConfirm
             : CommandRiskLevel.safe,
         command: command,
-        matchedRule: destructiveOnly
-            ? null
-            : replacesFile
+        matchedRule: replacesFile
             ? 'file_overwrite'
             : redirected
             ? 'output_redirection'
@@ -101,11 +126,21 @@ class CommandRiskPolicy {
         command: command,
       );
     }
-    // Never discard arguments from a pipeline that may feed xargs, a shell or
-    // another evaluator. The original text remains the conservative backstop.
-    final assessment = _assessText(command, destructiveOnly: destructiveOnly);
-    if (assessment.level == CommandRiskLevel.safe &&
-        literal != null &&
+    final assessment = _assessConservativeText(command);
+    if (assessment.level != CommandRiskLevel.safe) {
+      return structural.disconnectRisk && !assessment.disconnectRisk
+          ? CommandRiskAssessment(
+              level: assessment.level,
+              matchedRule: assessment.matchedRule,
+              command: assessment.command,
+              disconnectRisk: true,
+            )
+          : assessment;
+    }
+    if (structural.level != CommandRiskLevel.safe) {
+      return structural;
+    }
+    if (literal != null &&
         literal.any(
           (words) => {
             'rm',
@@ -127,9 +162,7 @@ class CommandRiskPolicy {
         matchedRule: 'file_delete',
       );
     }
-    if (!destructiveOnly &&
-        assessment.level == CommandRiskLevel.safe &&
-        literal != null &&
+    if (literal != null &&
         literal.any((words) {
           final executable = words.first.split('/').last;
           return (executable == 'rg' && !isLiteralReadCommand(words)) ||
@@ -154,12 +187,7 @@ class CommandRiskPolicy {
     return assessment;
   }
 
-  CommandRiskAssessment _assessText(
-    String command, {
-    required bool destructiveOnly,
-  }) {
-    // Join quoted fragments as a conservative matching view (r''m, 'rm',
-    // "/bin/rm"). This may flag quoted prose; it never changes sent bytes.
+  CommandRiskAssessment _assessConservativeText(String command) {
     final normalized = command
         .trim()
         .replaceAll(RegExp(r'''['"]'''), '')
@@ -170,19 +198,10 @@ class CommandRiskPolicy {
         command: command,
       );
     }
-    // Preserve statement boundaries for script detection, while retaining a
-    // whitespace-only view for multiline destructive constructs (fork bombs).
     final flattened = normalized.replaceAll(RegExp(r'[\r\n]+'), ' ');
     final statements = normalized.replaceAll(RegExp(r'[\r\n]+'), ';');
     for (final rule in _rules) {
-      if (destructiveOnly && _syntaxReviewRules.contains(rule.id)) continue;
-      // In script bodies, `.unlink()` is an API call rather than the shell's
-      // unlink command. Recursive/bulk API deletion has dedicated rules below.
-      final matches = destructiveOnly && rule.id == 'file_delete'
-          ? _explicitShellDeletion.hasMatch(flattened) ||
-                _explicitShellDeletion.hasMatch(statements)
-          : rule.matches(flattened) || rule.matches(statements);
-      if (matches) {
+      if (rule.matches(flattened) || rule.matches(statements)) {
         return CommandRiskAssessment(
           level: rule.level,
           matchedRule: rule.id,
@@ -196,22 +215,6 @@ class CommandRiskPolicy {
     );
   }
 }
-
-// These describe how code runs, not an observed destructive operation. Bypass
-// and session consent must not turn ordinary scripting into per-command review.
-const _syntaxReviewRules = {
-  'dynamic_execution',
-  'output_redirection',
-  'file_overwrite',
-  'pipe_remote_content_to_shell',
-  'eval_remote_content',
-  'dd_general',
-};
-
-final _explicitShellDeletion = RegExp(
-  r'(?:^|[\s;|&(/])(?:rm|rmdir|unlink|shred|srm|del|delete|erase|rd|Remove-Item|Clear-RecycleBin)(?=\s|$|[;|&])|\bfind\b[^;|]*\s-delete\b|\brsync\b[^;|&]*\s--delete(?:[-=]|\b)',
-  caseSensitive: false,
-);
 
 class _Rule {
   const _Rule(this.id, this.level, this._matcher);
@@ -240,12 +243,12 @@ final List<_Rule> _rules = [
   _Rule.regex(
     'dd_to_disk_device',
     CommandRiskLevel.blocked,
-    r'\bdd\b[^|;&]*\bof=/dev/(rdisk|sd|nvme|disk|hd|mmcblk)',
+    r'\bdd\b[^|;&]*\bof=/dev/(rdisk|disk|sd|nvme|vd|xvd|hd|mmcblk)',
   ),
   _Rule.regex(
     'redirect_to_disk_device',
     CommandRiskLevel.blocked,
-    r'>\s*/dev/(rdisk|sd|nvme|disk|hd|mmcblk)',
+    r'>\s*/dev/(rdisk|disk|sd|nvme|vd|xvd|hd|mmcblk)',
   ),
   _Rule.regex('mkfs', CommandRiskLevel.blocked, r'\bmkfs(\.\w+)?\b'),
   _Rule.regex(

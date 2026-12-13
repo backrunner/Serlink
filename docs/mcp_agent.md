@@ -7,7 +7,7 @@ Design principles:
 - **Credentials never leave the app.** The agent never receives passwords or private keys. Serlink opens the SSH session itself, as a normal workspace terminal tab.
 - **Configurable host privacy.** Host and connection discovery require remembered client access consent. Host discovery returns configuration including hostname/IP, username, tags, routing and connection settings; startup commands are excluded. Settings > MCP / Agent access > Manage > Strict host privacy defaults off. When enabled, discovery returns only opaque host IDs and display names. Credentials and credential references are always excluded. This controls metadata; remote terminal output may still contain addresses.
 - **Explicit user authorization.** The first time a client requests discovery or a connection, Serlink shows an approval dialog covering all hosts and connections, and remembers allowed access on this device across restarts. Later connections reuse it until revoked. If the vault is locked, tool calls fail with `vault_locked` until the user unlocks it in the app.
-- **Dangerous command interception.** Commands sent by the agent are screened by a risk policy (`lib/features/mcp/data/command_risk_policy.dart`). Standard mode confirms ordinary commands unless the user has selected Allow for Session on that connection. User-enabled Bypass skips ordinary command and script approval, including Python and shell execution, but detected deletion and other destructive operations require fresh approval for every execution. A small set of destructive commands (disk overwrites, `mkfs`, fork bombs) remains blocked. Optional decision-model protection adds semantic screening before execution.
+- **Dangerous command interception.** Commands sent by the agent are screened by a structural risk policy (`lib/features/mcp/data/command_risk_policy.dart` and `lib/features/mcp/data/command_risk_analyzer.dart`). Standard mode confirms ordinary commands unless the user has selected Allow for Session on that connection, while keeping fresh confirmation for detected file deletion and destructive cleanup. User-enabled Bypass skips ordinary command, script, and routine file/project cleanup approval, requiring fresh confirmation only for detected catastrophic system/disk operations or remote-access lockout actions. A small set of destructive commands (disk overwrites, `mkfs`, fork bombs) remains blocked in all modes. Optional decision-model protection adds semantic screening before execution.
 - **Take back control anytime.** An agent session is a regular terminal tab — type in it to retake control. A badge marks agent-controlled terminal and SFTP panes. SFTP badges identify the client and let the user release control while keeping the connection open. Closing the tab or revoking access in Settings ends agent control.
 - **Quiet capability checks.** Starting the stdio server, initializing MCP, sending heartbeats, and listing tools do not connect to or launch the desktop app. A valid Serlink tool call connects to the running app or launches it on demand. The standalone process does not access the vault or SSH credentials itself.
 
@@ -273,17 +273,24 @@ has selected **Allow for Session** on that connection. Enable **Bypass** to auto
 access is authorized. The switch is device-local, survives app restarts, and
 is excluded from vault sync and backups. MCP clients cannot change it.
 
-Both modes keep mandatory confirmation for deletion (`rm`, `rmdir`, `unlink`,
-`find -delete`), destructive Git/container/database cleanup, system shutdown,
-and detected recursive or bulk deletion in scripts. Python, shell interpreters,
-variables, ordinary file writes and redirection alone do not trigger review.
-Known script deletion patterns include `shutil.rmtree`, `os.removedirs`, and
-`remove`/`unlink` calls combined with iteration or directory enumeration. These
-bounded checks do not determine the effects of arbitrary code or remote scripts.
-Existing disk-destruction and fork-bomb hard blocks
-remain non-overridable. Enabled model protection still applies and may reject a
-command before approval. Bypass does not skip discovery consent, first-host
-access approval, vault unlock, or host-key trust.
+Standard mode keeps mandatory confirmation (even under **Allow for Session**) for
+file deletion (`rm`, `rmdir`, `unlink`, `find -delete`), destructive
+Git/container/database cleanup, service stops, and detected recursive or bulk
+deletion in scripts. Bypass mode narrows local confirmation to catastrophic
+system or disk operations (such as deleting `/` or core OS trees, recursive
+permission changes on core system directories, or mutating disk partitions) and
+remote-access lockout actions (host shutdown/reboot, stopping/disabling SSH or
+host networking, bringing down primary interfaces or default routes, flushing
+firewalls, mass-killing processes, or deleting/overwriting SSH and system login
+credentials). Commands and inline scripts (`sh -c`, `python -c`, `node -e`, and
+heredoc stdin) are tokenized structurally so comments, quoted prose, and
+unrelated language constructs (`del dict['k']`, `delete obj.x`,
+`server.shutdown()`, `docker run --rm`, `/etc/passwd` reads, `fdisk -l`) do not
+trigger false prompts. These bounded checks do not determine the effects of
+arbitrary code or remote executables. Existing disk-destruction and fork-bomb
+hard blocks remain non-overridable. Enabled model protection still applies and
+may reject a command before approval. Bypass does not skip discovery consent,
+first-host access approval, vault unlock, or host-key trust.
 
 Use whole commands with `serlink_exec`, or complete newline-terminated commands
 with `serlink_send_input`. Partial input, Tab completion, editing/history controls and bare Enter
@@ -305,7 +312,9 @@ The permission belongs to that agent's terminal session, is never persisted, and
 is cleared by approval/model-setting changes or a new vault unlock generation.
 Closing the session or revoking access also ends its use. Model protection and
 mandatory dangerous-command review still run on every execution. Notification
-approval continues to allow only one execution.
+approval continues to allow only one execution; operations flagged for
+remote-access lockout or session disconnection display an explicit warning in
+the confirmation dialog and cannot be approved directly from a notification.
 
 Bypass classifies literal read commands by their actual argv. Search terms or
 filenames containing `rm`, `delete` or `mkfs` are data, as are quoted `echo`
@@ -406,7 +415,9 @@ The enforcement order is:
    results fail closed. These thresholds are conservative defaults, not a claim
    of measured shell-command detection accuracy.
 3. Standard mode confirms commands unless covered by the user's session or
-   project grant; Bypass confirms detected destructive operations. A model
+   project grant (while still confirming detected deletion and destructive
+   cleanup); Bypass confirms only detected catastrophic system/disk or
+   remote-access lockout operations. A model
    result cannot waive mandatory confirmation. Grant, vault, pane and
    configuration revisions are rechecked
    after every asynchronous model/confirmation wait before sending any input.

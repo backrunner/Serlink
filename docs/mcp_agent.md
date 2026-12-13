@@ -107,12 +107,14 @@ inspect or write other apps' configuration directories.
 | Kimi Code | `~/.kimi/skills` |
 | OpenCode | `~/.config/opencode/skills` (honors `XDG_CONFIG_HOME`) |
 | Codex | `~/.agents/skills` |
+| Antigravity | `~/.gemini/config/skills` (falls back to legacy `~/.gemini/antigravity/skills` when only that directory exists) |
 
 These roots follow the [Claude Code](https://code.claude.com/docs/en/skills),
 [Cursor](https://cursor.com/docs/skills),
 [Kimi Code](https://moonshotai.github.io/kimi-cli/en/customization/skills.html),
-[OpenCode](https://opencode.ai/docs/skills/) and
-[OpenAI Docs](https://learn.chatgpt.com/docs/build-skills) conventions. Windsurf's
+[OpenCode](https://opencode.ai/docs/skills/),
+[OpenAI Docs](https://learn.chatgpt.com/docs/build-skills) and
+[Antigravity Docs](https://antigravity.google/docs/skills) conventions. Windsurf's
 root is also listed in the [skills installer registry](https://github.com/vercel-labs/skills/blob/main/src/agents.ts).
 
 Only the `serlink-mcp/SKILL.md` file and its `.serlink-managed.json` receipt are

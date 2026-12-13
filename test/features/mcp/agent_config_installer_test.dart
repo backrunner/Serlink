@@ -247,4 +247,110 @@ void main() {
       AgentConfigStatus.installed,
     );
   });
+
+  test('antigravity detection covers config dirs, CLI binary, and app bundles without matching plain ~/.gemini', () async {
+    Directory('${home.path}/.gemini').createSync();
+    expect(installer.detectInstalledAgents(), isEmpty);
+
+    final bin = Directory('${home.path}/bin')..createSync();
+    final agy = File('${bin.path}/agy')..writeAsStringSync('#!/bin/sh\n');
+    if (!Platform.isWindows) {
+      await Process.run('chmod', ['700', agy.path]);
+    }
+    final cliInstaller = AgentConfigInstaller(
+      homeDirectory: home.path,
+      environment: {'PATH': bin.path},
+    );
+    expect(cliInstaller.detectInstalledAgents().map((t) => t.id), [
+      'antigravity',
+    ]);
+
+    final applications = Directory('${home.path}/Applications')..createSync();
+    Directory('${applications.path}/Antigravity.app').createSync();
+    final appInstaller = AgentConfigInstaller(
+      homeDirectory: home.path,
+      applicationDirectories: [applications.path],
+    );
+    expect(appInstaller.detectInstalledAgents().map((t) => t.id), [
+      'antigravity',
+    ]);
+
+    Directory('${home.path}/.gemini/antigravity-cli').createSync();
+    expect(installer.detectInstalledAgents().map((t) => t.id), ['antigravity']);
+  });
+
+  test('antigravity install writes a plain command entry into ~/.gemini/config/mcp_config.json and preserves other servers', () async {
+    Directory('${home.path}/.gemini/config').createSync(recursive: true);
+    final antigravity = target('antigravity');
+    expect(
+      antigravity.configPath,
+      '${home.path}/.gemini/config/mcp_config.json',
+    );
+    expect(
+      antigravity.globalSkillsDirectory,
+      '${home.path}/.gemini/config/skills',
+    );
+    File(antigravity.configPath).writeAsStringSync(
+      jsonEncode({
+        'mcpServers': {
+          'other': {
+            'command': '/usr/local/bin/other',
+            'args': ['--stdio'],
+          },
+        },
+      }),
+    );
+
+    await installer.install(antigravity, helperPath: helperPath);
+
+    final written = jsonDecode(
+      File(antigravity.configPath).readAsStringSync(),
+    ) as Map<String, Object?>;
+    expect(written, {
+      'mcpServers': {
+        'other': {
+          'command': '/usr/local/bin/other',
+          'args': ['--stdio'],
+        },
+        'serlink': {'command': helperPath},
+      },
+    });
+    expect(
+      installer.statusFor(antigravity, helperPath: helperPath),
+      AgentConfigStatus.installed,
+    );
+    expect(
+      installer.statusFor(antigravity, helperPath: '/other/serlink-mcp'),
+      AgentConfigStatus.outdated,
+    );
+  });
+
+  test('antigravity falls back to legacy ~/.gemini/antigravity when ~/.gemini/config and antigravity-cli are absent', () async {
+    Directory('${home.path}/.gemini/antigravity').createSync(recursive: true);
+    final legacy = target('antigravity');
+    expect(
+      legacy.configPath,
+      '${home.path}/.gemini/antigravity/mcp_config.json',
+    );
+    expect(
+      legacy.globalSkillsDirectory,
+      '${home.path}/.gemini/antigravity/skills',
+    );
+
+    await installer.install(legacy, helperPath: helperPath);
+    final written = jsonDecode(
+      File(legacy.configPath).readAsStringSync(),
+    ) as Map<String, Object?>;
+    expect(written, {
+      'mcpServers': {
+        'serlink': {'command': helperPath},
+      },
+    });
+
+    // Once ~/.gemini/config exists, the unified location takes precedence.
+    Directory('${home.path}/.gemini/config').createSync(recursive: true);
+    final unified = target('antigravity');
+    expect(unified.configPath, '${home.path}/.gemini/config/mcp_config.json');
+    expect(unified.globalSkillsDirectory, '${home.path}/.gemini/config/skills');
+  });
 }

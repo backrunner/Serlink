@@ -1009,6 +1009,7 @@ String _mcpAgentIconAsset(String agentId) {
     'kimi-code' => 'kimi',
     'opencode' => 'opencode',
     'codex' => 'openai',
+    'antigravity' => 'antigravity',
     _ => 'opencode',
   };
   return 'assets/brands/$name.png';

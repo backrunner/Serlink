@@ -37,6 +37,7 @@ void main() {
   test('installs bundled skill globally for detected agents without changing MCP config', () async {
     detect('claude-code');
     detect('codex');
+    detect('antigravity');
     final config = File(target('claude-code').configPath)
       ..writeAsStringSync('{"theme":"dark"}');
     final bundled = AgentSkillInstaller(
@@ -45,7 +46,11 @@ void main() {
           rootBundle.loadString('assets/agent_skills/serlink-mcp/SKILL.md'),
     );
     final results = await bundled.refresh(synchronize: true);
-    expect(results.map((r) => r.target.id), ['claude-code', 'codex']);
+    expect(results.map((r) => r.target.id), [
+      'claude-code',
+      'codex',
+      'antigravity',
+    ]);
     expect(
       results.every((r) => r.status == AgentSkillStatus.installed),
       isTrue,
@@ -59,8 +64,23 @@ void main() {
       skill('claude-code').readAsStringSync(),
     );
     expect(
+      skill('antigravity').readAsStringSync(),
+      skill('claude-code').readAsStringSync(),
+    );
+    expect(
       p.normalize(skill('codex').path),
       p.join(home.path, '.agents', 'skills', 'serlink-mcp', 'SKILL.md'),
+    );
+    expect(
+      p.normalize(skill('antigravity').path),
+      p.join(
+        home.path,
+        '.gemini',
+        'config',
+        'skills',
+        'serlink-mcp',
+        'SKILL.md',
+      ),
     );
     expect(config.readAsStringSync(), '{"theme":"dark"}');
     expect(Directory('${home.path}/.cursor').existsSync(), isFalse);

@@ -73,7 +73,12 @@ class AgentConfigInstallException implements Exception {
 /// - Claude Code: `~/.claude.json` (`mcpServers`)
 /// - Cursor: `~/.cursor/mcp.json` (`mcpServers`)
 /// - Windsurf: `~/.codeium/windsurf/mcp_config.json` (`mcpServers`)
+/// - Kimi Code: `~/.kimi/mcp.json` (`mcpServers`)
+/// - opencode: `~/.config/opencode/opencode.json` (`mcp`)
 /// - Codex: `~/.codex/config.toml` (`[mcp_servers.serlink]`)
+/// - Antigravity: `~/.gemini/config/mcp_config.json` (`mcpServers`, falling
+///   back to legacy `~/.gemini/antigravity/mcp_config.json` when only that
+///   directory exists)
 class AgentConfigInstaller {
   AgentConfigInstaller({
     String? homeDirectory,
@@ -133,6 +138,12 @@ class AgentConfigInstaller {
             !Directory('$home/.kimi').existsSync()
         ? '$home/.kimi-code'
         : '$home/.kimi';
+    final antigravityHome =
+        Directory('$home/.gemini/antigravity').existsSync() &&
+            !Directory('$home/.gemini/config').existsSync() &&
+            !Directory('$home/.gemini/antigravity-cli').existsSync()
+        ? '$home/.gemini/antigravity'
+        : '$home/.gemini/config';
     return [
       AgentConfigTarget(
         id: 'claude-code',
@@ -199,6 +210,22 @@ class AgentConfigInstaller {
         executables: ['codex'],
         applicationNames: ['Codex.app'],
         buildEntry: _typedStdioEntry,
+      ),
+      AgentConfigTarget(
+        id: 'antigravity',
+        displayName: 'Antigravity',
+        kind: AgentConfigKind.json,
+        configPath: '$antigravityHome/mcp_config.json',
+        markerDirectory: antigravityHome,
+        additionalMarkerDirectories: [
+          '$home/.gemini/config',
+          '$home/.gemini/antigravity',
+          '$home/.gemini/antigravity-cli',
+        ],
+        globalSkillsDirectory: '$antigravityHome/skills',
+        executables: ['agy', 'antigravity', 'antigravity-ide'],
+        applicationNames: ['Antigravity.app', 'Antigravity IDE.app'],
+        buildEntry: _plainStdioEntry,
       ),
     ];
   }

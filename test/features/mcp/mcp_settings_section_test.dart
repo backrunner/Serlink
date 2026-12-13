@@ -750,6 +750,76 @@ void main() {
     );
   });
 
+  testWidgets('install into agents supports Antigravity config and skill', (
+    tester,
+  ) async {
+    _useLargeSurface(tester);
+    _stubMcpStdioHelperFileExists(installed: true);
+    final configHome = Directory.systemTemp.createTempSync(
+      'serlink-mcp-antigravity-install-test',
+    );
+    Directory('${configHome.path}/.gemini/antigravity-cli')
+        .createSync(recursive: true);
+
+    await _pumpSerlinkApp(
+      tester,
+      serverController: _FakeMcpServerController(),
+      agentConfigHome: configHome,
+    );
+    await _openMcpManager(tester);
+
+    await tester.tap(find.byKey(const ValueKey('settings-mcp-install-toggle')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('Antigravity'), findsOneWidget);
+    expect(
+      find.textContaining('/.gemini/config/mcp_config.json'),
+      findsOneWidget,
+    );
+
+    final installButton = find.byKey(
+      const ValueKey('settings-mcp-install-antigravity'),
+    );
+    await tester.ensureVisible(installButton);
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.tap(installButton);
+
+    Map<String, Object?>? written;
+    final writtenFile = File(
+      '${configHome.path}/.gemini/config/mcp_config.json',
+    );
+    for (var attempt = 0; attempt < 30 && written == null; attempt += 1) {
+      await tester.pump(const Duration(milliseconds: 50));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      if (writtenFile.existsSync()) {
+        final content = writtenFile.readAsStringSync();
+        if (content.trim().isNotEmpty) {
+          written = jsonDecode(content) as Map<String, Object?>;
+        }
+      }
+    }
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(written, isNotNull);
+    final servers = written!['mcpServers']! as Map<String, Object?>;
+    final serlinkEntry = servers['serlink']! as Map<String, Object?>;
+    expect(serlinkEntry.containsKey('type'), isFalse);
+    expect(serlinkEntry['command'], isA<String>());
+    await _drainAgentWrites(
+      tester,
+      () => find.text('Installed').evaluate().length == 2,
+    );
+    expect(find.text('Installed'), findsNWidgets(2));
+    expect(
+      File('${configHome.path}/.gemini/config/skills/serlink-mcp/SKILL.md')
+          .readAsStringSync(),
+      contains('serlink_sftp_upload'),
+    );
+  });
+
   for (final initial in ['missing', 'outdated', 'customized']) {
     testWidgets(
       'global skill $initial can be installed or updated without a stdio helper',

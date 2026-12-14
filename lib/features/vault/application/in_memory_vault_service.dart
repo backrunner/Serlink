@@ -1,8 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:cryptography/cryptography.dart';
+import 'package:cryptography/dart.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:serlink_argon2/serlink_argon2.dart';
 
 import '../../../core/ids/entity_id.dart';
 import '../../../platform/secret_store.dart';
@@ -13,17 +17,21 @@ class InMemoryVaultService implements VaultService {
   InMemoryVaultService({
     this.config = const VaultCryptoConfig(),
     VaultHeader? header,
+    @visibleForTesting this.nativeArgon2LibraryPath,
   }) : _state = header == null ? VaultState.uninitialized : VaultState.locked,
        _header = header;
 
   final VaultCryptoConfig config;
-  final Cipher _cipher = Xchacha20.poly1305Aead();
+  @visibleForTesting
+  final String? nativeArgon2LibraryPath;
+  final DartXchacha20 _cipher = const DartXchacha20.poly1305Aead();
   final StreamController<VaultState> _stateController =
       StreamController<VaultState>.broadcast();
 
   VaultState _state;
   VaultHeader? _header;
-  SecretKey? _rootKey;
+  SecretKeyData? _rootKey;
+  SecretKeyData? _recordKey;
 
   @override
   VaultState get state => _state;
@@ -87,7 +95,7 @@ class InMemoryVaultService implements VaultService {
       recoveryCiphertext: List<int>.unmodifiable(recoveryBox.cipherText),
       createdAt: DateTime.now().toUtc(),
     );
-    _replaceRootKey(rootKeyBytes);
+    await _replaceRootKey(rootKeyBytes);
     _setState(VaultState.unlocked);
 
     return VaultInitializationResult(
@@ -115,7 +123,7 @@ class InMemoryVaultService implements VaultService {
         secretKey: passphraseKey,
         aad: _passphraseRootKeyAad,
       );
-      _replaceRootKey(rootKeyBytes);
+      await _replaceRootKey(rootKeyBytes);
       _setState(VaultState.unlocked);
     } on SecretBoxAuthenticationError {
       throw const VaultException(
@@ -141,7 +149,7 @@ class InMemoryVaultService implements VaultService {
         secretKey: secretKey,
         aad: _recoveryRootKeyAad,
       );
-      _replaceRootKey(rootKeyBytes);
+      await _replaceRootKey(rootKeyBytes);
       _setState(VaultState.unlocked);
     } on SecretBoxAuthenticationError {
       throw const VaultException(
@@ -194,7 +202,7 @@ class InMemoryVaultService implements VaultService {
           secretKey: secretKey,
           aad: _localUnlockRootKeyAad,
         );
-        _replaceRootKey(rootKeyBytes);
+        await _replaceRootKey(rootKeyBytes);
         _setState(VaultState.unlocked);
         return;
       } on Object {
@@ -213,6 +221,8 @@ class InMemoryVaultService implements VaultService {
   Future<void> lock() async {
     _rootKey?.destroy();
     _rootKey = null;
+    _recordKey?.destroy();
+    _recordKey = null;
     _setState(_header == null ? VaultState.uninitialized : VaultState.locked);
   }
 
@@ -226,6 +236,14 @@ class InMemoryVaultService implements VaultService {
     if (!capabilities.available ||
         !capabilities.deviceLocal ||
         !capabilities.biometricGate) {
+      return false;
+    }
+    return hasLocalUnlockSecret(secrets: secrets);
+  }
+
+  Future<bool> hasLocalUnlockSecret({required SecretStore secrets}) async {
+    final header = _header;
+    if (header == null || header.localUnlockProtectors.isEmpty) {
       return false;
     }
     for (final protector in _biometricProtectors(header)) {
@@ -338,7 +356,7 @@ class InMemoryVaultService implements VaultService {
     int schemaVersion = 1,
     String? revision,
   }) async {
-    final rootKey = _requireRootKey();
+    final recordKey = _requireRecordKey();
     final currentRevision = revision ?? _newRevision();
     final associatedData = _recordAssociatedData(
       id: id,
@@ -346,32 +364,27 @@ class InMemoryVaultService implements VaultService {
       schemaVersion: schemaVersion,
       revision: currentRevision,
     );
-    final recordKey = await _deriveRecordKey(rootKey);
-    try {
-      final box = await _cipher.encrypt(
-        plaintext,
-        secretKey: recordKey,
-        nonce: _cipher.newNonce(),
-        aad: associatedData,
-      );
-      return VaultRecordEnvelope(
-        id: id,
-        type: type,
-        schemaVersion: schemaVersion,
-        revision: currentRevision,
-        nonce: List<int>.unmodifiable(box.nonce),
-        mac: List<int>.unmodifiable(box.mac.bytes),
-        associatedData: List<int>.unmodifiable(associatedData),
-        ciphertext: List<int>.unmodifiable(box.cipherText),
-      );
-    } finally {
-      recordKey.destroy();
-    }
+    final box = _cipher.encryptSync(
+      plaintext,
+      secretKey: recordKey,
+      nonce: _cipher.newNonce(),
+      aad: associatedData,
+    );
+    return VaultRecordEnvelope(
+      id: id,
+      type: type,
+      schemaVersion: schemaVersion,
+      revision: currentRevision,
+      nonce: _unmodifiableBytes(box.nonce),
+      mac: _unmodifiableBytes(box.mac.bytes),
+      associatedData: _unmodifiableBytes(associatedData),
+      ciphertext: _unmodifiableBytes(box.cipherText),
+    );
   }
 
   @override
   Future<List<int>> decryptRecord(VaultRecordEnvelope envelope) async {
-    final rootKey = _requireRootKey();
+    final recordKey = _requireRecordKey();
     final expectedAad = _recordAssociatedData(
       id: envelope.id,
       type: envelope.type,
@@ -384,9 +397,8 @@ class InMemoryVaultService implements VaultService {
         'Vault record metadata does not match its authenticated data.',
       );
     }
-    final recordKey = await _deriveRecordKey(rootKey);
     try {
-      return await _cipher.decrypt(
+      return _cipher.decryptSync(
         SecretBox(
           envelope.ciphertext,
           nonce: envelope.nonce,
@@ -400,8 +412,6 @@ class InMemoryVaultService implements VaultService {
         'vault.record_authentication_failed',
         'Vault record authentication failed.',
       );
-    } finally {
-      recordKey.destroy();
     }
   }
 
@@ -427,7 +437,7 @@ class InMemoryVaultService implements VaultService {
     return header;
   }
 
-  SecretKey _requireRootKey() {
+  SecretKeyData _requireRootKey() {
     final rootKey = _rootKey;
     if (rootKey == null || _state != VaultState.unlocked) {
       throw const VaultException(
@@ -438,16 +448,52 @@ class InMemoryVaultService implements VaultService {
     return rootKey;
   }
 
+  SecretKeyData _requireRecordKey() {
+    final recordKey = _recordKey;
+    if (recordKey == null || _rootKey == null || _state != VaultState.unlocked) {
+      throw const VaultException(
+        'vault.locked',
+        'Vault is locked and cannot decrypt secrets.',
+      );
+    }
+    return recordKey;
+  }
+
   Future<SecretKey> _derivePassphraseKey({
     required String passphrase,
     required List<int> salt,
     required VaultKdfConfig kdf,
-  }) {
+  }) async {
     if (kdf.algorithm != 'argon2id') {
       throw VaultException(
         'vault.unsupported_kdf',
         'Unsupported vault KDF: ${kdf.algorithm}.',
       );
+    }
+    final passwordBytes = utf8.encode(passphrase);
+    try {
+      final nativeBytes = await SerlinkArgon2.tryDeriveKey(
+        password: passwordBytes,
+        salt: salt,
+        memoryKiB: kdf.memoryKiB,
+        parallelism: kdf.parallelism,
+        iterations: kdf.iterations,
+        hashLength: kdf.hashLength,
+        libraryPathOverride: nativeArgon2LibraryPath,
+      );
+      if (nativeBytes != null) {
+        return SecretKeyData(nativeBytes, overwriteWhenDestroyed: true);
+      }
+    } on SerlinkArgon2Exception catch (error) {
+      if (error.code == -2) {
+        throw const VaultException(
+          'vault.kdf_out_of_memory',
+          'Not enough available memory to unlock the vault.',
+        );
+      }
+      throw VaultException('vault.kdf_failed', error.message);
+    } finally {
+      passwordBytes.fillRange(0, passwordBytes.length, 0);
     }
     return Argon2id(
       memory: kdf.memoryKiB,
@@ -457,16 +503,31 @@ class InMemoryVaultService implements VaultService {
     ).deriveKeyFromPassword(password: passphrase, nonce: salt);
   }
 
-  Future<SecretKey> _deriveRecordKey(SecretKey rootKey) {
-    return Hkdf(hmac: Hmac.sha256(), outputLength: 32).deriveKey(
+  Future<SecretKeyData> _deriveRecordKey(SecretKey rootKey) async {
+    final derived = await Hkdf(hmac: Hmac.sha256(), outputLength: 32).deriveKey(
       secretKey: rootKey,
-      nonce: utf8.encode('serlink:vault:record-key:v1'),
+      nonce: _recordKeyHkdfNonce,
     );
+    try {
+      return SecretKeyData(
+        Uint8List.fromList(await derived.extractBytes()),
+        overwriteWhenDestroyed: true,
+      );
+    } finally {
+      derived.destroy();
+    }
   }
 
-  void _replaceRootKey(List<int> rootKeyBytes) {
+  Future<void> _replaceRootKey(List<int> rootKeyBytes) async {
+    final nextRootKey = SecretKeyData(
+      Uint8List.fromList(rootKeyBytes),
+      overwriteWhenDestroyed: true,
+    );
+    final nextRecordKey = await _deriveRecordKey(nextRootKey);
     _rootKey?.destroy();
-    _rootKey = SecretKey(rootKeyBytes);
+    _recordKey?.destroy();
+    _rootKey = nextRootKey;
+    _recordKey = nextRecordKey;
   }
 
   void _validatePassphrase(String passphrase) {
@@ -543,6 +604,14 @@ bool _constantTimeEquals(List<int> a, List<int> b) {
   return mismatch == 0;
 }
 
+Uint8List _unmodifiableBytes(List<int> bytes) {
+  return (bytes is Uint8List ? bytes : Uint8List.fromList(bytes))
+      .asUnmodifiableView();
+}
+
+final List<int> _recordKeyHkdfNonce = utf8.encode(
+  'serlink:vault:record-key:v1',
+);
 final List<int> _passphraseRootKeyAad = utf8.encode(
   'serlink:vault-root-key:passphrase:v1',
 );

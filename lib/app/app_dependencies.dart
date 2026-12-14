@@ -3358,9 +3358,12 @@ class VaultSessionController extends AsyncNotifier<VaultSessionState> {
       records: ref.read(vaultRecordRepositoryProvider),
       quarantine: ref.read(vaultRecordQuarantineRepositoryProvider),
     );
-    final report = await health.inspect();
-    final resolvedLocalUnlockStatus =
-        localUnlockStatus ?? await _localUnlockStatus();
+    final (report, resolvedLocalUnlockStatus) = await (
+      health.inspect(),
+      localUnlockStatus != null
+          ? Future.value(localUnlockStatus)
+          : _localUnlockStatus(),
+    ).wait;
     return previous.copyWith(
       vaultState: VaultState.unlocked,
       localUnlockAvailable: resolvedLocalUnlockStatus.available,
@@ -3397,10 +3400,14 @@ class VaultSessionController extends AsyncNotifier<VaultSessionState> {
         capabilities.available &&
         capabilities.deviceLocal &&
         capabilities.biometricGate;
-    return (
-      supported: supported,
-      available: supported && await service.hasLocalUnlock(secrets: secrets),
-    );
+    if (!supported) {
+      return (supported: false, available: false);
+    }
+    final currentService = service;
+    final available = currentService is InMemoryVaultService
+        ? await currentService.hasLocalUnlockSecret(secrets: secrets)
+        : await currentService.hasLocalUnlock(secrets: secrets);
+    return (supported: true, available: available);
   }
 
   Future<({bool supported, bool available})> _localUnlockHeaderStatus(

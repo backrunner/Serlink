@@ -255,15 +255,72 @@ void main() {
       expect(storedHeader!.localUnlockProtectors, isEmpty);
     },
   );
+
+  test(
+    'passphrase unlock queries secret store capabilities only once',
+    () async {
+      final database = SerlinkDatabase(NativeDatabase.memory());
+      final transferQueue = TransferQueueController();
+      final secretStore = _CountingSecretStore();
+      final container = ProviderContainer(
+        overrides: [
+          serlinkDatabaseProvider.overrideWithValue(database),
+          vaultCryptoConfigProvider.overrideWithValue(
+            const VaultCryptoConfig.testing(),
+          ),
+          platformCapabilitiesProvider.overrideWithValue(
+            const PlatformCapabilities(
+              operatingSystem: 'windows',
+              targetPlatform: TargetPlatform.windows,
+            ),
+          ),
+          secretStoreProvider.overrideWithValue(secretStore),
+          transferQueueControllerProvider.overrideWithValue(transferQueue),
+          autoSyncEnabledProvider.overrideWithValue(false),
+        ],
+      );
+      addTearDown(container.dispose);
+      addTearDown(transferQueue.dispose);
+      addTearDown(database.close);
+
+      final controller = container.read(
+        vaultSessionControllerProvider.notifier,
+      );
+      await container.read(vaultSessionControllerProvider.future);
+      await controller.initialize(passphrase: 'good passphrase');
+      expect(await controller.enableLocalUnlock(), isTrue);
+      await controller.lock();
+      secretStore.resetCounts();
+
+      await controller.unlock(passphrase: 'good passphrase');
+
+      final session = container
+          .read(vaultSessionControllerProvider)
+          .requireValue;
+      expect(session.vaultState, VaultState.unlocked);
+      expect(session.localUnlockAvailable, isTrue);
+      expect(session.biometricUnlockSupported, isTrue);
+      expect(secretStore.capabilitiesCount, 1);
+      expect(secretStore.biometricContainsCount, 1);
+    },
+  );
 }
 
 class _CountingSecretStore extends InMemorySecretStore {
+  int capabilitiesCount = 0;
   int biometricReadCount = 0;
   int biometricContainsCount = 0;
 
   void resetCounts() {
+    capabilitiesCount = 0;
     biometricReadCount = 0;
     biometricContainsCount = 0;
+  }
+
+  @override
+  Future<SecretStoreCapabilities> capabilities() {
+    capabilitiesCount += 1;
+    return super.capabilities();
   }
 
   @override

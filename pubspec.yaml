@@ -64,6 +64,8 @@ dependencies:
   url_launcher: ^6.3.3
   local_auth: ^3.0.2
   mcp_dart: ^2.4.4
+  serlink_argon2:
+    path: packages/serlink_argon2
 
 dependency_overrides:
   flutter_pty:

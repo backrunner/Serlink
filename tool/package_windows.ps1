@@ -64,6 +64,7 @@ $required = @(
   'serlink.exe',
   'flutter_windows.dll',
   'flutter_pty.dll',
+  'serlink_argon2.dll',
   'vcruntime140.dll',
   'vcruntime140_1.dll',
   'msvcp140.dll',

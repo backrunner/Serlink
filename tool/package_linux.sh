@@ -79,6 +79,7 @@ required=(
   lib/libapp.so
   lib/libflutter_linux_gtk.so
   lib/libflutter_pty.so
+  lib/libserlink_argon2.so
   lib/libsqlite3.so
   data/icudtl.dat
   data/flutter_assets

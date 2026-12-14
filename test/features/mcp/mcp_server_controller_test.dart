@@ -142,6 +142,12 @@ void main() {
         expect(instructions, contains('NEVER connect to any host yourself'));
         expect(instructions, contains('vault_locked'));
         expect(instructions, contains('authorization_denied'));
+        expect(instructions, contains('explicit approval_timeout tool error'));
+        expect(instructions, contains('identical tool call once'));
+        expect(
+          instructions,
+          contains('Never retry automatically on request_cancelled'),
+        );
 
         final tools = (await client.listTools()).tools;
         expect(

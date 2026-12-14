@@ -85,8 +85,17 @@ Clients that supply a progress token receive waiting progress notifications.
 Their own timeout may still end the request earlier; configure it above the
 approval window plus connection/execution time. The stdio relay forwards
 cancellation and enforces a fifteen-minute backend request limit. The AI should call
-the tool and wait without asking for a duplicate chat approval. A denial or
-`approval_timeout` / `request_cancelled` must not trigger an automatic retry.
+the tool and wait without asking for a duplicate chat approval.
+
+If Serlink returns the explicit tool error `approval_timeout`, the approval
+expired before execution. For a still-active task the agent may repeat the
+same tool call with identical arguments once, without asking in chat. This
+starts a new request with fresh checks and its own deadline. The server does
+not automatically replay the call. If approval expires again, stop and tell
+the user. A denial, block, `request_cancelled`, client or transport timeout,
+or uncertain execution state must never trigger an automatic retry.
+Never replay an accepted command or transfer.
+
 Vault unlocking and SSH authentication continue inside Serlink.
 
 ## Global agent skills

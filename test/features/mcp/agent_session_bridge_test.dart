@@ -682,6 +682,52 @@ void main() {
       expect(modal.commandCallCount, 1);
     });
 
+    test('a fresh request after approval timeout executes only once', () async {
+      final modal = _FakeSecurityModalService()
+        ..commandGate = Completer<AgentCommandDecision>();
+      final service = _EchoSshSessionService();
+      final container = _container(
+        service: service,
+        modal: modal,
+        bypass: false,
+      );
+      addTearDown(container.dispose);
+      final bridge = await _bridge(container);
+      final handle = await _openSession(bridge);
+      Future<void> submit() async {
+        await bridge.exec(
+          clientName: _clientName,
+          sessionId: handle.sessionId,
+          command: 'git status',
+        );
+      }
+
+      final expired = expectLater(
+        submit(),
+        throwsA(
+          isA<McpApprovalException>().having(
+            (error) => error.code,
+            'code',
+            'approval_timeout',
+          ),
+        ),
+      );
+      await modal.commandStarted.future;
+      modal.commandGate!.completeError(
+        const McpApprovalException('approval_timeout'),
+      );
+      await expired;
+      expect(modal.commandCallCount, 1);
+      expect(service.shells.single.writes, isEmpty);
+
+      modal
+        ..commandGate = null
+        ..commandDecision = AgentCommandDecision.allowOnce;
+      await submit();
+      expect(modal.commandCallCount, 2);
+      expect(service.shells.single.writes, ['git status\r']);
+    });
+
     test(
       'interrupted session approval cannot seed a remembered permission',
       () async {

@@ -57,7 +57,12 @@ void main() {
     );
     expect(
       skill('claude-code').readAsStringSync(),
-      contains('serlink_sftp_upload'),
+      allOf(
+        contains('serlink_sftp_upload'),
+        contains('explicit `approval_timeout` tool error'),
+        contains('identical tool call once'),
+        contains('`request_cancelled`'),
+      ),
     );
     expect(
       skill('codex').readAsStringSync(),

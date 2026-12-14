@@ -68,21 +68,7 @@ class LocalSshAgentClient implements SshAgentClient {
       }),
       socketPath: socketPath,
     );
-    final reader = SSHMessageReader(response);
-    final messageType = reader.readUint8();
-    if (messageType == SSHAgentProtocol.failure) {
-      throw const SshAgentException(
-        'ssh_agent.sign_rejected',
-        'SSH agent rejected the signing request.',
-      );
-    }
-    if (messageType != SSHAgentProtocol.signResponse) {
-      throw SshAgentException(
-        'ssh_agent.unexpected_response',
-        'SSH agent returned unexpected response $messageType.',
-      );
-    }
-    return reader.readString();
+    return _decodeSignResponse(response);
   }
 
   Uint8List _send(Uint8List payload, {String? socketPath}) {
@@ -122,6 +108,186 @@ class LocalSshAgentClient implements SshAgentClient {
     } finally {
       if (fd != null) {
         _PosixUnixSocket.close(fd);
+      }
+    }
+  }
+}
+
+Uint8List _decodeSignResponse(Uint8List response) {
+  final reader = SSHMessageReader(response);
+  final messageType = reader.readUint8();
+  if (messageType == SSHAgentProtocol.failure) {
+    throw const SshAgentException(
+      'ssh_agent.sign_rejected',
+      'SSH agent rejected the signing request.',
+    );
+  }
+  if (messageType != SSHAgentProtocol.signResponse) {
+    throw SshAgentException(
+      'ssh_agent.unexpected_response',
+      'SSH agent returned unexpected response $messageType.',
+    );
+  }
+  return reader.readString();
+}
+
+/// Requests a signature from a local SSH agent without blocking the event loop.
+///
+/// On Unix sockets, completing [cancel] immediately destroys the socket so an
+/// interactive password manager (such as 1Password) can dismiss any pending
+/// approval prompt if the SSH connection drops or the user cancels.
+Future<Uint8List> signSshAgentAsync({
+  required String endpoint,
+  required Uint8List publicKeyBlob,
+  required Uint8List data,
+  required int flags,
+  Future<void>? cancel,
+  Duration connectTimeout = const Duration(seconds: 5),
+}) async {
+  if (Platform.isWindows) {
+    final signing = Isolate.run(
+      () => LocalSshAgentClient(
+        socketPath: endpoint,
+      ).sign(publicKeyBlob: publicKeyBlob, data: data, flags: flags),
+    );
+    if (cancel == null) {
+      return signing;
+    }
+    final result = Completer<Uint8List>();
+    unawaited(
+      signing.then(
+        (value) {
+          if (!result.isCompleted) {
+            result.complete(value);
+          }
+        },
+        onError: (Object error, StackTrace stackTrace) {
+          if (!result.isCompleted) {
+            result.completeError(error, stackTrace);
+          }
+        },
+      ),
+    );
+    unawaited(
+      cancel.whenComplete(() {
+        if (!result.isCompleted) {
+          result.completeError(
+            const SshAgentException(
+              'ssh_agent.sign_cancelled',
+              'SSH agent signing was cancelled.',
+            ),
+          );
+        }
+      }),
+    );
+    return result.future;
+  }
+
+  var cancelled = false;
+  Socket? socket;
+  StreamIterator<Uint8List>? input;
+  if (cancel != null) {
+    unawaited(
+      cancel.whenComplete(() {
+        cancelled = true;
+        socket?.destroy();
+      }),
+    );
+  }
+  if (cancelled) {
+    throw const SshAgentException(
+      'ssh_agent.sign_cancelled',
+      'SSH agent signing was cancelled.',
+    );
+  }
+  try {
+    final connected = await Socket.connect(
+      InternetAddress(endpoint, type: InternetAddressType.unix),
+      0,
+      timeout: connectTimeout,
+    );
+    if (cancelled) {
+      connected.destroy();
+      throw const SshAgentException(
+        'ssh_agent.sign_cancelled',
+        'SSH agent signing was cancelled.',
+      );
+    }
+    socket = connected;
+    final streamInput = StreamIterator<Uint8List>(connected);
+    input = streamInput;
+    final bytes = <int>[];
+    var offset = 0;
+
+    Future<Uint8List> read(int count) async {
+      while (bytes.length - offset < count) {
+        final hasNext = await streamInput.moveNext();
+        if (cancelled) {
+          throw const SshAgentException(
+            'ssh_agent.sign_cancelled',
+            'SSH agent signing was cancelled.',
+          );
+        }
+        if (!hasNext) {
+          throw const SshAgentException(
+            'ssh_agent.short_read',
+            'SSH agent closed the signing request before approving it.',
+          );
+        }
+        bytes.addAll(streamInput.current);
+        if (bytes.length > 1024 * 1024 + 4) {
+          throw const SshAgentException(
+            'ssh_agent.invalid_length',
+            'SSH agent response exceeds the allowed size.',
+          );
+        }
+      }
+      final chunk = Uint8List.fromList(bytes.sublist(offset, offset + count));
+      offset += count;
+      return chunk;
+    }
+
+    final request = _agentRequest((writer) {
+      writer.writeUint8(SSHAgentProtocol.signRequest);
+      writer.writeString(publicKeyBlob);
+      writer.writeString(data);
+      writer.writeUint32(flags);
+    });
+    connected.add((SSHMessageWriter()..writeString(request)).takeBytes());
+    final length = ByteData.sublistView(await read(4)).getUint32(0);
+    _validateAgentResponseLength(length);
+    return _decodeSignResponse(await read(length));
+  } on SshAgentException {
+    rethrow;
+  } on SocketException catch (error) {
+    if (cancelled) {
+      throw const SshAgentException(
+        'ssh_agent.sign_cancelled',
+        'SSH agent signing was cancelled.',
+      );
+    }
+    throw SshAgentException(
+      'ssh_agent.socket_error',
+      'SSH agent socket could not be used: ${error.message}',
+    );
+  } on TimeoutException {
+    if (cancelled) {
+      throw const SshAgentException(
+        'ssh_agent.sign_cancelled',
+        'SSH agent signing was cancelled.',
+      );
+    }
+    throw const SshAgentException(
+      'ssh_agent.socket_error',
+      'Timed out connecting to the SSH agent socket.',
+    );
+  } finally {
+    socket?.destroy();
+    if (input != null) {
+      try {
+        await input.cancel();
+      } on Object {
+        // Ignore stream cleanup errors after destroying the socket on cancel.
       }
     }
   }
@@ -290,18 +456,32 @@ class SshAgentKeyPair implements SSHIdentity {
   SSHHostKey toPublicKey() => _EncodedSshHostKey(identity.publicKeyBlob);
 
   @override
-  FutureOr<SSHSignature> sign(Uint8List data) {
+  FutureOr<SSHSignature> sign(Uint8List data) => signWithCancel(data);
+
+  FutureOr<SSHSignature> signWithCancel(
+    Uint8List data, {
+    Future<void>? cancel,
+  }) {
     final client = agent;
     if (client is LocalSshAgentClient) {
-      final endpoint = socketPath ?? client.socketPath;
-      final publicKeyBlob = identity.publicKeyBlob;
-      final flags = _signatureFlags;
+      final endpoint = SshAgentSocketPathResolver.resolve(
+        socketPath: socketPath ?? client.socketPath,
+      );
+      if (endpoint == null || endpoint.isEmpty) {
+        throw const SshAgentException(
+          'ssh_agent.socket_missing',
+          'SSH_AUTH_SOCK is not available.',
+        );
+      }
       // Approval may wait for a password manager, PIN or physical touch.
-      // Keep the Flutter/SSH event loop responsive while the agent signs.
-      return Isolate.run(
-        () =>
-            LocalSshAgentClient(socketPath: endpoint)
-                .sign(publicKeyBlob: publicKeyBlob, data: data, flags: flags),
+      // Keep the Flutter/SSH event loop responsive and allow immediate socket
+      // teardown if the connection drops or the user cancels.
+      return signSshAgentAsync(
+        endpoint: endpoint,
+        publicKeyBlob: identity.publicKeyBlob,
+        data: data,
+        flags: _signatureFlags,
+        cancel: cancel,
       ).then(_EncodedSshSignature.new);
     }
     return _EncodedSshSignature(
@@ -556,6 +736,13 @@ final class _PosixUnixSocket {
       >('write');
   static final int Function(int fd) _close = _libc
       .lookupFunction<Int32 Function(Int32 fd), int Function(int fd)>('close');
+  static final Pointer<Int32> Function() _errnoPtr = _libc
+      .lookupFunction<
+        Pointer<Int32> Function(),
+        Pointer<Int32> Function()
+      >(Platform.isMacOS ? '__error' : '__errno_location');
+
+  static int _lastErrno() => _errnoPtr().value;
 
   static int connect(String path) {
     if (!Platform.isMacOS && !Platform.isLinux) {
@@ -598,6 +785,9 @@ final class _PosixUnixSocket {
           (buffer + offset).cast<Void>(),
           bytes.length - offset,
         );
+        if (written < 0 && _lastErrno() == _eintr) {
+          continue;
+        }
         if (written <= 0) {
           throw const SshAgentException(
             'ssh_agent.short_write',
@@ -618,6 +808,9 @@ final class _PosixUnixSocket {
       var offset = 0;
       while (offset < length) {
         final read = _read(fd, (buffer + offset).cast<Void>(), length - offset);
+        if (read < 0 && _lastErrno() == _eintr) {
+          continue;
+        }
         if (read <= 0) {
           throw const SshAgentException(
             'ssh_agent.short_read',
@@ -706,6 +899,7 @@ DynamicLibrary _openLibc() {
 
 const _afUnix = 1;
 const _sockStream = 1;
+const _eintr = 4;
 const _macOSPathLength = 104;
 const _linuxPathLength = 108;
 

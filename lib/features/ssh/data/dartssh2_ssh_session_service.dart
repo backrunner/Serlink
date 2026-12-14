@@ -25,28 +25,43 @@ typedef SshSocketFactory = Future<SSHSocket> Function(
   Duration? timeout,
 });
 
-class DartSsh2SessionService implements SshSessionService, SshCommandService {
+class DartSsh2SessionService
+    implements
+        SshSessionService,
+        SshCommandService,
+        SshCancellableSessionService {
   static const _probeTimeout = Duration(seconds: 5);
+  static const _explicitAgentQueryTimeout = Duration(seconds: 15);
 
   DartSsh2SessionService({
     SshSocketFactory socketFactory = SSHSocket.connect,
     Future<HostKeyDecision> Function(HostKeyPrompt prompt)? confirmHostKey,
     SshAgentClient agentClient = const LocalSshAgentClient(),
     DiagnosticLogger diagnosticLogger = const NoopDiagnosticLogger(),
-  }) : this._(socketFactory, confirmHostKey, agentClient, diagnosticLogger);
+    SshAgentSigningObserver? onAgentSigningChanged,
+  }) : this._(
+         socketFactory,
+         confirmHostKey,
+         agentClient,
+         diagnosticLogger,
+         onAgentSigningChanged,
+       );
 
   DartSsh2SessionService._(
     this._socketFactory,
     this._confirmHostKey,
     this._agentClient,
     this._diagnosticLogger,
+    this._onAgentSigningChanged,
   );
 
   final SshSocketFactory _socketFactory;
   final Future<HostKeyDecision> Function(HostKeyPrompt prompt)? _confirmHostKey;
   final SshAgentClient _agentClient;
   final DiagnosticLogger _diagnosticLogger;
+  final SshAgentSigningObserver? _onAgentSigningChanged;
   final Map<SessionId, _SshClientChain> _clientChains = {};
+  final Map<SessionId, void Function()> _pendingConnectCancels = {};
   final Map<SessionId, ServerSocket> _localForwards = {};
   final Map<SessionId, SSHRemoteForward> _remoteForwards = {};
   final Map<SessionId, SSHDynamicForward> _dynamicForwards = {};
@@ -411,6 +426,11 @@ class DartSsh2SessionService implements SshSessionService, SshCommandService {
     }
   }
 
+  @override
+  void cancelConnect(SessionId sessionId) {
+    _pendingConnectCancels.remove(sessionId)?.call();
+  }
+
   Future<_SshClientChain> _connect(
     ConnectionProfileSnapshot profile, {
     required String purpose,
@@ -421,7 +441,36 @@ class DartSsh2SessionService implements SshSessionService, SshCommandService {
     final stopwatch = Stopwatch()..start();
     var stage = 'socket';
     var hop = 0;
+    final cancelCompleter = Completer<void>();
+    SSHSocket? activeSocket;
+    void cancelInFlight() {
+      if (!cancelCompleter.isCompleted) {
+        cancelCompleter.complete();
+      }
+      activeSocket?.destroy();
+      for (final client in clients.reversed) {
+        unawaited(client.close());
+      }
+    }
+
+    _pendingConnectCancels[profile.sessionId] = cancelInFlight;
     try {
+      DartSsh2AuthMaterial? preloadedTargetMaterial;
+      if (profile.jumpHosts.isEmpty) {
+        stage = 'authentication';
+        preloadedTargetMaterial = await DartSsh2AuthMaterial.loadAuthMethods(
+          profile.authMethods,
+          agentClient: _agentClient,
+        );
+        if (cancelCompleter.isCompleted) {
+          throw const SshAgentException(
+            'ssh_agent.sign_cancelled',
+            'SSH connection was cancelled.',
+          );
+        }
+        stage = 'socket';
+      }
+
       SSHSocket socket;
       if (profile.jumpHosts.isEmpty) {
         socket = await _socketFactory(
@@ -429,6 +478,14 @@ class DartSsh2SessionService implements SshSessionService, SshCommandService {
           profile.port,
           timeout: profile.connectTimeout,
         );
+        activeSocket = socket;
+        if (cancelCompleter.isCompleted) {
+          socket.destroy();
+          throw const SshAgentException(
+            'ssh_agent.sign_cancelled',
+            'SSH connection was cancelled.',
+          );
+        }
       } else {
         final firstJump = profile.jumpHosts.first;
         socket = await _socketFactory(
@@ -436,6 +493,14 @@ class DartSsh2SessionService implements SshSessionService, SshCommandService {
           firstJump.port,
           timeout: firstJump.connectTimeout,
         );
+        activeSocket = socket;
+        if (cancelCompleter.isCompleted) {
+          socket.destroy();
+          throw const SshAgentException(
+            'ssh_agent.sign_cancelled',
+            'SSH connection was cancelled.',
+          );
+        }
         for (var index = 0; index < profile.jumpHosts.length; index += 1) {
           final jump = profile.jumpHosts[index];
           hop = index;
@@ -443,7 +508,9 @@ class DartSsh2SessionService implements SshSessionService, SshCommandService {
           final jumpClient = await _createClient(
             socket,
             _SshEndpoint.fromJump(jump),
+            sessionId: profile.sessionId,
             diagnostics: {...details, 'hop': hop},
+            cancel: cancelCompleter.future,
           );
           clients.add(jumpClient);
           _observeTransport(jumpClient, details: details, hop: hop);
@@ -456,6 +523,7 @@ class DartSsh2SessionService implements SshSessionService, SshCommandService {
             nextJump?.hostname ?? profile.hostname,
             nextJump?.port ?? profile.port,
           );
+          activeSocket = socket;
         }
       }
 
@@ -464,7 +532,10 @@ class DartSsh2SessionService implements SshSessionService, SshCommandService {
       final target = await _createClient(
         socket,
         _SshEndpoint.fromProfile(profile),
+        sessionId: profile.sessionId,
         diagnostics: {...details, 'hop': hop},
+        preloadedMaterial: preloadedTargetMaterial,
+        cancel: cancelCompleter.future,
       );
       clients.add(target);
       _observeTransport(target, details: details, hop: hop);
@@ -476,6 +547,9 @@ class DartSsh2SessionService implements SshSessionService, SshCommandService {
       );
       return chain;
     } on Object catch (error, stackTrace) {
+      if (!cancelCompleter.isCompleted) {
+        cancelCompleter.complete();
+      }
       await _diagnosticLogger.record(
         'ssh.connect.failure',
         level: DiagnosticLogLevel.error,
@@ -489,6 +563,10 @@ class DartSsh2SessionService implements SshSessionService, SshCommandService {
       );
       await _SshClientChain(clients).close();
       rethrow;
+    } finally {
+      if (identical(_pendingConnectCancels[profile.sessionId], cancelInFlight)) {
+        _pendingConnectCancels.remove(profile.sessionId);
+      }
     }
   }
 
@@ -565,17 +643,32 @@ class DartSsh2SessionService implements SshSessionService, SshCommandService {
   Future<SSHClient> _createClient(
     SSHSocket socket,
     _SshEndpoint endpoint, {
+    required SessionId sessionId,
     required Map<String, Object?> diagnostics,
+    DartSsh2AuthMaterial? preloadedMaterial,
+    Future<void>? cancel,
   }) async {
     final DartSsh2AuthMaterial material;
     try {
-      material = await DartSsh2AuthMaterial.loadAuthMethods(
-        endpoint.authMethods,
-        agentClient: _agentClient,
-      );
+      material =
+          preloadedMaterial ??
+          await DartSsh2AuthMaterial.loadAuthMethods(
+            endpoint.authMethods,
+            agentClient: _agentClient,
+          );
     } on Object {
       await socket.close();
       rethrow;
+    }
+    final signCancel = Completer<void>();
+    void triggerSignCancel() {
+      if (!signCancel.isCompleted) {
+        signCancel.complete();
+      }
+    }
+
+    if (cancel != null) {
+      unawaited(cancel.whenComplete(triggerSignCancel));
     }
     var probes = 0;
     var signRequests = 0;
@@ -595,12 +688,25 @@ class DartSsh2SessionService implements SshSessionService, SshCommandService {
                   signer: (data) async {
                     signRequests++;
                     final timer = Stopwatch()..start();
+                    final agentKey = _agentKeyPairOf(identity);
                     await _diagnosticLogger.record(
                       'ssh.auth.sign.start',
                       details: diagnostics,
                     );
+                    if (agentKey != null) {
+                      _onAgentSigningChanged?.call(
+                        sessionId: sessionId,
+                        hostId: endpoint.hostId,
+                        active: true,
+                      );
+                    }
                     try {
-                      final result = await identity.sign(data);
+                      final result = agentKey != null
+                          ? await agentKey.signWithCancel(
+                              data,
+                              cancel: signCancel.future,
+                            )
+                          : await identity.sign(data);
                       signSuccesses++;
                       await _diagnosticLogger.record(
                         'ssh.auth.sign.success',
@@ -623,6 +729,14 @@ class DartSsh2SessionService implements SshSessionService, SshCommandService {
                         },
                       );
                       rethrow;
+                    } finally {
+                      if (agentKey != null) {
+                        _onAgentSigningChanged?.call(
+                          sessionId: sessionId,
+                          hostId: endpoint.hostId,
+                          active: false,
+                        );
+                      }
                     }
                   },
                 ),
@@ -644,6 +758,7 @@ class DartSsh2SessionService implements SshSessionService, SshCommandService {
         return _verifyHostKey(endpoint, algorithm, fingerprint);
       },
     );
+    unawaited(client.done.whenComplete(triggerSignCancel));
     Future<void> summarize(bool authenticated) => _diagnosticLogger.record(
       'ssh.auth.summary',
       details: {
@@ -713,7 +828,12 @@ class DartSsh2AuthMaterial {
         agentClient: agentClient,
       );
     }
-    final query = queryIdentities ?? querySshAgentIdentities;
+    final query =
+        queryIdentities ??
+        ((String endpoint) => querySshAgentIdentities(
+          endpoint,
+          timeout: DartSsh2SessionService._explicitAgentQueryTimeout,
+        ));
     final cache = <String, List<SshAgentIdentity>>{};
     List<DiscoveredSshAgent>? discovered;
     Future<IdentityAgentConfig> resolve(
@@ -1198,6 +1318,12 @@ class _OpenSshUserCertificate {
     }
   }
 }
+
+SshAgentKeyPair? _agentKeyPairOf(SSHIdentity identity) => switch (identity) {
+  final SshAgentKeyPair pair => pair,
+  final _OpenSshCertificateKeyPair cert => _agentKeyPairOf(cert.keyPair),
+  _ => null,
+};
 
 class _OpenSshCertificateKeyPair implements SSHIdentity {
   const _OpenSshCertificateKeyPair({

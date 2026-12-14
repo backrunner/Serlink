@@ -68,6 +68,19 @@ abstract interface class SshShellSession {
   Future<void> close();
 }
 
+typedef SshAgentSigningObserver =
+    void Function({
+      required SessionId sessionId,
+      required HostId hostId,
+      required bool active,
+    });
+
+/// Optional capability for session services that can cancel an in-flight
+/// connection (including any pending SSH agent signing request).
+abstract interface class SshCancellableSessionService {
+  void cancelConnect(SessionId sessionId);
+}
+
 abstract interface class SshSessionService {
   Future<SshShellSession> openShell(ConnectionProfileSnapshot profile);
   Future<SftpConnection> openSftp(ConnectionProfileSnapshot profile);

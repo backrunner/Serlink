@@ -3,9 +3,79 @@ import 'dart:io';
 
 import 'package:dartssh2/dartssh2.dart';
 
+import '../../../core/failure/app_failure.dart';
 import '../application/connection_profile_resolver.dart';
 import '../domain/connection_profile.dart';
 import 'ssh_agent_client.dart';
+
+/// Maps an SSH connection or authentication error (including nested causes
+/// inside [SSHAuthAbortError], [SSHInternalError], and [SSHSocketError]) to an
+/// actionable [AppFailure].
+AppFailure sshFailureFromError(Object error) {
+  Object? current = error;
+  for (var depth = 0; depth < 6 && current != null; depth += 1) {
+    switch (current) {
+      case ConnectionProfileResolutionException(:final code, :final message):
+        return AppFailure(code: code, message: message);
+      case UnsupportedSshAuthException(:final code, :final message):
+        return AppFailure(code: code, message: message);
+      case SshAgentException(:final code, :final message):
+        return switch (code) {
+          'ssh_agent.sign_rejected' => const AppFailure(
+            code: 'ssh_agent.sign_rejected',
+            message:
+                'SSH agent rejected the signing request. Approve the request '
+                'in your password manager or SSH agent and try again.',
+          ),
+          'ssh_agent.short_read' => const AppFailure(
+            code: 'ssh_agent.sign_timed_out',
+            message:
+                'SSH agent closed the signing request before approving it. '
+                'Unlock or approve the request in your password manager or '
+                'SSH agent and try again.',
+          ),
+          'ssh_agent.sign_cancelled' => const AppFailure(
+            code: 'ssh_agent.sign_cancelled',
+            message: 'SSH agent signing was cancelled.',
+          ),
+          'ssh_agent.socket_missing' ||
+          'ssh_agent.socket_error' => const AppFailure(
+            code: 'ssh_auth.agent_unavailable',
+            message: 'SSH agent is not available.',
+          ),
+          _ => AppFailure(code: 'ssh_auth.agent_unavailable', message: message),
+        };
+      case SSHAuthFailError():
+        return const AppFailure(
+          code: 'ssh.authentication_failed',
+          message: 'SSH authentication failed.',
+        );
+      case SSHHostkeyError():
+        return const AppFailure(
+          code: 'ssh.host_key_rejected',
+          message: 'SSH host key verification failed.',
+        );
+      case TimeoutException():
+        return const AppFailure(
+          code: 'ssh.timeout',
+          message: 'Connection timed out.',
+        );
+      case SSHAuthAbortError(:final reason):
+        current = reason;
+      case SSHInternalError(:final error):
+        current = error;
+      case SSHSocketError(:final error):
+        current = error;
+      default:
+        current = null;
+    }
+  }
+  return AppFailure(
+    code: 'connection.failed',
+    message: 'Connection failed.',
+    diagnostic: error.toString(),
+  );
+}
 
 /// Structured causes only: arbitrary exception messages can contain credentials,
 /// hostnames, paths, commands, or text supplied by a remote server.

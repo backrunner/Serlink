@@ -57,7 +57,14 @@ fingerprints inside Serlink, so users can select a specific key without an
 export or clipboard operation. The same picker works with any compatible agent.
 Only public material is imported. Private keys and approval UI stay with the
 agent. Serlink probes the public key before requesting a signature, and performs
-local IPC signing outside the Flutter event loop so approval does not freeze UI.
+local IPC signing asynchronously without blocking the Flutter event loop. On
+Unix sockets, closing the tab, cancelling an MCP connection, or losing the
+remote SSH transport tears down the local agent socket immediately so password
+managers (such as 1Password) dismiss stale approval prompts instead of hanging.
+When interactive signing waits for approval, the session enters the
+`authenticating` state and surfaces a background system notice when the Serlink
+window is unfocused; agent rejections or approval timeouts are surfaced as
+structured failures instead of a generic connection error.
 
 Authentication diagnostics record candidate/probe counts and signing request/
 success counts in `ssh.auth.summary`. They do not log key blobs, key comments,

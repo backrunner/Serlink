@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:dartssh2/dartssh2.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:serlink/features/ssh/data/ssh_agent_client.dart';
 import 'package:serlink/features/ssh/data/ssh_diagnostic_details.dart';
 
 void main() {
@@ -39,6 +41,56 @@ void main() {
     expect(
       sshDiagnosticDetails(SSHChannelRequestError('command=private')),
       containsPair('request', 'other'),
+    );
+  });
+
+  test('sshFailureFromError unwraps nested SSH agent and transport errors', () {
+    final timedOut = sshFailureFromError(
+      SSHAuthAbortError(
+        'aborted',
+        SSHInternalError(
+          const SshAgentException('ssh_agent.short_read', 'socket closed'),
+        ),
+      ),
+    );
+    expect(timedOut.code, 'ssh_agent.sign_timed_out');
+    expect(timedOut.message, contains('password manager'));
+
+    final rejected = sshFailureFromError(
+      SSHAuthAbortError(
+        'aborted',
+        SSHInternalError(
+          const SshAgentException('ssh_agent.sign_rejected', 'rejected'),
+        ),
+      ),
+    );
+    expect(rejected.code, 'ssh_agent.sign_rejected');
+
+    final cancelled = sshFailureFromError(
+      SSHAuthAbortError(
+        'aborted',
+        SSHInternalError(
+          const SshAgentException('ssh_agent.sign_cancelled', 'cancelled'),
+        ),
+      ),
+    );
+    expect(cancelled.code, 'ssh_agent.sign_cancelled');
+
+    expect(
+      sshFailureFromError(SSHAuthFailError('auth failed')).code,
+      'ssh.authentication_failed',
+    );
+    expect(
+      sshFailureFromError(SSHHostkeyError('mismatch')).code,
+      'ssh.host_key_rejected',
+    );
+    expect(
+      sshFailureFromError(TimeoutException('timed out')).code,
+      'ssh.timeout',
+    );
+    expect(
+      sshFailureFromError(StateError('unexpected')).code,
+      'connection.failed',
     );
   });
 }

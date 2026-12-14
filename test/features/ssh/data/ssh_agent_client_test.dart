@@ -1,5 +1,6 @@
 // ignore_for_file: implementation_imports
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
@@ -263,6 +264,102 @@ void main() {
             (e) => e.code,
             'code',
             'ssh_agent.socket_error',
+          ),
+        ),
+      );
+    },
+    skip: Platform.isWindows,
+  );
+
+  test(
+    'signSshAgentAsync cancels pending approval immediately and closes the agent socket',
+    () async {
+      final root = await Directory('/tmp').createTemp('serlink-cancel-agent-');
+      addTearDown(() => root.delete(recursive: true));
+      final sockPath = '${root.path}/a.sock';
+      final blob = makeKeyBlob('ssh-ed25519', [1, 2, 3]);
+
+      final requestReceived = Completer<void>();
+      final clientDisconnected = Completer<void>();
+      final server = await ServerSocket.bind(
+        InternetAddress(sockPath, type: InternetAddressType.unix),
+        0,
+      );
+      addTearDown(server.close);
+      server.listen((client) {
+        client.listen(
+          (_) {
+            if (!requestReceived.isCompleted) {
+              requestReceived.complete();
+            }
+            // Hold the connection open as a password manager awaiting Touch ID.
+          },
+          onDone: () {
+            if (!clientDisconnected.isCompleted) {
+              clientDisconnected.complete();
+            }
+          },
+        );
+      });
+
+      final cancel = Completer<void>();
+      final pair = SshAgentKeyPair(
+        identity: SshAgentIdentity(publicKeyBlob: blob, comment: '1p-key'),
+        agent: LocalSshAgentClient(socketPath: sockPath),
+      );
+      final future = Future.value(
+        pair.signWithCancel(Uint8List.fromList([7, 8, 9]), cancel: cancel.future),
+      );
+
+      await requestReceived.future.timeout(const Duration(seconds: 2));
+      cancel.complete();
+
+      await expectLater(
+        future,
+        throwsA(
+          isA<SshAgentException>().having(
+            (e) => e.code,
+            'code',
+            'ssh_agent.sign_cancelled',
+          ),
+        ),
+      );
+      await clientDisconnected.future.timeout(const Duration(seconds: 2));
+    },
+    skip: Platform.isWindows,
+  );
+
+  test(
+    'signSshAgentAsync reports short_read when agent closes socket before approving',
+    () async {
+      final root = await Directory('/tmp').createTemp('serlink-eof-agent-');
+      addTearDown(() => root.delete(recursive: true));
+      final sockPath = '${root.path}/a.sock';
+      final blob = makeKeyBlob('ssh-ed25519', [4, 5, 6]);
+
+      final server = await ServerSocket.bind(
+        InternetAddress(sockPath, type: InternetAddressType.unix),
+        0,
+      );
+      addTearDown(server.close);
+      server.listen((client) async {
+        await client.first;
+        // Close without replying (e.g. 1Password approval timed out).
+        await client.close();
+      });
+
+      await expectLater(
+        signSshAgentAsync(
+          endpoint: sockPath,
+          publicKeyBlob: blob,
+          data: Uint8List.fromList([1, 2, 3]),
+          flags: 0,
+        ),
+        throwsA(
+          isA<SshAgentException>().having(
+            (e) => e.code,
+            'code',
+            'ssh_agent.short_read',
           ),
         ),
       );

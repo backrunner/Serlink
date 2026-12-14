@@ -1889,6 +1889,34 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sshAuthCertificateInvalidMessage => 'OpenSSH 证书内容无效';
 
   @override
+  String get sshAgentSignRejectedMessage =>
+      'SSH Agent 拒绝了签名请求，请在密码管理器或 SSH Agent 中批准该请求后重试';
+
+  @override
+  String get sshAgentSignTimedOutMessage =>
+      'SSH Agent 在批准前关闭了签名请求（可能是密码管理器未解锁或授权超时），请在密码管理器或 SSH Agent 中解锁或批准后重试';
+
+  @override
+  String get sshAgentSignCancelledMessage => '已取消 SSH Agent 签名请求';
+
+  @override
+  String get sshAuthenticationFailedMessage => 'SSH 认证失败';
+
+  @override
+  String get sshHostKeyRejectedMessage => 'SSH 主机密钥验证失败';
+
+  @override
+  String get sshConnectionTimeoutMessage => '连接超时';
+
+  @override
+  String get sshAgentApprovalNoticeTitle => '需要批准 SSH 密钥签名';
+
+  @override
+  String sshAgentApprovalNoticeBody(String host) {
+    return '请在密码管理器或 SSH Agent 中批准签名请求以连接 $host';
+  }
+
+  @override
   String get localTerminalExitedMessage => '本地 shell 已退出，重新启动会打开新的 shell';
 
   @override

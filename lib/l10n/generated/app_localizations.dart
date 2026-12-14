@@ -3592,6 +3592,54 @@ abstract class AppLocalizations {
   /// **'OpenSSH certificate material is invalid.'**
   String get sshAuthCertificateInvalidMessage;
 
+  /// No description provided for @sshAgentSignRejectedMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'SSH agent rejected the signing request. Approve the request in your password manager or SSH agent and try again.'**
+  String get sshAgentSignRejectedMessage;
+
+  /// No description provided for @sshAgentSignTimedOutMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'SSH agent closed the signing request before approving it. Unlock or approve the request in your password manager or SSH agent and try again.'**
+  String get sshAgentSignTimedOutMessage;
+
+  /// No description provided for @sshAgentSignCancelledMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'SSH agent signing was cancelled.'**
+  String get sshAgentSignCancelledMessage;
+
+  /// No description provided for @sshAuthenticationFailedMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'SSH authentication failed.'**
+  String get sshAuthenticationFailedMessage;
+
+  /// No description provided for @sshHostKeyRejectedMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'SSH host key verification failed.'**
+  String get sshHostKeyRejectedMessage;
+
+  /// No description provided for @sshConnectionTimeoutMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection timed out.'**
+  String get sshConnectionTimeoutMessage;
+
+  /// No description provided for @sshAgentApprovalNoticeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'SSH key approval needed'**
+  String get sshAgentApprovalNoticeTitle;
+
+  /// No description provided for @sshAgentApprovalNoticeBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Approve the SSH key request in your password manager or SSH agent to connect to {host}.'**
+  String sshAgentApprovalNoticeBody(String host);
+
   /// No description provided for @localTerminalExitedMessage.
   ///
   /// In en, this message translates to:

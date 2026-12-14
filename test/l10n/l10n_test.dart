@@ -150,6 +150,30 @@ void main() {
         message: 'OpenSSH certificate content is invalid.',
       ),
       AppFailure(
+        code: 'ssh_agent.sign_rejected',
+        message: 'SSH agent rejected the signing request.',
+      ),
+      AppFailure(
+        code: 'ssh_agent.sign_timed_out',
+        message: 'SSH agent closed the signing request before approving it.',
+      ),
+      AppFailure(
+        code: 'ssh_agent.sign_cancelled',
+        message: 'SSH agent signing was cancelled.',
+      ),
+      AppFailure(
+        code: 'ssh.authentication_failed',
+        message: 'SSH authentication failed.',
+      ),
+      AppFailure(
+        code: 'ssh.host_key_rejected',
+        message: 'SSH host key verification failed.',
+      ),
+      AppFailure(
+        code: 'ssh.timeout',
+        message: 'Connection timed out.',
+      ),
+      AppFailure(
         code: 'local_terminal.exited',
         message: 'Local shell exited. Restart opens a new shell.',
       ),

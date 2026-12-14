@@ -14,13 +14,17 @@ final class McpApprovalNotifications: NSObject, UNUserNotificationCenterDelegate
     let category: UNNotificationCategory
   }
   private var pending: [String: Pending] = [:]
+  private var activeNotices: Set<String> = []
   private static let prefix = "serlink.mcp."
+  private static let noticePrefix = "serlink.notice."
 
   func register(with messenger: FlutterBinaryMessenger) {
     center.delegate = self
-    // A new app process never revives an old approval.
+    // A new app process never revives an old approval or stale notice.
     center.getDeliveredNotifications { [weak self] notifications in
-      let ids = notifications.map { $0.request.identifier }.filter { $0.hasPrefix(Self.prefix) }
+      let ids = notifications
+        .map { $0.request.identifier }
+        .filter { $0.hasPrefix(Self.prefix) || $0.hasPrefix(Self.noticePrefix) }
       self?.center.removeDeliveredNotifications(withIdentifiers: ids)
     }
     let channel = FlutterMethodChannel(name: "serlink/mcp-approvals", binaryMessenger: messenger)
@@ -43,6 +47,14 @@ final class McpApprovalNotifications: NSObject, UNUserNotificationCenterDelegate
       case "dismiss":
         if let args = call.arguments as? [String: Any], let id = args["id"] as? String {
           self.finish(Self.prefix + id, action: nil)
+        }
+        result(nil)
+      case "showNotice":
+        self.showNotice(call.arguments)
+        result(nil)
+      case "dismissNotice":
+        if let args = call.arguments as? [String: Any], let id = args["id"] as? String {
+          self.dismissNotice(Self.noticePrefix + id)
         }
         result(nil)
       default:
@@ -116,6 +128,48 @@ final class McpApprovalNotifications: NSObject, UNUserNotificationCenterDelegate
     }
   }
 
+  private func showNotice(_ arguments: Any?) {
+    guard let args = arguments as? [String: Any],
+          let rawID = args["id"] as? String,
+          let title = args["title"] as? String,
+          let body = args["body"] as? String else {
+      return
+    }
+    let id = Self.noticePrefix + rawID
+    let timeout = min(max(args["timeoutMs"] as? Double ?? 120000, 1), 600000) / 1000
+    activeNotices.insert(id)
+    center.getNotificationSettings { [weak self] settings in
+      DispatchQueue.main.async {
+        guard let self, self.activeNotices.contains(id) else { return }
+        guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else {
+          self.activeNotices.remove(id)
+          return
+        }
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        content.sound = .default
+        content.userInfo = [:]
+        self.center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil)) { [weak self] error in
+          DispatchQueue.main.async {
+            if error != nil {
+              self?.activeNotices.remove(id)
+            }
+          }
+        }
+      }
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { [weak self] in
+      self?.dismissNotice(id)
+    }
+  }
+
+  private func dismissNotice(_ id: String) {
+    activeNotices.remove(id)
+    center.removePendingNotificationRequests(withIdentifiers: [id])
+    center.removeDeliveredNotifications(withIdentifiers: [id])
+  }
+
   private func finish(_ id: String, action: String?) {
     let item = pending.removeValue(forKey: id)
     center.removePendingNotificationRequests(withIdentifiers: [id])
@@ -130,7 +184,10 @@ final class McpApprovalNotifications: NSObject, UNUserNotificationCenterDelegate
     withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
   ) {
     DispatchQueue.main.async {
-      let live = self.pending[notification.request.identifier] != nil
+      let id = notification.request.identifier
+      let live = id.hasPrefix(Self.noticePrefix)
+        ? self.activeNotices.contains(id)
+        : self.pending[id] != nil
       // App activation alone does not mean the approval dialog has focus.
       // A visible but unfocused window must still surface the notification.
       let approvalWindowFocused = NSApp.isActive && NSApp.keyWindow is MainFlutterWindow
@@ -146,6 +203,15 @@ final class McpApprovalNotifications: NSObject, UNUserNotificationCenterDelegate
     DispatchQueue.main.async {
       defer { completionHandler() }
       let id = response.notification.request.identifier
+      if id.hasPrefix(Self.noticePrefix) {
+        NSApp.activate(ignoringOtherApps: true)
+        if let window = NSApp.windows.first(where: { $0 is MainFlutterWindow }) {
+          window.deminiaturize(nil)
+          window.makeKeyAndOrderFront(nil)
+        }
+        self.dismissNotice(id)
+        return
+      }
       guard let item = self.pending[id], item.expires > Date() else {
         self.finish(id, action: nil)
         return

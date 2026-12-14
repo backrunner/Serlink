@@ -2030,6 +2030,34 @@ class AppLocalizationsEn extends AppLocalizations {
       'OpenSSH certificate material is invalid.';
 
   @override
+  String get sshAgentSignRejectedMessage =>
+      'SSH agent rejected the signing request. Approve the request in your password manager or SSH agent and try again.';
+
+  @override
+  String get sshAgentSignTimedOutMessage =>
+      'SSH agent closed the signing request before approving it. Unlock or approve the request in your password manager or SSH agent and try again.';
+
+  @override
+  String get sshAgentSignCancelledMessage => 'SSH agent signing was cancelled.';
+
+  @override
+  String get sshAuthenticationFailedMessage => 'SSH authentication failed.';
+
+  @override
+  String get sshHostKeyRejectedMessage => 'SSH host key verification failed.';
+
+  @override
+  String get sshConnectionTimeoutMessage => 'Connection timed out.';
+
+  @override
+  String get sshAgentApprovalNoticeTitle => 'SSH key approval needed';
+
+  @override
+  String sshAgentApprovalNoticeBody(String host) {
+    return 'Approve the SSH key request in your password manager or SSH agent to connect to $host.';
+  }
+
+  @override
   String get localTerminalExitedMessage =>
       'Local shell exited. Restart opens a new shell.';
 

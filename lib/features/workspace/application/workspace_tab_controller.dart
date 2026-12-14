@@ -9,7 +9,10 @@ import '../../../app/app_dependencies.dart';
 import '../../../core/failure/app_failure.dart';
 import '../../../core/ids/entity_id.dart';
 import '../../../core/logging/offline_diagnostic_logger.dart';
+import '../../../l10n/l10n.dart';
 import '../../hosts/domain/host.dart';
+import '../../mcp/application/mcp_approval_notifications.dart';
+import '../../settings/application/app_language_settings.dart';
 import '../../ssh/application/connection_profile_resolver.dart';
 import '../../ssh/application/ssh_session_service.dart';
 import '../../ssh/data/dartssh2_ssh_session_service.dart';
@@ -38,12 +41,31 @@ final connectionProfileResolverProvider = Provider<ConnectionProfileResolver>((
   return ref.watch(encryptedConnectionProfileResolverProvider);
 });
 
+final sshAgentApprovalNotificationsProvider =
+    Provider<McpApprovalNotifications>((ref) {
+      return const McpApprovalNotifications();
+    });
+
+final sshAgentApprovalNoticeDelayProvider = Provider<Duration>((ref) {
+  return const Duration(milliseconds: 1500);
+});
+
 final sshSessionServiceProvider = Provider<SshSessionService>((ref) {
   return DartSsh2SessionService(
     confirmHostKey: ref
         .watch(hostKeyVerificationServiceProvider)
         .confirmHostKey,
     diagnosticLogger: ref.watch(offlineDiagnosticLoggerProvider),
+    onAgentSigningChanged:
+        ({required sessionId, required hostId, required active}) {
+          ref
+              .read(workspaceTabControllerProvider.notifier)
+              .handleAgentSigningStateChanged(
+                sessionId: sessionId,
+                hostId: hostId,
+                active: active,
+              );
+        },
   );
 });
 
@@ -80,6 +102,8 @@ class WorkspaceTabController extends Notifier<WorkspaceState> {
   final Map<SessionId, int> _paneReconnectAttempts = {};
   final Map<SessionId, SshReconnectPolicy> _paneReconnectPolicies = {};
   final Set<SessionId> _deferredPaneReconnects = {};
+  final Map<SessionId, Timer> _agentSigningNoticeTimers = {};
+  final Set<SessionId> _activeAgentSigningNotices = {};
   var _remoteSessionsInBackground = false;
   var _remoteSessionResumePending = false;
   var _remoteSessionProbeGeneration = 0;
@@ -87,6 +111,7 @@ class WorkspaceTabController extends Notifier<WorkspaceState> {
 
   @override
   WorkspaceState build() {
+    final notifications = ref.read(sshAgentApprovalNotificationsProvider);
     ref.onDispose(() {
       for (final timer in _reconnectTimers.values) {
         timer.cancel();
@@ -100,6 +125,11 @@ class WorkspaceTabController extends Notifier<WorkspaceState> {
       _paneReconnectAttempts.clear();
       _paneReconnectPolicies.clear();
       _deferredPaneReconnects.clear();
+      for (final timer in _agentSigningNoticeTimers.values) {
+        timer.cancel();
+      }
+      _agentSigningNoticeTimers.clear();
+      _dismissAllAgentSigningNotices(notifications);
       _connectionTokens.clear();
       _paneConnectionTokens.clear();
     });
@@ -515,6 +545,7 @@ class WorkspaceTabController extends Notifier<WorkspaceState> {
     }
     final sessionId = panes[paneIndex].sessionId;
     final closingToken = _nextPaneConnectionToken(sessionId);
+    _cancelPendingConnect(sessionId);
     await ref.read(workspaceRuntimeRegistryProvider).closeSession(sessionId);
     if (!_isOpenPaneCurrent(sessionId, closingToken)) {
       return;
@@ -750,6 +781,7 @@ class WorkspaceTabController extends Notifier<WorkspaceState> {
         _clearPaneReconnectState(pane.sessionId);
         _paneReconnectPolicies.remove(pane.sessionId);
         _paneConnectionTokens.remove(pane.sessionId);
+        _cancelPendingConnect(pane.sessionId);
         unawaited(
           ref
               .read(workspaceRuntimeRegistryProvider)
@@ -830,6 +862,7 @@ class WorkspaceTabController extends Notifier<WorkspaceState> {
     _clearPaneReconnectState(panes[normalizedIndex].sessionId);
     _paneReconnectPolicies.remove(panes[normalizedIndex].sessionId);
     _paneConnectionTokens.remove(panes[normalizedIndex].sessionId);
+    _cancelPendingConnect(panes[normalizedIndex].sessionId);
     unawaited(
       ref
           .read(workspaceRuntimeRegistryProvider)
@@ -2138,6 +2171,9 @@ class WorkspaceTabController extends Notifier<WorkspaceState> {
     if (lifecycles.contains(SessionLifecycleState.reconnecting)) {
       return SessionLifecycleState.reconnecting;
     }
+    if (lifecycles.contains(SessionLifecycleState.authenticating)) {
+      return SessionLifecycleState.authenticating;
+    }
     if (lifecycles.contains(SessionLifecycleState.connecting)) {
       return SessionLifecycleState.connecting;
     }
@@ -2166,28 +2202,142 @@ class WorkspaceTabController extends Notifier<WorkspaceState> {
       ],
     };
     for (final sessionId in sessionIds) {
+      _cancelPendingConnect(sessionId);
       await ref.read(workspaceRuntimeRegistryProvider).closeSession(sessionId);
     }
   }
 
+  /// Tracks an active SSH agent signing request (for example, 1Password
+  /// biometric approval) so the UI reflects [SessionLifecycleState.authenticating]
+  /// and surfaces a background system notice when approval takes noticeable time.
+  void handleAgentSigningStateChanged({
+    required SessionId sessionId,
+    required HostId hostId,
+    required bool active,
+  }) {
+    if (!ref.mounted) {
+      return;
+    }
+    if (!active) {
+      _clearAgentSigningNotice(sessionId);
+      return;
+    }
+    String? hostLabel;
+    final location = _paneLocationForSession(sessionId);
+    if (location != null) {
+      final tab = _currentTab(location.tabId);
+      final pane = _paneWithEndpoint(tab, location.paneIndex);
+      if (pane.lifecycle == SessionLifecycleState.connecting ||
+          pane.lifecycle == SessionLifecycleState.reconnecting) {
+        _setTerminalPaneLifecycle(
+          location.tabId,
+          location.paneIndex,
+          SessionLifecycleState.authenticating,
+        );
+      }
+      hostLabel = tab.title;
+    } else {
+      for (final tab in state.tabs) {
+        if (tab.content case SftpTabContent(sessionId: final sftpSessionId)
+            when sftpSessionId == sessionId) {
+          if (tab.lifecycle == SessionLifecycleState.connecting ||
+              tab.lifecycle == SessionLifecycleState.reconnecting) {
+            _replaceTab(
+              tab.copyWith(
+                lifecycle: SessionLifecycleState.authenticating,
+                lastActivityAt: DateTime.now(),
+              ),
+            );
+          }
+          hostLabel = tab.title;
+          break;
+        }
+      }
+    }
+    _agentSigningNoticeTimers.remove(sessionId)?.cancel();
+    final safeHostLabel = _sanitizeNoticeHostLabel(hostLabel);
+    final delay = ref.read(sshAgentApprovalNoticeDelayProvider);
+    _agentSigningNoticeTimers[sessionId] = Timer(delay, () {
+      _agentSigningNoticeTimers.remove(sessionId);
+      if (!ref.mounted || !_isSessionAuthenticating(sessionId)) {
+        return;
+      }
+      final l10n = lookupSerlinkLocalizations(
+        ref.read(appLanguageProvider).value ?? AppLanguage.system,
+      );
+      _activeAgentSigningNotices.add(sessionId);
+      unawaited(
+        ref
+            .read(sshAgentApprovalNotificationsProvider)
+            .showNotice(
+              id: _agentSigningNoticeId(sessionId),
+              title: l10n.sshAgentApprovalNoticeTitle,
+              body: l10n.sshAgentApprovalNoticeBody(safeHostLabel),
+            ),
+      );
+    });
+  }
+
+  bool _isSessionAuthenticating(SessionId sessionId) {
+    final location = _paneLocationForSession(sessionId);
+    if (location != null) {
+      final tab = _currentTab(location.tabId);
+      return _paneWithEndpoint(tab, location.paneIndex).lifecycle ==
+          SessionLifecycleState.authenticating;
+    }
+    for (final tab in state.tabs) {
+      if (tab.content case SftpTabContent(sessionId: final sftpSessionId)
+          when sftpSessionId == sessionId) {
+        return tab.lifecycle == SessionLifecycleState.authenticating;
+      }
+    }
+    return false;
+  }
+
+  void _cancelPendingConnect(SessionId sessionId) {
+    _clearAgentSigningNotice(sessionId);
+    final ssh = ref.read(sshSessionServiceProvider);
+    if (ssh case final SshCancellableSessionService cancellable) {
+      cancellable.cancelConnect(sessionId);
+    }
+  }
+
+  void _clearAgentSigningNotice(SessionId sessionId) {
+    _agentSigningNoticeTimers.remove(sessionId)?.cancel();
+    if (_activeAgentSigningNotices.remove(sessionId)) {
+      unawaited(
+        ref
+            .read(sshAgentApprovalNotificationsProvider)
+            .dismissNotice(_agentSigningNoticeId(sessionId)),
+      );
+    }
+  }
+
+  void _dismissAllAgentSigningNotices(McpApprovalNotifications notifications) {
+    if (_activeAgentSigningNotices.isEmpty) {
+      return;
+    }
+    for (final sessionId in _activeAgentSigningNotices.toList()) {
+      unawaited(notifications.dismissNotice(_agentSigningNoticeId(sessionId)));
+    }
+    _activeAgentSigningNotices.clear();
+  }
+
+  String _agentSigningNoticeId(SessionId sessionId) =>
+      'ssh-agent-${sessionId.value}';
+
+  String _sanitizeNoticeHostLabel(String? value) {
+    final cleaned = (value ?? '')
+        .replaceAll(RegExp(r'[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]'), ' ')
+        .trim();
+    return cleaned.isEmpty ? 'SSH host' : cleaned;
+  }
+
   AppFailure _failureFrom(Object error) {
-    return switch (error) {
-      ConnectionProfileResolutionException(:final code, :final message) =>
-        AppFailure(code: code, message: message),
-      UnsupportedSshAuthException(:final code, :final message) => AppFailure(
-        code: code,
-        message: message,
-      ),
-      LocalTerminalException(:final code, :final message) => AppFailure(
-        code: code,
-        message: message,
-      ),
-      _ => AppFailure(
-        code: 'connection.failed',
-        message: 'Connection failed.',
-        diagnostic: error.toString(),
-      ),
-    };
+    if (error is LocalTerminalException) {
+      return AppFailure(code: error.code, message: error.message);
+    }
+    return sshFailureFromError(error);
   }
 
   AppFailure _localTerminalFailureFrom(Object error) {

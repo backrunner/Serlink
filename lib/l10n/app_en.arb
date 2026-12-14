@@ -1010,6 +1010,21 @@
   "sshAuthAgentEmptyMessage": "SSH agent has no loaded identities.",
   "sshAuthEmptyMessage": "Connection profile does not contain a supported authentication method.",
   "sshAuthCertificateInvalidMessage": "OpenSSH certificate material is invalid.",
+  "sshAgentSignRejectedMessage": "SSH agent rejected the signing request. Approve the request in your password manager or SSH agent and try again.",
+  "sshAgentSignTimedOutMessage": "SSH agent closed the signing request before approving it. Unlock or approve the request in your password manager or SSH agent and try again.",
+  "sshAgentSignCancelledMessage": "SSH agent signing was cancelled.",
+  "sshAuthenticationFailedMessage": "SSH authentication failed.",
+  "sshHostKeyRejectedMessage": "SSH host key verification failed.",
+  "sshConnectionTimeoutMessage": "Connection timed out.",
+  "sshAgentApprovalNoticeTitle": "SSH key approval needed",
+  "sshAgentApprovalNoticeBody": "Approve the SSH key request in your password manager or SSH agent to connect to {host}.",
+  "@sshAgentApprovalNoticeBody": {
+    "placeholders": {
+      "host": {
+        "type": "String"
+      }
+    }
+  },
   "localTerminalExitedMessage": "Local shell exited. Restart opens a new shell.",
   "localTerminalFailedMessage": "Local terminal failed.",
   "localTerminalShellMissingMessage": "No local shell executable was found.",

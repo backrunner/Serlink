@@ -1911,6 +1911,34 @@ class AppLocalizationsJa extends AppLocalizations {
   String get sshAuthCertificateInvalidMessage => 'OpenSSH 証明書の内容が無効です。';
 
   @override
+  String get sshAgentSignRejectedMessage =>
+      'SSH Agent が署名リクエストを拒否しました。パスワードマネージャーまたは SSH Agent で承認してから再試行してください。';
+
+  @override
+  String get sshAgentSignTimedOutMessage =>
+      '承認前に SSH Agent が署名リクエストを閉じました。パスワードマネージャーまたは SSH Agent のロック解除・承認後に再試行してください。';
+
+  @override
+  String get sshAgentSignCancelledMessage => 'SSH Agent の署名がキャンセルされました。';
+
+  @override
+  String get sshAuthenticationFailedMessage => 'SSH 認証に失敗しました。';
+
+  @override
+  String get sshHostKeyRejectedMessage => 'SSH ホスト鍵の検証に失敗しました。';
+
+  @override
+  String get sshConnectionTimeoutMessage => '接続がタイムアウトしました。';
+
+  @override
+  String get sshAgentApprovalNoticeTitle => 'SSH 鍵の承認が必要です';
+
+  @override
+  String sshAgentApprovalNoticeBody(String host) {
+    return '$host に接続するため、パスワードマネージャーまたは SSH Agent で署名リクエストを承認してください。';
+  }
+
+  @override
   String get localTerminalExitedMessage => 'ローカルシェルが終了しました。再起動すると新しいシェルを開きます。';
 
   @override

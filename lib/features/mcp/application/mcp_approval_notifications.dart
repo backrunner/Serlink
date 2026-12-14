@@ -13,6 +13,19 @@ class McpApprovalNotifications {
 
   Future<String?> show(Map<String, Object> request) => _invoke('show', request);
   Future<void> dismiss(String id) async => _invoke('dismiss', {'id': id});
+  Future<void> showNotice({
+    required String id,
+    required String title,
+    required String body,
+    int timeoutMs = 120000,
+  }) async => _invoke('showNotice', {
+    'id': id,
+    'title': title,
+    'body': body,
+    'timeoutMs': timeoutMs,
+  });
+  Future<void> dismissNotice(String id) async =>
+      _invoke('dismissNotice', {'id': id});
 
   Future<String?> _invoke(String method, [Map<String, Object>? args]) async {
     try {

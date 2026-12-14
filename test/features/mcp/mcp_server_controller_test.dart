@@ -143,7 +143,8 @@ void main() {
         expect(instructions, contains('vault_locked'));
         expect(instructions, contains('authorization_denied'));
         expect(instructions, contains('explicit approval_timeout tool error'));
-        expect(instructions, contains('identical tool call once'));
+        expect(instructions, contains('identical tool call up to 3 times'));
+        expect(instructions, contains('After 4 total attempts'));
         expect(
           instructions,
           contains('Never retry automatically on request_cancelled'),

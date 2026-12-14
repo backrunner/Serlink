@@ -60,7 +60,8 @@ void main() {
       allOf(
         contains('serlink_sftp_upload'),
         contains('explicit `approval_timeout` tool error'),
-        contains('identical tool call once'),
+        contains('identical tool call up to 3 times'),
+        contains('After 4 total attempts'),
         contains('`request_cancelled`'),
       ),
     );

@@ -37,9 +37,10 @@ control to the user and leaves the connection open.
 Call tools directly and wait for Serlink's in-app approval; do not request
 duplicate chat approval. If `vault_locked` occurs, ask the user to unlock Serlink
 and wait. Only an explicit `approval_timeout` tool error means approval expired
-before execution. If the task is still active, you may automatically repeat
-the identical tool call once to request fresh approval without asking in chat.
-Never assume consent. After a second timeout, stop and notify the user.
+before execution. While the task is active, you may retry the identical tool call up to 3 times
+without asking in chat. Each retry requires a new `approval_timeout` from the
+previous attempt. Never assume consent. After 4 total attempts, stop retrying
+and notify the user if approval expired again.
 
 Never retry automatically or find another route after a denial, a block,
 `request_cancelled`, a client or network timeout, or an uncertain execution

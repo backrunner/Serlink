@@ -89,9 +89,10 @@ the tool and wait without asking for a duplicate chat approval.
 
 If Serlink returns the explicit tool error `approval_timeout`, the approval
 expired before execution. For a still-active task the agent may repeat the
-same tool call with identical arguments once, without asking in chat. This
+same tool call with identical arguments up to 3 times without asking in chat.
+Each retry requires a fresh `approval_timeout` from the preceding attempt and
 starts a new request with fresh checks and its own deadline. The server does
-not automatically replay the call. If approval expires again, stop and tell
+not automatically replay the call. If all 4 attempts expire, stop and tell
 the user. A denial, block, `request_cancelled`, client or transport timeout,
 or uncertain execution state must never trigger an automatic retry.
 Never replay an accepted command or transfer.

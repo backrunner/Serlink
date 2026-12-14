@@ -97,8 +97,11 @@ class NotifyingVaultRecordRepository implements VaultRecordRepository {
   @override
   Future<void> delete(VaultRecordId id) async {
     final existing = await inner.read(id);
+    if (existing == null) {
+      return;
+    }
     await inner.delete(id);
-    if (existing != null && _shouldNotifyRecordChange(id, existing.type)) {
+    if (_shouldNotifyRecordChange(id, existing.type)) {
       changes.notify(
         VaultRecordChange(
           kind: VaultRecordChangeKind.delete,

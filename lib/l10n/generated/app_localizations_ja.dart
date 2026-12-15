@@ -3329,11 +3329,126 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
+  String get agentContinueUpload =>
+      'リモートの既存データをファイルと照合し、不足分だけを追記します。内容が一致しない場合は中止します。';
+
+  @override
+  String get agentActivityTitle => 'エージェントの履歴';
+
+  @override
+  String get agentActivityNotice =>
+      'ツールの呼び出し状況とジョブの結果をこの端末で暗号化して保存します。コマンド本文、出力、パスは記録しません。';
+
+  @override
+  String get agentActivityCommand => 'コマンド';
+
+  @override
+  String get agentActivityBatch => '一括ジョブ';
+
+  @override
+  String get agentActivityReturned => '応答済み';
+
+  @override
+  String get agentActivityPartial => '一部を追加済み';
+
+  @override
+  String get agentActivityDispatched => '振り分け終了';
+
+  @override
+  String get agentActivityEmpty => '履歴はありません';
+
+  @override
+  String get agentActivityOlder => '以前の履歴';
+
+  @override
+  String get agentActivityNewer => '新しい履歴';
+
+  @override
+  String get agentActivityClear => '履歴を消去';
+
+  @override
+  String get agentActivityConfirm =>
+      'この端末の履歴と保存済みのジョブ結果を削除しますか？実行中のジョブと転送履歴は保持されます。';
+
+  @override
+  String get agentActivityUnknown => '結果は不明です';
+
+  @override
+  String get agentActivityExit => '終了コード';
+
+  @override
+  String get agentActivityIncomplete => '一部の履歴が表示されない可能性があります。';
+
+  @override
+  String get agentOpSnippetList => 'スニペット名とタグを共有';
+
+  @override
+  String get agentOpSnippetRead => 'エージェントとスニペット全文を共有';
+
+  @override
+  String get agentOpSnippetCreate => 'スニペットを追加';
+
+  @override
+  String get agentOpSnippetUpdate => 'スニペットを置換';
+
+  @override
+  String get agentOpSnippetDelete => 'スニペットを削除';
+
+  @override
+  String get agentOpFileRead => 'リモートのテキストをエージェントと共有';
+
+  @override
+  String get agentOpFileWrite => 'テキストを書き込み既存ファイルを置換';
+
+  @override
+  String get agentOpFileMkdir => 'リモートディレクトリを作成';
+
+  @override
+  String get agentOpFileRename => 'リモートファイルの名前変更または置換';
+
+  @override
+  String get agentOpFileChmod => 'リモートの権限を変更';
+
+  @override
+  String get agentOpFileDelete => 'リモートファイルを削除';
+
+  @override
+  String get agentOpFileRmdir => 'リモートの空ディレクトリを削除';
+
+  @override
+  String get agentOpForward => 'ローカルのループバックポートをこのサーバーに転送';
+
+  @override
+  String get agentOpReconnect => 'このセッションを再接続';
+
+  @override
+  String get agentScopeTitle => '接続先の範囲';
+
+  @override
+  String get agentScopeAll => '現在と今後のすべてのホスト';
+
+  @override
+  String get agentScopeLimited => '選択したホストのみ';
+
+  @override
+  String get agentScopeNotice =>
+      '保存すると、このエージェントの操作権限が解除され、実行中のタスクがキャンセルされます。接続は維持されます。';
+
+  @override
+  String get agentOpBatch => 'コマンドと対象サーバーを確認';
+
+  @override
+  String get agentOpTree => '隠しファイルを含む一覧の全項目をアップロードします。同名のリモートファイルは置き換えられます。';
+
+  @override
+  String get agentOpReview => 'Serlink で今回のリクエストを確認してください。';
+
+  @override
   String get securityAgentUploadTitle => 'エージェントのアップロード要求';
 
   @override
   String securityAgentUploadBody(String clientName, String hostName) {
-    return '$clientName がローカルファイルを $hostName にアップロードしようとしています。';
+    return '$clientName がローカルのデータを $hostName にアップロードしようとしています。';
   }
 
   @override

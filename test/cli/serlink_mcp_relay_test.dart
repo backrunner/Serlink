@@ -7,6 +7,7 @@ import 'package:mcp_dart/mcp_dart.dart';
 import 'package:serlink/features/mcp/data/mcp_server_transport.dart';
 
 import 'package:serlink/features/mcp/domain/mcp_contract.dart';
+import 'package:serlink/features/mcp/domain/mcp_tool_error.dart';
 
 import '../../cli/src/app_connection.dart';
 import '../../cli/src/discovery.dart';
@@ -416,6 +417,66 @@ void _relayTests() {
     });
 
     test(
+      'relay preserves approval limits without replay or raw backend errors',
+      () async {
+        final dir = await _tempDirectory();
+        var calls = 0;
+        final errors = [
+          mcpToolError(
+            'approval_timeout',
+            reason: 'ssh_agent.sign_timed_out',
+            retriesRemaining: 1,
+          ),
+          mcpToolError(
+            'approval_timeout',
+            reason: 'ssh_agent.sign_timed_out',
+            retriesRemaining: 0,
+          ),
+          mcpToolError('connect_failed', reason: 'ssh_agent.sign_rejected'),
+          CallToolResult(
+            isError: true,
+            content: [
+              TextContent(text: 'connect_failed: private-user@example.test'),
+            ],
+          ),
+          CallToolResult(
+            isError: true,
+            content: [
+              TextContent(
+                text: 'internal_error: private-path approval_timeout',
+              ),
+            ],
+          ),
+        ];
+        final server = await _startBackend(
+          callback: (args, extra, server) async => errors[calls++],
+        );
+        final harness = await _startRelay(
+          SerlinkAppConnection(
+            environment: const {},
+            discoveryArg: await _writeDiscovery(dir, server),
+          ),
+        );
+        for (var i = 0; i < errors.length; i++) {
+          final result = await harness.client.callTool(
+            const CallToolRequest(
+              name: 'serlink_open_session',
+              arguments: {'hostId': 'host-1'},
+            ),
+          );
+          expect(calls, i + 1);
+          expect(result.isError, isTrue);
+          if (i < 3) {
+            expect(result.structuredContent, errors[i].structuredContent);
+          }
+          expect(result.structuredContent!['retryable'], i == 0);
+          expect(result.structuredContent!['maxRetries'], i < 2 ? 3 : 0);
+          expect(jsonEncode(result.toJson()), isNot(contains('private-')));
+        }
+      },
+    );
+
+    test(
       'failed launch is a tool error and a later call can recover',
       () async {
         final dir = await _tempDirectory();
@@ -427,12 +488,14 @@ void _relayTests() {
             discoveryArg: path,
             launchApp: () async {
               launches++;
-              throw StateError('app not installed');
+              throw StateError('app not installed /private-path token=secret');
             },
           ),
         );
         final result = await harness.client.callTool(_listHosts);
         expect(result.isError, isTrue);
+        expect(jsonEncode(result.toJson()), isNot(contains('private-path')));
+        expect(result.structuredContent!['retryable'], isFalse);
         expect(
           (result.content.single as TextContent).text,
           contains('app_unavailable'),
@@ -465,6 +528,8 @@ void _relayTests() {
         (result.content.single as TextContent).text,
         contains('connect_timeout'),
       );
+      expect(result.structuredContent!['reason'], 'app_start_timeout');
+      expect(result.structuredContent!['retryable'], isFalse);
       expect(launches, 1);
       await harness.client.ping();
     });
@@ -515,6 +580,8 @@ void _relayTests() {
         (result.content.single as TextContent).text,
         contains('app_connection_lost'),
       );
+      expect(result.structuredContent!['retryable'], isFalse);
+      expect(jsonEncode(result.toJson()), isNot(contains('127.0.0.1')));
       expect(launches, 0);
       final restarted = await _startBackend();
       await _writeDiscovery(dir, restarted, path: path);

@@ -80,7 +80,7 @@ class QuarantinedRecords extends Table {
 class SerlinkDatabase extends _$SerlinkDatabase {
   SerlinkDatabase([QueryExecutor? executor]) : super(executor ?? _open());
 
-  static const currentSchemaVersion = 8;
+  static const currentSchemaVersion = 9;
 
   @override
   int get schemaVersion => currentSchemaVersion;
@@ -92,6 +92,7 @@ class SerlinkDatabase extends _$SerlinkDatabase {
       await _createSyncAuxiliaryTables();
       await _createRecordTypeIndex();
       await _createLocalTransferTasksTable();
+      await _createLocalMcpActivityTable();
     },
     onUpgrade: (migrator, from, to) async {
       var current = from;
@@ -126,6 +127,10 @@ class SerlinkDatabase extends _$SerlinkDatabase {
         await _createLocalTransferTasksTable();
         current = 8;
       }
+      if (current == 8 && to >= 9) {
+        await _createLocalMcpActivityTable();
+        current = 9;
+      }
       if (current == to) {
         return;
       }
@@ -139,6 +144,30 @@ class SerlinkDatabase extends _$SerlinkDatabase {
       await customStatement('PRAGMA foreign_keys = ON');
     },
   );
+
+  Future<void> _createLocalMcpActivityTable() async {
+    await transaction(() async {
+      await customStatement('''
+CREATE TABLE IF NOT EXISTS local_mcp_activity (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  vault_id TEXT NOT NULL,
+  owner TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  record_id TEXT NOT NULL,
+  envelope_json TEXT NOT NULL,
+  UNIQUE (vault_id, record_id)
+)
+''');
+      await customStatement(
+        'CREATE INDEX IF NOT EXISTS local_mcp_owner '
+        'ON local_mcp_activity(vault_id, owner, seq)',
+      );
+      await customStatement(
+        'CREATE INDEX IF NOT EXISTS local_mcp_retention '
+        'ON local_mcp_activity(vault_id, kind, seq)',
+      );
+    });
+  }
 
   Future<void> _createRecordTypeIndex() => customStatement(
     'CREATE INDEX IF NOT EXISTS encrypted_records_type_id '

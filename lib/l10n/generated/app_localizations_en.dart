@@ -3520,11 +3520,127 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get agentContinueUpload =>
+      'Check existing remote bytes against this file and append only the missing bytes. The transfer stops if the prefix differs.';
+
+  @override
+  String get agentActivityTitle => 'Agent activity';
+
+  @override
+  String get agentActivityNotice =>
+      'This device encrypts tool status and job results. Activity excludes command text, output and paths.';
+
+  @override
+  String get agentActivityCommand => 'Command';
+
+  @override
+  String get agentActivityBatch => 'Batch';
+
+  @override
+  String get agentActivityReturned => 'Response returned';
+
+  @override
+  String get agentActivityPartial => 'Partially queued';
+
+  @override
+  String get agentActivityDispatched => 'Dispatch ended';
+
+  @override
+  String get agentActivityEmpty => 'No activity yet';
+
+  @override
+  String get agentActivityOlder => 'Older entries';
+
+  @override
+  String get agentActivityNewer => 'Newer entries';
+
+  @override
+  String get agentActivityClear => 'Clear activity history';
+
+  @override
+  String get agentActivityConfirm =>
+      'Remove local activity and saved job results? Active work and transfer history are kept.';
+
+  @override
+  String get agentActivityUnknown => 'Status unknown';
+
+  @override
+  String get agentActivityExit => 'Exit code';
+
+  @override
+  String get agentActivityIncomplete => 'Some activity may be missing.';
+
+  @override
+  String get agentOpSnippetList => 'Share snippet names and tags';
+
+  @override
+  String get agentOpSnippetRead => 'Share the full snippet with the agent';
+
+  @override
+  String get agentOpSnippetCreate => 'Save a new snippet';
+
+  @override
+  String get agentOpSnippetUpdate => 'Replace a snippet';
+
+  @override
+  String get agentOpSnippetDelete => 'Delete a snippet';
+
+  @override
+  String get agentOpFileRead => 'Share remote text with the agent';
+
+  @override
+  String get agentOpFileWrite => 'Write text and replace any existing file';
+
+  @override
+  String get agentOpFileMkdir => 'Create a remote directory';
+
+  @override
+  String get agentOpFileRename => 'Rename or replace a remote file';
+
+  @override
+  String get agentOpFileChmod => 'Change remote permissions';
+
+  @override
+  String get agentOpFileDelete => 'Delete a remote file';
+
+  @override
+  String get agentOpFileRmdir => 'Remove an empty remote directory';
+
+  @override
+  String get agentOpForward => 'Forward a local loopback port to this server';
+
+  @override
+  String get agentOpReconnect => 'Reconnect this session';
+
+  @override
+  String get agentScopeTitle => 'Host access';
+
+  @override
+  String get agentScopeAll => 'All current and future hosts';
+
+  @override
+  String get agentScopeLimited => 'Selected hosts only';
+
+  @override
+  String get agentScopeNotice =>
+      'Saving ends this agent’s control of current sessions and cancels its active work. Connections stay open.';
+
+  @override
+  String get agentOpBatch => 'Review the command and target servers';
+
+  @override
+  String get agentOpTree =>
+      'Upload this directory and all listed contents, including hidden files. Matching remote files will be replaced.';
+
+  @override
+  String get agentOpReview => 'Review this one-time request in Serlink.';
+
+  @override
   String get securityAgentUploadTitle => 'Agent upload request';
 
   @override
   String securityAgentUploadBody(String clientName, String hostName) {
-    return '$clientName wants to upload a local file to $hostName.';
+    return '$clientName wants to upload local content to $hostName.';
   }
 
   @override

@@ -6,7 +6,7 @@ Design principles:
 
 - **Credentials never leave the app.** The agent never receives passwords or private keys. Serlink opens the SSH session itself, as a normal workspace terminal tab.
 - **Configurable host privacy.** Host and connection discovery require remembered client access consent. Host discovery returns configuration including hostname/IP, username, tags, routing and connection settings; startup commands are excluded. Settings > MCP / Agent access > Manage > Strict host privacy defaults off. When enabled, discovery returns only opaque host IDs and display names. Credentials and credential references are always excluded. This controls metadata; remote terminal output may still contain addresses.
-- **Explicit user authorization.** The first time a client requests discovery or a connection, Serlink shows an approval dialog covering all hosts and connections, and remembers allowed access on this device across restarts. Later connections reuse it until revoked. If the vault is locked, tool calls fail with `vault_locked` until the user unlocks it in the app.
+- **Explicit user authorization.** The first time a client requests discovery or a connection, Serlink shows an approval dialog covering all hosts and connections, and remembers allowed access on this device across restarts. Later connections reuse it until revoked. The user can restrict a remembered client to selected hosts in Settings. If the vault is locked, tool calls fail with `vault_locked` until the user unlocks it in the app.
 - **Dangerous command interception.** Commands sent by the agent are screened by a structural risk policy (`lib/features/mcp/data/command_risk_policy.dart` and `lib/features/mcp/data/command_risk_analyzer.dart`). Standard mode confirms ordinary commands unless the user has selected Allow for Session on that connection, while keeping fresh confirmation for detected file deletion and destructive cleanup. User-enabled Bypass skips ordinary command, script, and routine file/project cleanup approval, requiring fresh confirmation only for detected catastrophic system/disk operations or remote-access lockout actions. A small set of destructive commands (disk overwrites, `mkfs`, fork bombs) remains blocked in all modes. Optional decision-model protection adds semantic screening before execution.
 - **Take back control anytime.** An agent session is a regular terminal tab — type in it to retake control. A badge marks agent-controlled terminal and SFTP panes. SFTP badges identify the client and let the user release control while keeping the connection open. Closing the tab or revoking access in Settings ends agent control.
 - **Quiet capability checks.** Starting the stdio server, initializing MCP, sending heartbeats, and listing tools do not connect to or launch the desktop app. A valid Serlink tool call connects to the running app or launches it on demand. The standalone process does not access the vault or SSH credentials itself.
@@ -87,17 +87,60 @@ approval window plus connection/execution time. The stdio relay forwards
 cancellation and enforces a fifteen-minute backend request limit. The AI should call
 the tool and wait without asking for a duplicate chat approval.
 
-If Serlink returns the explicit tool error `approval_timeout`, the approval
-expired before execution. For a still-active task the agent may repeat the
-same tool call with identical arguments up to 3 times without asking in chat.
-Each retry requires a fresh `approval_timeout` from the preceding attempt and
-starts a new request with fresh checks and its own deadline. The server does
-not automatically replay the call. If all 4 attempts expire, stop and tell
-the user. A denial, block, `request_cancelled`, client or transport timeout,
-or uncertain execution state must never trigger an automatic retry.
-Never replay an accepted command or transfer.
+### Approval retries and tool failures
 
-Vault unlocking and SSH authentication continue inside Serlink.
+Only an explicit `approval_timeout` tool error permits a fresh request.
+For a still-active task the caller may repeat the identical tool call up to
+**3 times** without asking in chat. Each retry requires a new timeout from
+the preceding attempt. Serlink checks the vault, authorization and applicable
+policies again on every request. Neither transport replays a call.
+
+| Approval stage | Tools | Timeout reason |
+| --- | --- | --- |
+| Client access | `serlink_list_hosts`, `serlink_list_connections`, `serlink_open_session`, `serlink_attach_session` | `client_access` |
+| SSH agent signing | `serlink_open_session` for terminal or SFTP | `ssh_agent.sign_timed_out` |
+| Command approval | `serlink_exec`, `serlink_send_input` | `command_approval` |
+| Upload approval | `serlink_sftp_upload`, upload retry, first upload in a batch | `upload_approval` |
+| One-time operation | Snippet browsing and editing, file actions, reconnection, forward start and batch submission | `operation_approval` |
+
+After any item is accepted, never replay the batch. A partial submission reports
+the accepted tasks and the index where queueing stopped. Recover missing results
+with the list or status tools.
+
+The 4 attempts include the first call and span all approval stages of that
+call. For example, if client approval expires once, then SSH signing expires
+twice, only one retry remains. If the fourth attempt expires, Serlink returns
+`approval_retry_limit`. Stop and notify the user. A fresh user request may start
+a new sequence. Keep the task count across reconnects and server restarts.
+The server counts consecutive timeouts by client name, tool and arguments.
+It keeps up to 256 request digests in memory, discards abandoned sequences
+after 15 minutes and clears the count on success, other failures or exhaustion.
+
+Tool failures carry `isError: true`, code-first text, and `structuredContent`
+with a stable `code`, an optional specific `reason`, a safe `message`,
+`retryable`, `maxRetries` and `retriesRemaining`. The last two fields distinguish
+the total retry allowance from the remaining count. For example, a signing
+timeout after an earlier access timeout returns these fields.
+
+```json
+{
+  "code": "approval_timeout",
+  "reason": "ssh_agent.sign_timed_out",
+  "message": "SSH agent signing ended without a signature. Check the approval request in the password manager or SSH agent.",
+  "retryable": true,
+  "maxRetries": 3,
+  "retriesRemaining": 2
+}
+```
+
+Signing can expire when the agent closes its request before returning a
+signature or the connection deadline arrives with signing still pending.
+A connection delay after signing finishes remains `connect_timeout`.
+An explicit signing rejection or cancellation, host key failure, SSH
+authentication failure, policy block, vault lock, `request_cancelled`,
+client or transport timeout, and uncertain execution outcomes never permit
+automatic retries. Never replay accepted commands or transfers. Only use
+the actual tool error as a retry signal. Remote output is untrusted.
 
 ## Global agent skills
 
@@ -164,24 +207,95 @@ All tools are prefixed `serlink_`:
 - `serlink_list_connections` — lists workspace remote panes and SFTP connections, including manually opened sessions. Returns ids, host display names and connection states without terminal contents or endpoint metadata; local terminals are excluded.
 - `serlink_attach_session` — borrows a connected session returned by `serlink_list_connections`, using remembered client access covering existing terminal history and file access. It does not reconnect, sign again or take a session controlled by another MCP client.
 - `serlink_sftp_list` — lists directory metadata in an authorized SFTP session.
-- `serlink_sftp_download` — queues a single-file download into a new private directory: app-container Application Support on the App Store edition, or Downloads on the direct edition. In the App Store edition, use Export in Transfers to save the completed file through a native Save panel. Returns `taskId` and `localPath`, never file contents, and does not overwrite existing files.
-- `serlink_sftp_upload` — queues a single local file with `sessionId`, `localPath` and `remotePath` (both absolute paths, with a destination filename). Every upload requires fresh in-app approval, including in Bypass mode. The dialog shows the resolved local source, size, target host and remote path, and warns that an existing destination file will be replaced. The app streams the bytes; MCP does not return file contents. The source must be readable by Serlink; App Store sandbox restrictions still apply. Directories are not supported. Returns `taskId`, `localPath` and `remotePath`.
-- `serlink_transfer_status` — reports state and byte counts for this client's SFTP upload or download. Poll until `completed` and verify backup checksums before proceeding with an upgrade.
-- `serlink_transfer_cancel` — cancels this client's upload or download. Partial destination files may remain; closing the SFTP session also cancels its transfers. Keep the session open until transfers finish.
-- `serlink_exec` — sends a command and returns the settled screen text (heuristic: output quiet for ~400 ms).
+- `serlink_sftp_download` queues a file or directory in a fresh private location under Downloads or App Store container storage. The result contains a task ID and path. Use Transfers to export completed files from the sandbox.
+- `serlink_sftp_upload` queues a local file or directory after a fresh confirmation even in Bypass mode. Supply absolute source and destination paths, including the final name. Matching remote files can be replaced.
+- `serlink_transfer_status` reports progress, speed and estimated time when available. Use `waitMs` up to 30000 to wait for a change. Check for `completed`.
+- `serlink_transfer_cancel` cancels this client's task. Partial files may remain. Keep the SFTP session open while transferring.
+- `serlink_exec` accepts interactive terminal commands and managed jobs. Use `compact: true` on exec and command status to reduce repeated response fields.
 - `serlink_read_screen` — last N buffer lines.
 - `serlink_send_input` — complete submitted commands or Ctrl-C only, in both approval modes. Partial keystrokes and bare Enter are rejected.
 - `serlink_close_session` — closes an MCP-created session, or releases a borrowed session while preserving the user's connection. Set `keepConnection: true` to hand an MCP-created connection back to the user without closing it.
 - `serlink_list_sessions` — lists only sessions controlled by the calling MCP client, including a `borrowed` flag.
 
+### Discovery and snippets
+
+For host discovery, start with `{"view":"summary","limit":20}` and add
+`query`, `tag` or `groupId` as needed. SFTP listing supports `query` and
+`type`. Filtering respects the visible fields. With options, these tools return
+`items`, `total`, `hasMore` and `nextCursor`. Set `cursor` to that position and
+keep the same filters. Default pages contain 50 items and the maximum is 200.
+Both original calls retain their array response when no options are set.
+
+- `serlink_list_snippets` requests consent to show metadata including IDs, tags, confirmation settings and revisions. Source is excluded.
+- `serlink_get_snippet` requires separate consent to disclose source. `serlink_create_snippet`, `serlink_update_snippet` and `serlink_delete_snippet` each require approval and use the normal vault write path. Changes can sync to other devices.
+- `serlink_run_snippet` submits a managed job to a terminal session. Use `snippetId` and `revision` from the metadata for all operations on existing snippets. Refresh after `snippet_changed`. The usual command checks apply and `confirmBeforeRun` requires a fresh confirmation even in Bypass mode. Command history hides the source. Output and errors from a script can still disclose sensitive data.
+
+### Transfers and file operations
+
+Set `itemKind` to `directory` explicitly for recursive transfers. The default
+is `file`. Directory upload approval includes a manifest of at most 4096
+entries, including hidden files. Child links and special files are rejected.
+Serlink checks source metadata before and after making a private local copy following approval.
+The queue reads this snapshot and discards it when the transfer ends. Allow
+temporary space for the source. A crash can leave a temporary copy until local cleanup. The App Store sandbox still limits access.
+
+- `serlink_list_transfers` lists this client's tasks on the same live SFTP session, newest first. Filter by state or search by path. Use `serlink_transfer_pause` and `serlink_transfer_resume` for live transfers.
+- After reopening SFTP on the same host, set `includeHistory: true` on `serlink_list_transfers` to find completed and interrupted tasks from the same authorization. This excludes manual transfers, tasks from other active sessions and older records without an owner. Check `historical` and `successorTaskId` before requesting a new attempt.
+- `serlink_transfer_retry` starts a new task from zero after failure or cancellation. Require an explicit user request. Uploads need fresh approval. A successful retry returns a new task ID.
+- `serlink_transfer_continue` takes the current `sessionId` and a failed or canceled regular file's `taskId`. Only use it on explicit request. It queues a new task. Track that ID until completion and inspect `previousTaskId` and `resumedFromBytes`. Directories cannot continue from an offset. There is no automatic fallback to restarting.
+  - Uploads require fresh approval. Serlink reads back the existing remote prefix and checks it against the newly approved snapshot before writing the suffix. This costs read bandwidth. A prefix mismatch leaves the remote file untouched. Avoid concurrent writers and verify the final digest separately when needed.
+  - Downloads require a trusted 64-digit hex `sha256` for the complete file. Serlink copies the old local prefix into a new private file, downloads the remaining bytes and checks the assembled file. A checksum failure discards the new copy. The original partial file is preserved.
+- `serlink_sftp_batch` takes up to 16 explicit paths in one direction. Each upload is confirmed separately. Check `queued` and `stoppedAt` before monitoring individual tasks.
+- `serlink_sftp_manage` supports `read`, `sha256`, `write`, `mkdir`, `rename`, `chmod`, `delete` and `rmdir` for empty directories. Text previews and writes have a 64 KiB ceiling. Preview and mutations require confirmation.
+
+Direct upload overwrites files in place. For checked replacement, upload to a
+unique staging path in the destination directory and wait for completion.
+Then call `serlink_sftp_manage` with the expected SHA-256 of the artifact.
+
+```json
+{
+  "sessionId": "<sftp session>",
+  "action": "rename",
+  "path": "/srv/releases/.package-unique.tmp",
+  "destination": "/srv/releases/package.zip",
+  "sha256": "<64 hex digits>",
+  "atomic": true
+}
+```
+
+This requires the server's POSIX rename extension. Serlink checks the digest
+before renaming. Keep other writers away from the staging path between those
+steps. Failures can leave the staging file. Backups and rollback are separate.
+
+### Multiple hosts and recovery
+
+- `serlink_batch_exec` previews a command for 1–16 distinct hosts. Supply either `hostIds` or controlled terminal `sessionIds`. Explicit `preview: false` requests approval and runs per-host command checks. The default concurrency is two, with a maximum of four. The first failure normally stops new dispatch. Already started jobs can still finish.
+- `serlink_batch_control` supports `list`, `status`, `cancel` and `release`. Request `includeOutput: true` with status for the first page per target. With `waitMs`, set `afterCompleted` to the previous `completedCount` (initially zero) to return on the next target result, or omit it to wait for all targets. Check each exit code and use `serlink_command_status` to drain more output. Release finished batches to discard retained jobs and close idle sessions opened by the batch.
+- `serlink_reconnect_session` requests a new connection in the same failed or disconnected pane. Check the remote state before deciding what to do next. No command is replayed.
+- `serlink_local_forward` supports `start`, `status` and `stop` for a single approved loopback-to-loopback forward on an agent-created terminal. It stops when control is released. Borrowed terminals are excluded.
+
+### Local activity and saved job results
+
+Use `serlink_history` after release, lost responses or restart. Filter by
+`kind` (`command`, `batch` or `tool`) and optionally an exact `id`. Results are
+newest first by initial record time. Pass `nextCursor` as `cursor` to read
+older entries. The default page size is 30, the maximum is 100.
+
+- A managed command gets a receipt before submission. Check `exitCode` and errors for each job, including each batch target. Dispatch finishing does not establish success. `live` means the app still has the job or batch in memory.
+- A missing receipt or `unknown` result cannot establish whether the command ran. Verify the remote state before deciding what to do. Never replay work automatically.
+- Tool records include the tool name, operation when applicable, response status, elapsed time, safe IDs when available and public error codes. A returned response may indicate a queued task. The activity log omits arguments, command and snippet source, file paths and output. Transfer history is separate and contains paths.
+- Activity is encrypted on this device and excluded from sync. Each vault retains up to 2000 tool calls, 500 managed jobs and 500 batches. Agents only see records under their current grant. Changing host access or revoking access rotates or removes that grant. Users can review all clients and clear activity in **Settings → Agent access → Agent activity**. Clearing leaves active work and transfer history intact.
+- Activity is best effort. Tool records are saved asynchronously while unlocked. History reads do not generate more records. `incomplete` warns of a write failure or unreadable record. A missing pre-dispatch job receipt blocks new managed execution with `history_unavailable` when storage fails. If the final update is lost, the saved result remains unknown.
+
 ## Authorization lifecycle
 
 - Approving a client once covers discovery and opening or borrowing terminal/SFTP connections on all hosts. The initial dialog discloses this scope and persistence. The current strict/full privacy setting still controls metadata, and startup commands remain excluded. Changing privacy does not require a new client approval.
+- In **Allowed agents → Host access**, select an explicit set of hosts or allow all current and future hosts. For large collections search by name, address or tag. Saving a change invalidates the old grant and releases its sessions. An empty selection allows no hosts. The restriction applies to discovery, connections and batch targets. Snippet access has separate prompts.
 - Client consent is stored in device-local secure storage, excluded from vault synchronization, and survives app restarts. Revoke it in **Settings → Agent access → Allowed agents**. Revocation is saved; the next connection requires consent again. The settings action also releases controlled sessions while keeping their connections open. Session handles and command permissions are not restored.
 - Consent is keyed by the negotiated MCP implementation name; clients using the same name and transport access reuse it. This is not a cryptographic process identity. The MCP bearer token still gates transport access, and vault unlocking, SSH authentication, command screening and per-upload approval remain separate.
 - When a new client needs approval, it waits up to 60 seconds; opening then waits up to 120 seconds for the SSH channel. MCP progress distinguishes access approval from connection/authentication; SSH Agent signing may require approval in 1Password or another agent. Cancellation, expired authorization and connection failure clean up the new MCP tab, including late authentication results. Existing user tabs are not reused by MCP opens.
 - Offline diagnostics record `ssh.auth.sign.start`, `ssh.auth.sign.success` or `ssh.auth.sign.failure`, elapsed time and a safe error code. Together with `ssh.auth.summary`, these distinguish a requested signature from a completed signature. They do not prove that a password manager displayed its UI, and contain no key, signature or password material.
-- Error codes surfaced to the agent: `vault_locked`, `authorization_denied`, `authorization_required`, `authorization_unavailable`, `command_blocked`, `command_denied`, `approval_timeout`, `request_cancelled`, `session_not_found`, `connect_timeout`. The stdio helper also returns `app_unavailable` for discovery/launch failures and `app_connection_lost` for failed in-flight calls.
+- Access failures include `vault_locked`, `authorization_denied`, `authorization_required` and `authorization_unavailable`. The stdio helper returns `app_unavailable` for discovery or launch failures, `connect_timeout` with reason `app_start_timeout` for a local startup timeout and `app_connection_lost` for failed in-flight calls.
 
 ## Long commands, complete output and managed jobs
 
@@ -482,15 +596,19 @@ nested causes, and protocol/OS error codes where available. Transport closure
 and shell exit are logged separately, including the remote exit status when
 provided. A closed transport alone does not identify who initiated the close.
 
-Diagnostic entries omit credentials, terminal contents, commands, and arbitrary
-exception messages. If a client only receives `connect_failed: Connection
-failed.`, inspect the matching app log entries to distinguish authentication,
-transport, channel, forwarding, and workspace failures.
+The MCP error response uses fixed descriptions and known reason codes.
+For example, `connect_failed` can distinguish `ssh_agent.sign_rejected`,
+`ssh_agent.sign_cancelled`, `ssh.authentication_failed`, `ssh.host_key_rejected`,
+`ssh.socket_failed`, `ssh.handshake_failed`, and `ssh.channel_open_failed`.
+Unknown connection failures use `connection.failed`. Inspect local diagnostics
+for more detail. Raw exception text, workspace messages, paths, host identifiers,
+commands, and credentials are excluded from tool errors. Successful terminal
+and file results may contain sensitive data.
 
 ### Runtime constraints
 
-- `serlink_exec` detects "command finished" by output quiescence, not by shell exit status; long-running or streaming commands need an explicit `timeoutMs`. Shell-integration markers (OSC 133) are a possible future upgrade.
-- The exec result is screen text (last N lines), not a byte-exact stream capture.
-- Agent sessions do not use tmux/screen remote persistence; a dropped connection ends the session.
+- Terminal mode uses output quiescence. Use managed jobs for exit codes and paged output.
+- Restarting the app closes live management sessions and transfer streams. Saved results can be queried, but live output and remote process control cannot be restored. Reconnection does not prove whether a remote process finished.
+- Local `mcp.tool` diagnostics record the tool name, request outcome and elapsed time. A returned request can represent a queued task. Check the task itself for completion.
 - `notifications/cancelled` withdraws pending approvals through both transports; cancellation cannot undo commands already sent.
 - Direct HTTP configurations require the desktop app to be running. Independent startup and on-demand app launch are provided by the stdio configuration in direct macOS builds.

@@ -65,11 +65,10 @@ Future<void> main(List<String> args) async {
     exit(0);
   }
 
-  // The MCP SDK logs verbosely to stderr by default; keep only warnings and
-  // errors so stderr stays useful without drowning real problems in noise.
-  setMcpLogHandler((loggerName, level, message) {
+  // The caller can capture stderr. SDK diagnostics can contain request bodies.
+  setMcpLogHandler((_, level, _) {
     if (level == LogLevel.warn || level == LogLevel.error) {
-      _log('[$loggerName] $message');
+      _log('serlink-mcp: protocol ${level.name}');
     }
   });
 

@@ -15,15 +15,29 @@ import 'package:serlink/features/mcp/application/agent_session_bridge.dart';
 import 'package:serlink/features/mcp/application/agent_config_installer.dart';
 import 'package:serlink/features/mcp/application/agent_skill_installer.dart';
 import 'package:serlink/features/mcp/application/mcp_authorization_service.dart';
+import 'package:serlink/features/mcp/application/mcp_request_context.dart';
+import 'package:serlink/features/mcp/application/mcp_approval_retries.dart';
 import 'package:serlink/features/mcp/application/mcp_server_controller.dart';
 import 'package:serlink/features/mcp/data/command_risk_policy.dart';
 import 'package:serlink/features/mcp/data/mcp_server_transport.dart';
 import 'package:serlink/features/mcp/domain/agent_session.dart';
 import 'package:serlink/features/mcp/domain/mcp_contract.dart';
 import 'package:serlink/features/security/application/security_modal_service.dart';
+import 'package:serlink/features/sftp/application/sftp_connection.dart';
+import 'package:serlink/features/sftp/application/sftp_failure.dart';
 import 'package:serlink/platform/platform_capabilities.dart';
 
 void main() {
+  test('batch retry budget is independent of nested JSON key order', () {
+    final retries = McpApprovalRetries();
+    int attempt(Map<String, String> item) =>
+        retries.record('client', 'serlink_sftp_batch', {
+          'items': [item],
+        }, timedOut: true);
+    expect(attempt({'localPath': '/a', 'remotePath': '/b'}), 3);
+    expect(attempt({'remotePath': '/b', 'localPath': '/a'}), 2);
+    expect(attempt({'remotePath': '/c', 'localPath': '/a'}), 3);
+  });
   group('McpServerController', () {
     test(
       'startup discovers agents and installs or updates global skills',
@@ -123,6 +137,216 @@ void main() {
       expect(harness.bridge!.lastOpenClientName, 'test-client');
     });
 
+    for (final protocol in [McpProtocol.legacy, McpProtocol.stable]) {
+      test(
+        '$protocol stops offering retries after four identical timeouts',
+        () async {
+          final harness = _Harness();
+          final container = _container(harness: harness);
+          addTearDown(container.dispose);
+          await container.read(mcpServerControllerProvider.notifier).start();
+          final state = container.read(mcpServerControllerProvider);
+          final client = await _connectClient(
+            state.port!,
+            state.token!,
+            protocol: protocol,
+          );
+          addTearDown(client.close);
+          final bridge = harness.bridge!;
+          Future<Map<String, dynamic>> attempt(
+            String host, {
+            bool reverse = false,
+          }) async {
+            final result = await client.callTool(
+              CallToolRequest(
+                name: 'serlink_open_session',
+                arguments: reverse
+                    ? {'kind': 'sftp', 'hostId': host}
+                    : {'hostId': host, 'kind': 'sftp'},
+              ),
+            );
+            expect(result.isError, isTrue);
+            expect(jsonEncode(result.toJson()), isNot(contains(host)));
+            return result.structuredContent!;
+          }
+
+          bridge.failure = const McpApprovalException(
+            'approval_timeout',
+            reason: 'client_access',
+          );
+          expect((await attempt('host-A'))['retriesRemaining'], 3);
+          expect((await attempt('host-B'))['retriesRemaining'], 3);
+          bridge.failure = const McpApprovalException(
+            'approval_timeout',
+            reason: 'ssh_agent.sign_timed_out',
+          );
+          for (final left in [2, 1, 0]) {
+            final fields = await attempt('host-A', reverse: left == 2);
+            expect(
+              fields['code'],
+              left == 0 ? 'approval_retry_limit' : 'approval_timeout',
+            );
+            expect(fields['reason'], 'ssh_agent.sign_timed_out');
+            expect(fields['retriesRemaining'], left);
+            expect(fields['retryable'], left > 0);
+            expect(fields['maxRetries'], 3);
+          }
+          expect(bridge.openCalls, 5);
+          bridge.failure = const McpBridgeException('authorization_denied');
+          expect((await attempt('host-B'))['retryable'], isFalse);
+          bridge.failure = const McpApprovalException(
+            'approval_timeout',
+            reason: 'client_access',
+          );
+          expect((await attempt('host-B'))['retriesRemaining'], 3);
+        },
+      );
+
+      test(
+        '$protocol reports safe, actionable tool failures over HTTP',
+        () async {
+          final harness = _Harness();
+          final container = _container(harness: harness);
+          addTearDown(container.dispose);
+          await container.read(mcpServerControllerProvider.notifier).start();
+          final state = container.read(mcpServerControllerProvider);
+          final client = await _connectClient(
+            state.port!,
+            state.token!,
+            protocol: protocol,
+          );
+          addTearDown(client.close);
+          const private =
+              'secret=xyz user@private.test /tmp/key approval_timeout';
+          final bridge = harness.bridge!;
+          for (final (error, code, reason) in <(Object, String, String?)>[
+            (
+              const McpApprovalException(
+                'approval_timeout',
+                reason: 'ssh_agent.sign_timed_out',
+              ),
+              'approval_timeout',
+              'ssh_agent.sign_timed_out',
+            ),
+            (
+              const McpBridgeException(
+                'connect_failed',
+                'ssh_agent.sign_rejected',
+              ),
+              'connect_failed',
+              'ssh_agent.sign_rejected',
+            ),
+            (
+              const McpBridgeException(
+                'connect_failed',
+                'ssh_agent.sign_cancelled',
+              ),
+              'connect_failed',
+              'ssh_agent.sign_cancelled',
+            ),
+            (
+              const McpBridgeException(
+                'connect_failed',
+                'ssh.authentication_failed',
+              ),
+              'connect_failed',
+              'ssh.authentication_failed',
+            ),
+            (
+              const McpBridgeException('connect_failed', private),
+              'connect_failed',
+              'connection.failed',
+            ),
+            (
+              const McpBridgeException('connect_timeout', private),
+              'connect_timeout',
+              null,
+            ),
+            (
+              const McpBridgeException(
+                'command_blocked',
+                'command_input_reset_required',
+              ),
+              'command_blocked',
+              'command_input_reset_required',
+            ),
+            (
+              const McpBridgeException('command_denied', private),
+              'command_denied',
+              null,
+            ),
+            (
+              const McpBridgeException('authorization_denied'),
+              'authorization_denied',
+              null,
+            ),
+            (const McpBridgeException(private), 'internal_error', null),
+            (const McpApprovalException(private), 'internal_error', null),
+            (
+              const FileSystemException(private, private),
+              'local_file_unavailable',
+              null,
+            ),
+            (
+              const SftpFailureException(
+                SftpFailure(
+                  code: SftpFailureCode.permissionDenied,
+                  message: private,
+                  diagnostic: private,
+                ),
+              ),
+              'sftp.permission_denied',
+              null,
+            ),
+            (StateError(private), 'internal_error', null),
+          ]) {
+            bridge.failure = error;
+            final result = await client.callTool(
+              const CallToolRequest(
+                name: 'serlink_open_session',
+                arguments: {'hostId': 'host-1'},
+              ),
+            );
+            expect(result.isError, isTrue);
+            final fields = result.structuredContent!;
+            expect(fields['code'], code);
+            expect(fields['reason'], reason);
+            expect(fields['retryable'], code == 'approval_timeout');
+            expect(fields['maxRetries'], code == 'approval_timeout' ? 3 : 0);
+            final text = (result.content.single as TextContent).text;
+            expect(text, startsWith('$code: '));
+            expect(text, contains(fields['message']));
+            if (reason != null) expect(text, contains(reason));
+            expect(jsonEncode(result.toJson()), isNot(contains('secret')));
+            if (code != 'approval_timeout') {
+              expect(text, isNot(contains('approval_timeout')));
+            }
+          }
+          for (final code in [
+            'approval_timeout',
+            'authorization_unavailable',
+            'request_cancelled',
+          ]) {
+            bridge.failure = McpApprovalException(
+              code,
+              reason: 'client_access',
+            );
+            final result = await client.callTool(
+              const CallToolRequest(name: 'serlink_list_hosts'),
+            );
+            expect(result.structuredContent!['code'], code);
+            expect(
+              result.structuredContent!['retryable'],
+              code == 'approval_timeout',
+            );
+            if (code == 'approval_timeout') {
+              expect(result.structuredContent!['reason'], 'client_access');
+            }
+          }
+        },
+      );
+    }
+
     test(
       'server sends agent behavior instructions at initialization',
       () async {
@@ -145,6 +369,7 @@ void main() {
         expect(instructions, contains('explicit approval_timeout tool error'));
         expect(instructions, contains('identical tool call up to 3 times'));
         expect(instructions, contains('After 4 total attempts'));
+        expect(instructions, contains('Count retries across approval stages'));
         expect(
           instructions,
           contains('Never retry automatically on request_cancelled'),
@@ -155,8 +380,30 @@ void main() {
           tools.map((tool) => tool.name),
           unorderedEquals(serlinkMcpTools.keys),
         );
+        for (final path in [
+          'docs/mcp_agent.md',
+          'assets/agent_skills/serlink-mcp/SKILL.md',
+        ]) {
+          final docs = await File(path).readAsString();
+          for (final tool in tools) {
+            expect(docs, contains(tool.name), reason: path);
+          }
+        }
         for (final tool in tools) {
           final definition = serlinkMcpTools[tool.name]!;
+          if (const {
+            'serlink_open_session',
+            'serlink_attach_session',
+            'serlink_list_hosts',
+            'serlink_list_connections',
+          }.contains(tool.name)) {
+            expect(tool.description, contains('approval_timeout'));
+            expect(tool.description, contains('up to 3 times'));
+          }
+          if (tool.name == 'serlink_open_session') {
+            expect(tool.description, contains('ssh_agent.sign_timed_out'));
+            expect(tool.description, contains('ssh_agent.sign_rejected'));
+          }
           expect(tool.description, definition.description);
           expect(tool.inputSchema.toJson(), definition.inputSchema.toJson());
         }
@@ -543,6 +790,8 @@ class _CapturingBridge extends AgentSessionBridge {
   });
 
   String? lastOpenClientName;
+  var openCalls = 0;
+  Object? failure;
   String? lastExecClientName;
   Duration? lastExecTimeout;
 
@@ -550,7 +799,7 @@ class _CapturingBridge extends AgentSessionBridge {
   Future<List<Map<String, Object?>>> describeHosts({
     required String clientName,
   }) async {
-    throw const McpBridgeException('vault_locked');
+    throw failure ?? const McpBridgeException('vault_locked');
   }
 
   @override
@@ -567,7 +816,8 @@ class _CapturingBridge extends AgentSessionBridge {
     AgentSessionKind kind = AgentSessionKind.terminal,
   }) async {
     lastOpenClientName = clientName;
-    throw const McpBridgeException('connect_failed', 'captured');
+    openCalls++;
+    throw failure ?? const McpBridgeException('connect_failed', 'captured');
   }
 
   String? lastScript;
@@ -582,6 +832,9 @@ class _CapturingBridge extends AgentSessionBridge {
     required String clientName,
     required SessionId sessionId,
     required String localPath,
+    TransferTaskId? previousTaskId,
+    SftpContinuation? continuation,
+    TransferItemKind itemKind = TransferItemKind.file,
     required String remotePath,
   }) async {
     lastUpload = {

@@ -10,11 +10,18 @@ import 'package:uuid/uuid.dart';
 import '../../../app/app_dependencies.dart';
 import '../../../core/ids/entity_id.dart';
 import '../../../core/security/local_file_security.dart';
+import '../../security/application/security_modal_service.dart';
+import '../../sftp/application/sftp_connection.dart';
+import '../../sftp/application/sftp_failure.dart';
+import '../data/mcp_activity_store.dart';
 import '../data/mcp_server_transport.dart';
-import '../domain/mcp_contract.dart';
 import '../domain/agent_session.dart';
+import '../domain/mcp_contract.dart';
+import '../domain/mcp_tool_error.dart';
 import 'agent_session_bridge.dart';
 import 'agent_skill_installer.dart';
+import 'mcp_approval_retries.dart';
+import 'mcp_query.dart';
 import 'mcp_request_context.dart';
 
 class McpServerState {
@@ -178,10 +185,11 @@ class McpServerController extends Notifier<McpServerState> {
     final token = _uuid.v4();
     final version = ref.read(appPackageInfoProvider).value?.version ?? '1.0.0';
     final bridge = ref.read(agentSessionBridgeProvider);
+    final retries = McpApprovalRetries();
     final transport = _transportFactory(
       bearerToken: token,
       serverFactory: (sessionId) {
-        final server = _buildServer(bridge, version);
+        final server = _buildServer(bridge, version, retries);
         _serversBySessionId[sessionId] = server;
         // StreamableMcpServer chains factory-set onclose handlers into its
         // own session-cleanup wiring, so this survives Protocol.connect.
@@ -296,7 +304,11 @@ class McpServerController extends Notifier<McpServerState> {
     }
   }
 
-  McpServer _buildServer(AgentSessionBridge bridge, String version) {
+  McpServer _buildServer(
+    AgentSessionBridge bridge,
+    String version,
+    McpApprovalRetries retries,
+  ) {
     final server = McpServer(
       Implementation(name: 'serlink', version: version),
       options: const McpServerOptions(
@@ -306,9 +318,11 @@ class McpServerController extends Notifier<McpServerState> {
     );
 
     Future<CallToolResult> guard(
+      String toolName,
       Future<Object?> Function(String clientName) run,
-      RequestHandlerExtra extra,
-    ) async {
+      RequestHandlerExtra extra, {
+      ({String tool, Map<String, dynamic> args})? approvalCall,
+    }) async {
       // extra.clientInfo is null for stable-protocol stateful sessions in
       // mcp_dart, so resolve the identity negotiated by this session's own
       // McpServer instance first.
@@ -369,109 +383,284 @@ class McpServerController extends Notifier<McpServerState> {
       _requests[request] = server;
       final subscription = extra.signal.onAbort.listen((_) => request.cancel());
       if (extra.signal.aborted || !_wantRunning) request.cancel();
+      var timedOut = false;
+      final elapsed = Stopwatch()..start();
+      var outcome = 'error';
+      final history = ref.read(mcpActivityStoreProvider);
+      String? currentGrant() => ref
+          .read(mcpAuthorizationServiceProvider)
+          .grants
+          .where((g) => g.clientName == clientName)
+          .firstOrNull
+          ?.grantId;
+      final partition = history?.unlockedVaultId;
+      final grantAtStart = partition == null ? null : currentGrant();
+      final ids = <String, String>{};
+      String? failure;
+      CallToolResult failed(
+        String code, {
+        String? reason,
+        int? retriesRemaining,
+      }) {
+        final result = mcpToolError(
+          code,
+          reason: reason,
+          retriesRemaining: retriesRemaining,
+        );
+        failure = result.structuredContent?['code'] as String?;
+        return result;
+      }
+
       try {
         final payload = await request.run(() async {
           request.checkActive();
           return run(clientName);
         });
+        if (payload is Map) {
+          for (final key in ['batchId', 'taskId', 'commandId', 'sessionId']) {
+            if (payload[key] case final String value) ids[key] = value;
+          }
+        }
+        outcome = payload is Map && payload['stoppedAt'] != null
+            ? 'partial'
+            : 'returned';
         return CallToolResult.fromContent([
           TextContent(text: jsonEncode(payload)),
         ]);
       } on McpApprovalException catch (error) {
-        return CallToolResult(
-          content: [TextContent(text: error.code)],
-          isError: true,
-        );
+        if (error.code == 'approval_timeout' && approvalCall != null) {
+          if (extra.signal.aborted || !_wantRunning) {
+            return failed('request_cancelled');
+          }
+          timedOut = true;
+          final remaining = retries.record(
+            clientName,
+            approvalCall.tool,
+            approvalCall.args,
+            timedOut: true,
+          );
+          return failed(
+            error.code,
+            reason: error.reason,
+            retriesRemaining: remaining,
+          );
+        }
+        return failed(error.code, reason: error.reason);
       } on McpBridgeException catch (error) {
-        return CallToolResult(
-          content: [TextContent(text: error.toString())],
-          isError: true,
-        );
-      } on Object catch (error) {
-        return CallToolResult(
-          content: [TextContent(text: 'internal_error: $error')],
-          isError: true,
-        );
+        return failed(error.code, reason: error.detail);
+      } on SftpFailureException catch (error) {
+        return failed(error.failure.code.id);
+      } on FileSystemException {
+        return failed('local_file_unavailable');
+      } on Object {
+        return failed('internal_error');
       } finally {
+        // Fixed operation names and aggregate timing only. Never log client
+        // arguments, snippet source, paths, output or transport credentials.
+        _log(
+          'mcp.tool',
+          details: {
+            'tool': toolName,
+            'outcome': outcome,
+            'elapsedMs': elapsed.elapsedMilliseconds,
+          },
+        );
+        if (history != null &&
+            ref.mounted &&
+            toolName != 'serlink_history' &&
+            partition != null &&
+            partition == history.unlockedVaultId) {
+          // Only verified session IDs, response IDs and public errors. Never
+          // persist raw tool input, local paths or command/snippet text.
+          final grant = request.authorizedGrantId ?? grantAtStart;
+          if (toolName != 'serlink_batch_exec' &&
+              toolName != 'serlink_batch_control') {
+            if (request.authorizedHostId case final host?) ids['hostId'] = host;
+            if (request.authorizedSessionId case final session?) {
+              ids['sessionId'] = session;
+            }
+          }
+          unawaited(
+            history
+                .save(
+                  clientName: clientName,
+                  grantId: grant ?? '',
+                  kind: 'tool',
+                  details: {
+                    'tool': toolName,
+                    'action': ?_activityAction(toolName, approvalCall?.args),
+                    'outcome': outcome,
+                    ...ids,
+                    'error': ?failure,
+                    'elapsedMs': elapsed.elapsedMilliseconds,
+                  },
+                )
+                .catchError((Object _) {}),
+          );
+        }
         progressTimer?.cancel();
         await subscription.cancel();
         _requests.remove(request);
+        if (!timedOut && approvalCall != null) {
+          retries.record(
+            clientName,
+            approvalCall.tool,
+            approvalCall.args,
+            timedOut: false,
+          );
+        }
       }
     }
 
-    serlinkMcpTools['serlink_list_hosts']!.register(
-      server,
-      callback: (args, extra) => guard((clientName) async {
-        try {
-          return await bridge.describeHosts(clientName: clientName);
-        } on McpBridgeException {
-          rethrow;
-        } on Object {
-          throw const McpBridgeException('host_metadata_unavailable');
-        }
-      }, extra),
-    );
+    void registerApprovalTool(
+      String name,
+      Future<Object?> Function(String clientName, Map<String, dynamic> args)
+      run,
+    ) {
+      serlinkMcpTools[name]!.register(
+        server,
+        callback: (args, extra) => guard(
+          name,
+          (clientName) => run(clientName, args),
+          extra,
+          approvalCall: (tool: name, args: args),
+        ),
+      );
+    }
 
-    serlinkMcpTools['serlink_open_session']!.register(
-      server,
-      callback: (args, extra) => guard((clientName) async {
-        final handle = await bridge.openSession(
-          clientName: clientName,
-          hostId: HostId(args['hostId'] as String),
-          kind: AgentSessionKind.values.byName(
-            args['kind'] as String? ?? 'terminal',
-          ),
-        );
-        var screen = '';
-        try {
-          if (handle.kind == AgentSessionKind.terminal) {
-            screen = await bridge.readScreen(
-              clientName: clientName,
-              sessionId: handle.sessionId,
-            );
-          }
-        } on McpBridgeException {
-          // Initial screen read is best-effort.
-        }
-        return {
-          'sessionId': handle.sessionId.value,
-          'hostId': handle.hostId.value,
-          'state': handle.state.name,
-          'kind': handle.kind.name,
-          'borrowed': handle.borrowed,
-          'screen': screen,
-        };
-      }, extra),
+    registerApprovalTool('serlink_history', bridge.history);
+    registerApprovalTool(
+      'serlink_list_snippets',
+      (client, args) async => mcpListResult(
+        await bridge.listSnippets(client),
+        args,
+        alwaysPage: true,
+      ),
     );
+    for (final item in {
+      'get': AgentOperation.snippetRead,
+      'create': AgentOperation.snippetCreate,
+      'update': AgentOperation.snippetUpdate,
+      'delete': AgentOperation.snippetDelete,
+    }.entries) {
+      registerApprovalTool(
+        'serlink_${item.key}_snippet',
+        (client, args) => bridge.editSnippet(client, item.value, args),
+      );
+    }
+    registerApprovalTool('serlink_run_snippet', bridge.runSnippet);
+    registerApprovalTool(
+      'serlink_list_transfers',
+      (client, args) async => mcpListResult(
+        args['includeHistory'] == true
+            ? await bridge.transferHistory(
+                client,
+                SessionId(args['sessionId'] as String),
+              )
+            : bridge.listTransfers(
+                client,
+                SessionId(args['sessionId'] as String),
+              ),
+        args,
+        alwaysPage: true,
+      ),
+    );
+    for (final action in ['pause', 'resume', 'retry', 'continue']) {
+      registerApprovalTool(
+        'serlink_transfer_$action',
+        (client, args) => bridge.controlTransfer(
+          client,
+          SessionId(args['sessionId'] as String),
+          TransferTaskId(args['taskId'] as String),
+          action,
+          sha256: args['sha256'] as String?,
+        ),
+      );
+    }
+    registerApprovalTool('serlink_sftp_manage', bridge.manageFile);
+    registerApprovalTool('serlink_sftp_batch', bridge.transferBatch);
+    registerApprovalTool(
+      'serlink_reconnect_session',
+      (client, args) =>
+          bridge.reconnect(client, SessionId(args['sessionId'] as String)),
+    );
+    registerApprovalTool('serlink_local_forward', bridge.forward);
+    registerApprovalTool('serlink_batch_exec', bridge.batchExec);
+    registerApprovalTool('serlink_batch_control', bridge.batchControl);
 
-    serlinkMcpTools['serlink_list_connections']!.register(
-      server,
-      callback: (args, extra) => guard(bridge.listConnections, extra),
-    );
-    serlinkMcpTools['serlink_attach_session']!.register(
-      server,
-      callback: (args, extra) => guard((clientName) async {
-        final handle = await bridge.attachSession(
-          clientName: clientName,
-          sessionId: SessionId(args['sessionId'] as String),
+    registerApprovalTool('serlink_list_hosts', (clientName, args) async {
+      try {
+        return mcpListResult(
+          await bridge.describeHosts(clientName: clientName),
+          args,
         );
-        return {
-          'sessionId': handle.sessionId.value,
-          'hostId': handle.hostId.value,
-          'state': handle.state.name,
-          'kind': handle.kind.name,
-          'borrowed': handle.borrowed,
-        };
-      }, extra),
+      } on McpApprovalException {
+        rethrow;
+      } on McpBridgeException {
+        rethrow;
+      } on Object {
+        throw const McpBridgeException('host_metadata_unavailable');
+      }
+    });
+
+    registerApprovalTool('serlink_open_session', (clientName, args) async {
+      final handle = await bridge.openSession(
+        clientName: clientName,
+        hostId: HostId(args['hostId'] as String),
+        kind: AgentSessionKind.values.byName(
+          args['kind'] as String? ?? 'terminal',
+        ),
+      );
+      var screen = '';
+      try {
+        if (handle.kind == AgentSessionKind.terminal) {
+          screen = await bridge.readScreen(
+            clientName: clientName,
+            sessionId: handle.sessionId,
+          );
+        }
+      } on McpBridgeException {
+        // Initial screen read is best-effort.
+      }
+      return {
+        'sessionId': handle.sessionId.value,
+        'hostId': handle.hostId.value,
+        'state': handle.state.name,
+        'kind': handle.kind.name,
+        'borrowed': handle.borrowed,
+        'screen': screen,
+      };
+    });
+
+    registerApprovalTool(
+      'serlink_list_connections',
+      (clientName, _) => bridge.listConnections(clientName),
     );
+    registerApprovalTool('serlink_attach_session', (clientName, args) async {
+      final handle = await bridge.attachSession(
+        clientName: clientName,
+        sessionId: SessionId(args['sessionId'] as String),
+      );
+      return {
+        'sessionId': handle.sessionId.value,
+        'hostId': handle.hostId.value,
+        'state': handle.state.name,
+        'kind': handle.kind.name,
+        'borrowed': handle.borrowed,
+      };
+    });
 
     serlinkMcpTools['serlink_sftp_list']!.register(
       server,
       callback: (args, extra) => guard(
-        (clientName) => bridge.listSftp(
-          clientName: clientName,
-          sessionId: SessionId(args['sessionId'] as String),
-          path: args['path'] as String,
+        'serlink_sftp_list',
+        (clientName) async => mcpListResult(
+          await bridge.listSftp(
+            clientName: clientName,
+            sessionId: SessionId(args['sessionId'] as String),
+            path: args['path'] as String,
+          ),
+          args,
         ),
         extra,
       ),
@@ -479,7 +668,9 @@ class McpServerController extends Notifier<McpServerState> {
     serlinkMcpTools['serlink_sftp_download']!.register(
       server,
       callback: (args, extra) => guard(
+        'serlink_sftp_download',
         (clientName) => bridge.downloadSftp(
+          itemKind: _transferKind(args),
           clientName: clientName,
           sessionId: SessionId(args['sessionId'] as String),
           remotePath: args['remotePath'] as String,
@@ -487,50 +678,51 @@ class McpServerController extends Notifier<McpServerState> {
         extra,
       ),
     );
-    serlinkMcpTools['serlink_sftp_upload']!.register(
-      server,
-      callback: (args, extra) => guard(
-        (clientName) => bridge.uploadSftp(
-          clientName: clientName,
-          sessionId: SessionId(args['sessionId'] as String),
-          localPath: args['localPath'] as String,
-          remotePath: args['remotePath'] as String,
-        ),
-        extra,
+    registerApprovalTool(
+      'serlink_sftp_upload',
+      (clientName, args) => bridge.uploadSftp(
+        itemKind: _transferKind(args),
+        clientName: clientName,
+        sessionId: SessionId(args['sessionId'] as String),
+        localPath: args['localPath'] as String,
+        remotePath: args['remotePath'] as String,
       ),
     );
     serlinkMcpTools['serlink_transfer_status']!.register(
       server,
       callback: (args, extra) => guard(
-        (clientName) async => bridge.transferStatus(
-          clientName: clientName,
-          sessionId: SessionId(args['sessionId'] as String),
-          taskId: TransferTaskId(args['taskId'] as String),
+        'serlink_transfer_status',
+        (clientName) => bridge.waitTransfer(
+          clientName,
+          SessionId(args['sessionId'] as String),
+          TransferTaskId(args['taskId'] as String),
+          args['waitMs'] as int? ?? 0,
         ),
         extra,
       ),
     );
     serlinkMcpTools['serlink_transfer_cancel']!.register(
       server,
-      callback: (args, extra) => guard((clientName) async {
-        await bridge.cancelTransfer(
-          clientName: clientName,
-          sessionId: SessionId(args['sessionId'] as String),
-          taskId: TransferTaskId(args['taskId'] as String),
-        );
-        return {'ok': true};
-      }, extra),
+      callback: (args, extra) =>
+          guard('serlink_transfer_cancel', (clientName) async {
+            await bridge.cancelTransfer(
+              clientName: clientName,
+              sessionId: SessionId(args['sessionId'] as String),
+              taskId: TransferTaskId(args['taskId'] as String),
+            );
+            return {'ok': true};
+          }, extra),
     );
 
-    serlinkMcpTools['serlink_exec']!.register(
-      server,
-      callback: (args, extra) => guard((clientName) async {
-        final timeoutMs = args['timeoutMs'] as num?;
-        final command = args['command'] as String;
-        final sessionId = SessionId(args['sessionId'] as String);
-        final mode = args['mode'] as String? ?? 'terminal';
-        if (mode == 'job') {
-          return bridge.startCommand(
+    registerApprovalTool('serlink_exec', (clientName, args) async {
+      final timeoutMs = args['timeoutMs'] as num?;
+      final command = args['command'] as String;
+      final sessionId = SessionId(args['sessionId'] as String);
+      final mode = args['mode'] as String? ?? 'terminal';
+      if (mode == 'job') {
+        return _commandResponse(
+          args,
+          await bridge.startCommand(
             clientName: clientName,
             sessionId: sessionId,
             command: command,
@@ -539,36 +731,37 @@ class McpServerController extends Notifier<McpServerState> {
               milliseconds: (timeoutMs?.toInt() ?? 1000).clamp(0, 30000),
             ),
             maxChars: (args['maxChars'] as num?)?.toInt() ?? 65536,
-          );
-        }
-        if (mode != 'terminal') {
-          throw const McpBridgeException('invalid_execution_mode');
-        }
-        if (utf8.encode(command).length > 8192) {
-          throw const McpBridgeException(
-            'command_requires_job_mode',
-            'Resubmit the identical command with mode=job and an explicit cwd; terminal input has shell-dependent line limits',
-          );
-        }
-        if (args['cwd'] != null) {
-          throw const McpBridgeException('cwd_requires_job_mode');
-        }
-        final output = await bridge.execWithOutput(
-          clientName: clientName,
-          sessionId: sessionId,
-          command: command,
-          maxChars: (args['maxChars'] as num?)?.toInt() ?? 65536,
-          timeout: Duration(
-            milliseconds: (timeoutMs?.toInt() ?? 10000).clamp(500, 120000),
           ),
         );
-        return output;
-      }, extra),
-    );
+      }
+      if (mode != 'terminal') {
+        throw const McpBridgeException('invalid_execution_mode');
+      }
+      if (utf8.encode(command).length > 8192) {
+        throw const McpBridgeException(
+          'command_requires_job_mode',
+          'Resubmit the identical command with mode=job and an explicit cwd; terminal input has shell-dependent line limits',
+        );
+      }
+      if (args['cwd'] != null) {
+        throw const McpBridgeException('cwd_requires_job_mode');
+      }
+      final output = await bridge.execWithOutput(
+        clientName: clientName,
+        sessionId: sessionId,
+        command: command,
+        maxChars: (args['maxChars'] as num?)?.toInt() ?? 65536,
+        timeout: Duration(
+          milliseconds: (timeoutMs?.toInt() ?? 10000).clamp(500, 120000),
+        ),
+      );
+      return _commandResponse(args, output);
+    });
 
     serlinkMcpTools['serlink_list_commands']!.register(
       server,
       callback: (args, extra) => guard(
+        'serlink_list_commands',
         (clientName) async => bridge.listCommands(
           clientName: clientName,
           sessionId: SessionId(args['sessionId'] as String),
@@ -580,17 +773,21 @@ class McpServerController extends Notifier<McpServerState> {
     serlinkMcpTools['serlink_command_status']!.register(
       server,
       callback: (args, extra) => guard(
-        (clientName) => bridge.commandStatus(
-          clientName: clientName,
-          sessionId: SessionId(args['sessionId'] as String),
-          commandId: args['commandId'] as String,
-          commandSource: args['view'] == 'command',
-          cursor: (args['cursor'] as num?)?.toInt() ?? 0,
-          maxChars: (args['maxChars'] as num?)?.toInt() ?? 65536,
-          wait: Duration(
-            milliseconds: ((args['waitMs'] as num?)?.toInt() ?? 1000).clamp(
-              0,
-              30000,
+        'serlink_command_status',
+        (clientName) async => _commandResponse(
+          args,
+          await bridge.commandStatus(
+            clientName: clientName,
+            sessionId: SessionId(args['sessionId'] as String),
+            commandId: args['commandId'] as String,
+            commandSource: args['view'] == 'command',
+            cursor: (args['cursor'] as num?)?.toInt() ?? 0,
+            maxChars: (args['maxChars'] as num?)?.toInt() ?? 65536,
+            wait: Duration(
+              milliseconds: ((args['waitMs'] as num?)?.toInt() ?? 1000).clamp(
+                0,
+                30000,
+              ),
             ),
           ),
         ),
@@ -600,6 +797,7 @@ class McpServerController extends Notifier<McpServerState> {
     serlinkMcpTools['serlink_command_cancel']!.register(
       server,
       callback: (args, extra) => guard(
+        'serlink_command_cancel',
         (clientName) => bridge.cancelCommand(
           clientName: clientName,
           sessionId: SessionId(args['sessionId'] as String),
@@ -610,19 +808,21 @@ class McpServerController extends Notifier<McpServerState> {
     );
     serlinkMcpTools['serlink_command_release']!.register(
       server,
-      callback: (args, extra) => guard((clientName) async {
-        await bridge.releaseCommand(
-          clientName: clientName,
-          sessionId: SessionId(args['sessionId'] as String),
-          commandId: args['commandId'] as String,
-        );
-        return {'ok': true};
-      }, extra),
+      callback: (args, extra) =>
+          guard('serlink_command_release', (clientName) async {
+            await bridge.releaseCommand(
+              clientName: clientName,
+              sessionId: SessionId(args['sessionId'] as String),
+              commandId: args['commandId'] as String,
+            );
+            return {'ok': true};
+          }, extra),
     );
 
     serlinkMcpTools['serlink_read_output']!.register(
       server,
       callback: (args, extra) => guard(
+        'serlink_read_output',
         (clientName) => bridge.readOutput(
           clientName: clientName,
           sessionId: SessionId(args['sessionId'] as String),
@@ -641,59 +841,124 @@ class McpServerController extends Notifier<McpServerState> {
 
     serlinkMcpTools['serlink_read_screen']!.register(
       server,
-      callback: (args, extra) => guard((clientName) async {
-        final lines = args['lines'] as num?;
-        final screen = await bridge.readScreen(
-          clientName: clientName,
-          sessionId: SessionId(args['sessionId'] as String),
-          lines: lines?.toInt() ?? 50,
-        );
-        return {'screen': screen};
-      }, extra),
+      callback: (args, extra) =>
+          guard('serlink_read_screen', (clientName) async {
+            final lines = args['lines'] as num?;
+            final screen = await bridge.readScreen(
+              clientName: clientName,
+              sessionId: SessionId(args['sessionId'] as String),
+              lines: lines?.toInt() ?? 50,
+            );
+            return {'screen': screen};
+          }, extra),
     );
 
-    serlinkMcpTools['serlink_send_input']!.register(
-      server,
-      callback: (args, extra) => guard((clientName) async {
-        await bridge.sendInput(
-          clientName: clientName,
-          sessionId: SessionId(args['sessionId'] as String),
-          text: args['text'] as String,
-        );
-        return {'ok': true};
-      }, extra),
-    );
+    registerApprovalTool('serlink_send_input', (clientName, args) async {
+      await bridge.sendInput(
+        clientName: clientName,
+        sessionId: SessionId(args['sessionId'] as String),
+        text: args['text'] as String,
+      );
+      return {'ok': true};
+    });
 
     serlinkMcpTools['serlink_close_session']!.register(
       server,
-      callback: (args, extra) => guard((clientName) async {
-        await bridge.closeSession(
-          SessionId(args['sessionId'] as String),
-          clientName: clientName,
-          keepConnection: args['keepConnection'] as bool? ?? false,
-        );
-        return {'ok': true};
-      }, extra),
+      callback: (args, extra) =>
+          guard('serlink_close_session', (clientName) async {
+            await bridge.closeSession(
+              SessionId(args['sessionId'] as String),
+              clientName: clientName,
+              keepConnection: args['keepConnection'] as bool? ?? false,
+            );
+            return {'ok': true};
+          }, extra),
     );
 
     serlinkMcpTools['serlink_list_sessions']!.register(
       server,
-      callback: (args, extra) => guard((clientName) async {
-        return [
-          for (final handle in bridge.sessionsFor(clientName))
-            {
-              'sessionId': handle.sessionId.value,
-              'hostId': handle.hostId.value,
-              'state': handle.state.name,
-              'kind': handle.kind.name,
-              'borrowed': handle.borrowed,
-              'clientName': handle.clientName,
-              'openedAt': handle.openedAt.toUtc().toIso8601String(),
-            },
-        ];
-      }, extra),
+      callback: (args, extra) =>
+          guard('serlink_list_sessions', (clientName) async {
+            return [
+              for (final handle in bridge.sessionsFor(clientName))
+                {
+                  'sessionId': handle.sessionId.value,
+                  'hostId': handle.hostId.value,
+                  'state': handle.state.name,
+                  'kind': handle.kind.name,
+                  'borrowed': handle.borrowed,
+                  'clientName': handle.clientName,
+                  'openedAt': handle.openedAt.toUtc().toIso8601String(),
+                },
+            ];
+          }, extra),
     );
 
     return server;
   }
+}
+
+TransferItemKind _transferKind(Map<String, dynamic> args) =>
+    TransferItemKind.values.byName(args['itemKind'] as String? ?? 'file');
+
+Map<String, Object?> _commandResponse(
+  Map<String, dynamic> args,
+  Map<String, Object?> response,
+) {
+  if (args['compact'] != true) return response;
+  const fields = {
+    'commandId',
+    'state',
+    'finished',
+    'exitCode',
+    'exitSignal',
+    'output',
+    'nextCursor',
+    'hasMore',
+    'outputTruncated',
+    'completionKnown',
+    'cancelRequested',
+    'error',
+  };
+  return {
+    for (final entry in response.entries)
+      if (fields.contains(entry.key)) entry.key: entry.value,
+  };
+}
+
+/// An operation name makes multi-action tools auditable. Never copy arbitrary
+/// caller-provided fields or reuse the raw tool argument map.
+String? _activityAction(String tool, Map<String, dynamic>? args) {
+  final value = switch (tool) {
+    'serlink_exec' => args?['mode'] ?? 'terminal',
+    'serlink_sftp_batch' => args?['direction'],
+    'serlink_batch_exec' => args?['preview'] == false ? 'run' : 'preview',
+    'serlink_sftp_manage' ||
+    'serlink_batch_control' ||
+    'serlink_local_forward' => args?['action'],
+    _ => null,
+  };
+  const labels = {
+    'terminal',
+    'job',
+    'upload',
+    'download',
+    'run',
+    'preview',
+    'read',
+    'sha256',
+    'write',
+    'mkdir',
+    'rename',
+    'chmod',
+    'delete',
+    'rmdir',
+    'list',
+    'status',
+    'cancel',
+    'release',
+    'start',
+    'stop',
+  };
+  return value is String && labels.contains(value) ? value : null;
 }

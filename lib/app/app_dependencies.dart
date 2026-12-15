@@ -25,6 +25,7 @@ import '../features/mcp/application/agent_session_bridge.dart';
 import '../features/mcp/application/mcp_authorization_service.dart';
 import '../features/mcp/application/mcp_server_controller.dart';
 import '../features/mcp/data/command_risk_policy.dart';
+import '../features/mcp/data/mcp_activity_store.dart';
 import '../features/mcp/data/provider_command_decision_model.dart';
 import '../features/mcp/application/command_decision_guard.dart';
 import '../features/mcp/domain/agent_grant.dart';
@@ -3873,6 +3874,7 @@ class VaultSessionController extends AsyncNotifier<VaultSessionState> {
     if (vaultId != null) {
       await _clearCloudKitLockedCache(vaultId);
       await ref.read(cloudKitSyncShadowSettingsStoreProvider).delete(vaultId);
+      await ref.read(mcpActivityStoreProvider)?.clearForVaultReset(vaultId);
     }
     await ref.read(vaultRecordRepositoryProvider).clear();
     await ref.read(vaultHeaderStoreProvider).clear();

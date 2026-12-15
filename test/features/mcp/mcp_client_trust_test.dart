@@ -34,6 +34,32 @@ void main() {
     modal = _Modal();
   });
 
+  test(
+    'scoped clients survive restart without a legacy all-host grant',
+    () async {
+      final first = service();
+      await connect(first);
+      final id = first.grants.single.grantId;
+      await first.setHostAccess(id, {HostId('host')});
+      final restored = service();
+      await restored.initialize();
+      expect(await connect(restored), isNotNull);
+      expect(
+        await restored.ensureGrant(
+          clientName: 'agent',
+          hostId: HostId('other'),
+          hostDisplayName: 'Other',
+        ),
+        isNull,
+      );
+      expect(restored.grants.single.grantId, isNot(id));
+      await restored.setHostAccess(restored.grants.single.grantId, {});
+      expect(await connect(service()), isNull);
+      await restored.setHostAccess(restored.grants.single.grantId, null);
+      expect(await connect(service()), isNotNull);
+    },
+  );
+
   test('remembered client survives restart across hosts, discovery and borrowed connections', () async {
     final first = service();
     final grant = await first.ensureGrant(
@@ -63,6 +89,36 @@ void main() {
     expect(modal.calls, 1);
     expect(await connect(restored, 'different-agent'), isNull);
     expect(modal.calls, 2);
+  });
+
+  test('a wider host scope is unusable until persistence succeeds', () async {
+    final first = service();
+    await connect(first);
+    await first.setHostAccess(first.grants.single.grantId, {});
+    final restored = service();
+    await restored.initialize();
+    store.writeGate = Completer<void>();
+    final changed = restored.setHostAccess(
+      restored.grants.single.grantId,
+      null,
+    );
+    await Future<void>.delayed(Duration.zero);
+    try {
+      expect(await connect(restored), isNull);
+      expect(
+        restored.findValidGrant(
+          clientName: 'agent',
+          hostId: HostId('host'),
+          now: DateTime.now(),
+        ),
+        isNull,
+      );
+      expect(modal.calls, 1);
+    } finally {
+      store.writeGate!.complete();
+      await changed;
+    }
+    expect(await connect(restored), isNotNull);
   });
 
   test('revocation is persisted and the next connection asks again', () async {

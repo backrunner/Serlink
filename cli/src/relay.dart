@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:mcp_dart/mcp_dart.dart';
 import 'package:serlink/features/mcp/domain/mcp_contract.dart';
+import 'package:serlink/features/mcp/domain/mcp_tool_error.dart';
 
 import 'app_connection.dart';
 
@@ -60,13 +61,13 @@ class SerlinkMcpRelay {
     _closed = true;
     try {
       await _connection.close();
-    } on Object catch (error) {
-      _log('serlink-mcp: error closing backend connection: $error');
+    } on Object {
+      _log('serlink-mcp: error closing backend connection');
     }
     try {
       await _localServer.close();
-    } on Object catch (error) {
-      _log('serlink-mcp: error closing helper: $error');
+    } on Object {
+      _log('serlink-mcp: error closing helper');
     } finally {
       _doneCompleter.complete();
     }
@@ -84,18 +85,17 @@ class SerlinkMcpRelay {
             extra.clientInfo ??
             const Implementation(name: 'serlink-mcp', version: '1.0.0'),
       );
-    } on Object catch (error) {
-      final code = error is TimeoutException
-          ? 'connect_timeout'
-          : 'app_unavailable';
-      return _toolError('$code: $error');
+    } on TimeoutException {
+      return mcpToolError('connect_timeout', reason: 'app_start_timeout');
+    } on Object {
+      return mcpToolError('app_unavailable');
     }
 
     final progressToken = extra.meta?['progressToken'];
     try {
       // Preserve request metadata and progress tokens across the two protocol
       // sessions. The SDK assigns fresh request ids on the backend connection.
-      return await remote.request(
+      final result = await remote.request(
         JsonRpcRequest(
           id: extra.requestId,
           method: Method.toolsCall,
@@ -127,25 +127,54 @@ class SerlinkMcpRelay {
                             },
                           ),
                         )
-                        .catchError((Object error) {
-                          _log(
-                            'serlink-mcp: failed to forward progress: $error',
-                          );
+                        .catchError((Object _) {
+                          _log('serlink-mcp: failed to forward progress');
                         }),
                   );
                 },
         ),
       );
-    } on Object catch (error) {
-      if (extra.signal.aborted) return _toolError('request_cancelled');
-      await _connection.invalidate(remote);
-      return _toolError(
-        'app_connection_lost: $error. The tool call was not retried; '
-        'its outcome may be unknown. Check the session before retrying.',
-      );
+      if (!result.isError) return result;
+      // A separately installed desktop backend may still send free-form
+      // exceptions. Only preserve known codes, never forward its raw error.
+      final fields = result.structuredContent;
+      if (fields?['code'] case final String code) {
+        final reason = fields?['reason'];
+        final remaining = fields?['retriesRemaining'];
+        return mcpToolError(
+          code,
+          reason: reason is String ? reason : null,
+          retriesRemaining: fields?['retryable'] == true && remaining is int
+              ? remaining
+              : 0,
+        );
+      }
+      if (result.content case [TextContent(:final text)]) {
+        if (!result.hasStructuredContent && text == 'approval_timeout') {
+          // Older servers delegate the entire retry count to the caller.
+          return result;
+        }
+        final parts = text.split(': ');
+        final safe = mcpToolError(
+          parts.first,
+          reason: parts.elementAtOrNull(1),
+        );
+        // Keep the wire representation and metadata of legacy bare codes.
+        if (!result.hasStructuredContent &&
+            safe.structuredContent!['code'] == text) {
+          return result;
+        }
+        return safe;
+      }
+      return mcpToolError('internal_error');
+    } on Object {
+      if (extra.signal.aborted) return mcpToolError('request_cancelled');
+      try {
+        await _connection.invalidate(remote);
+      } on Object {
+        _log('serlink-mcp: failed to close the lost backend connection');
+      }
+      return mcpToolError('app_connection_lost');
     }
   }
-
-  static CallToolResult _toolError(String message) =>
-      CallToolResult(content: [TextContent(text: message)], isError: true);
 }

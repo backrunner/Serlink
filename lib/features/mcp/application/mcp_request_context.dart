@@ -19,7 +19,14 @@ class McpRequestContext {
   final void Function()? onConnecting;
   final Completer<void> _cancelled = Completer<void>();
   String? _reason;
+
+  // Only fill these from a validated grant or a resolved Serlink session.
+  // Tool input can contain sensitive or forged identifiers.
+  String? authorizedGrantId;
+  String? authorizedHostId;
+  String? authorizedSessionId;
   void Function()? validate;
+  bool get isCancelled => _reason != null;
   Future<void> get cancelled => _cancelled.future;
 
   void cancel([String reason = 'request_cancelled']) {
@@ -38,8 +45,9 @@ class McpRequestContext {
 }
 
 class McpApprovalException implements Exception {
-  const McpApprovalException(this.code);
+  const McpApprovalException(this.code, {this.reason});
   final String code;
+  final String? reason;
   @override
   String toString() => code;
 }

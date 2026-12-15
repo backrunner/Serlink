@@ -93,8 +93,14 @@ class SerlinkAppConnection {
           return client;
         } on Object catch (error) {
           _checkOpen();
-          if ('$error' != lastError) {
-            lastError = '$error';
+          final category = switch (error) {
+            FileSystemException() => 'discovery file unavailable',
+            FormatException() => 'invalid discovery file',
+            TimeoutException() => 'connection attempt timed out',
+            _ => 'connection attempt failed',
+          };
+          if (category != lastError) {
+            lastError = category;
             _log('serlink-mcp: waiting for Serlink: $lastError');
           }
         }

@@ -8,6 +8,38 @@ import 'package:sqlite3/sqlite3.dart';
 
 void main() {
   test(
+    'v8 adds local MCP activity without changing transfer history',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('serlink-v8-mcp-');
+      addTearDown(() => dir.delete(recursive: true));
+      final file = File(p.join(dir.path, 'serlink.sqlite'));
+      final db = SerlinkDatabase(NativeDatabase(file));
+      await db.customStatement(
+        "INSERT INTO local_transfer_tasks VALUES ('vault', 'task', 'existing')",
+      );
+      await db.close();
+      final old = sqlite3.open(file.path);
+      old.execute('DROP TABLE local_mcp_activity');
+      old.execute('PRAGMA user_version=8');
+      old.close();
+      final migrated = SerlinkDatabase(NativeDatabase(file));
+      addTearDown(migrated.close);
+      expect(
+        await migrated.customSelect('SELECT * FROM local_mcp_activity').get(),
+        isEmpty,
+      );
+      expect(
+        (await migrated
+                .customSelect('SELECT * FROM local_transfer_tasks')
+                .get())
+            .single
+            .data['envelope_json'],
+        'existing',
+      );
+      expect(await _userVersion(file), SerlinkDatabase.currentSchemaVersion);
+    },
+  );
+  test(
     'v7 migration creates empty local history and preserves legacy vault rows',
     () async {
       final directory = await Directory.systemTemp.createTemp(
@@ -76,7 +108,7 @@ void main() {
     },
   );
 
-  test('migrates v2 databases to v8 auxiliary and preference tables', () async {
+  test('migrates v2 databases to v9 auxiliary and preference tables', () async {
     final tempDir = await Directory.systemTemp.createTemp(
       'serlink-database-migration-test-',
     );
@@ -105,11 +137,12 @@ void main() {
         'local_webdav_sync_settings',
         'local_terminal_display_settings',
         'local_transfer_tasks',
+        'local_mcp_activity',
       ]),
     );
   });
 
-  test('migrates v3 databases to v8 local preference tables', () async {
+  test('migrates v3 databases to v9 local preference tables', () async {
     final tempDir = await Directory.systemTemp.createTemp(
       'serlink-database-migration-test-',
     );
@@ -134,12 +167,13 @@ void main() {
         'local_webdav_sync_settings',
         'local_terminal_display_settings',
         'local_transfer_tasks',
+        'local_mcp_activity',
       ]),
     );
   });
 
   test(
-    'migrates v4 databases to v8 local WebDAV and baseline tables',
+    'migrates v4 databases to v9 local WebDAV and baseline tables',
     () async {
       final tempDir = await Directory.systemTemp.createTemp(
         'serlink-database-migration-test-',
@@ -164,7 +198,7 @@ void main() {
     },
   );
 
-  test('migrates v5 databases to v8 sync record baseline table', () async {
+  test('migrates v5 databases to v9 sync record baseline table', () async {
     final tempDir = await Directory.systemTemp.createTemp(
       'serlink-database-migration-test-',
     );

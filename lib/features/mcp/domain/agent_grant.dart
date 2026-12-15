@@ -11,6 +11,7 @@ class AgentGrant {
     this.sessionId,
     this.discoveryStrict,
     this.clientWide = false,
+    this.allowedHosts,
   });
 
   /// Unique grant identifier (uuid).
@@ -31,6 +32,10 @@ class AgentGrant {
   /// Remembered client consent covers discovery and all host connections.
   final bool clientWide;
 
+  /// Null includes future hosts. An explicit empty set denies all hosts.
+  final Set<HostId>? allowedHosts;
+  bool permits(HostId id) => allowedHosts?.contains(id) ?? true;
+
   bool get isDiscovery => hostId == null && discoveryStrict != null;
 
   final DateTime createdAt;
@@ -44,7 +49,8 @@ class AgentGrant {
   }
 
   bool covers(HostId id, DateTime now, {SessionId? sessionId}) {
-    return !isExpired(now) &&
+    return permits(id) &&
+        !isExpired(now) &&
         (clientWide || (id == hostId && this.sessionId == sessionId));
   }
 
@@ -57,6 +63,10 @@ class AgentGrant {
         other.sessionId == sessionId &&
         other.discoveryStrict == discoveryStrict &&
         other.clientWide == clientWide &&
+        (allowedHosts == null
+            ? other.allowedHosts == null
+            : other.allowedHosts?.length == allowedHosts!.length &&
+                  allowedHosts!.containsAll(other.allowedHosts!)) &&
         other.createdAt == createdAt &&
         other.expiresAt == expiresAt;
   }
@@ -72,6 +82,7 @@ class AgentGrant {
       sessionId,
       discoveryStrict,
       clientWide,
+      allowedHosts == null ? null : Object.hashAllUnordered(allowedHosts!),
     );
   }
 }

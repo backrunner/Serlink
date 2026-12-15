@@ -57,13 +57,16 @@ void main() {
     );
     expect(
       skill('claude-code').readAsStringSync(),
-      allOf(
+      allOf([
         contains('serlink_sftp_upload'),
         contains('explicit `approval_timeout` tool error'),
         contains('identical tool call up to 3 times'),
         contains('After 4 total attempts'),
+        contains('`ssh_agent.sign_timed_out`'),
+        contains('`ssh_agent.sign_rejected`'),
+        contains('`retryable`'),
         contains('`request_cancelled`'),
-      ),
+      ]),
     );
     expect(
       skill('codex').readAsStringSync(),

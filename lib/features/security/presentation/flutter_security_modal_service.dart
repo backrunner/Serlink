@@ -26,7 +26,8 @@ const double _certificateDialogMaxWidth = 608;
 const double _certificateDialogContentWidth =
     _certificateDialogMaxWidth - (_securityDialogHorizontalPadding * 2);
 
-class FlutterSecurityModalService implements SecurityModalService {
+class FlutterSecurityModalService
+    implements SecurityModalService, AgentOperationApproval {
   FlutterSecurityModalService({
     required GlobalKey<NavigatorState> key,
     this.notifications = const McpApprovalNotifications(),
@@ -119,12 +120,13 @@ class FlutterSecurityModalService implements SecurityModalService {
     AgentAccessPrompt prompt,
   ) async {
     final context = _key.currentContext;
-    if (context == null) {
-      return AgentAccessDecision.deny;
+    if (context == null || !context.mounted) {
+      throw const McpApprovalException('approval_unavailable');
     }
     final l10n = context.l10n;
     return _confirmAgent(
       context: context,
+      timeoutReason: 'client_access',
       builder: (context) => _AgentAccessDialog(prompt: prompt),
       denied: AgentAccessDecision.deny,
       allowed: AgentAccessDecision.allow,
@@ -146,7 +148,9 @@ class FlutterSecurityModalService implements SecurityModalService {
   ) async {
     final timeout = await commandApprovalTimeout?.call() ?? approvalTimeout;
     final context = _key.currentContext;
-    if (context == null || !context.mounted) return AgentCommandDecision.deny;
+    if (context == null || !context.mounted) {
+      throw const McpApprovalException('approval_unavailable');
+    }
     final l10n = context.l10n;
     final disconnectRisk = prompt.hasDisconnectRisk;
     final direct =
@@ -164,6 +168,7 @@ class FlutterSecurityModalService implements SecurityModalService {
     final summary = direct ? prompt.command : l10n.mcpApprovalReviewDetails;
     return _confirmAgent(
       context: context,
+      timeoutReason: 'command_approval',
       builder: (context) => _AgentCommandDialog(prompt: prompt),
       denied: AgentCommandDecision.deny,
       allowed: AgentCommandDecision.allowOnce,
@@ -178,14 +183,86 @@ class FlutterSecurityModalService implements SecurityModalService {
   }
 
   @override
+  Future<AgentAccessDecision> confirmOperation({
+    required String clientName,
+    required AgentOperation action,
+    required String details,
+  }) async {
+    final context = _key.currentContext;
+    if (context == null || !context.mounted) {
+      throw const McpApprovalException('approval_unavailable');
+    }
+    final l10n = context.l10n;
+    final title = switch (action) {
+      AgentOperation.batch => l10n.agentOpBatch,
+      AgentOperation.snippetList => l10n.agentOpSnippetList,
+      AgentOperation.snippetRead => l10n.agentOpSnippetRead,
+      AgentOperation.snippetCreate => l10n.agentOpSnippetCreate,
+      AgentOperation.snippetUpdate => l10n.agentOpSnippetUpdate,
+      AgentOperation.snippetDelete => l10n.agentOpSnippetDelete,
+      AgentOperation.fileRead => l10n.agentOpFileRead,
+      AgentOperation.fileWrite => l10n.agentOpFileWrite,
+      AgentOperation.fileMkdir => l10n.agentOpFileMkdir,
+      AgentOperation.fileRename => l10n.agentOpFileRename,
+      AgentOperation.fileChmod => l10n.agentOpFileChmod,
+      AgentOperation.fileDelete => l10n.agentOpFileDelete,
+      AgentOperation.fileRmdir => l10n.agentOpFileRmdir,
+      AgentOperation.forward => l10n.agentOpForward,
+      AgentOperation.reconnect => l10n.agentOpReconnect,
+    };
+    return _confirmAgent(
+      context: context,
+      timeoutReason: 'operation_approval',
+      title: title,
+      body: l10n.agentOpReview,
+      directApproval: false,
+      denied: AgentAccessDecision.deny,
+      allowed: AgentAccessDecision.allow,
+      builder: (context) => SerlinkDialog(
+        maxWidth: _hostKeyDialogMaxWidth,
+        title: Text(title),
+        content: SerlinkScrollView(
+          child: SizedBox(
+            width: _hostKeyDialogContentWidth,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(clientName.replaceAll(_notificationControls, ' ')),
+                const SizedBox(height: 12),
+                SelectableText(details, textDirection: TextDirection.ltr),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          SerlinkTextButton(
+            onPressed: () =>
+                Navigator.of(context).pop(AgentAccessDecision.deny),
+            child: Text(l10n.denyAction),
+          ),
+          SerlinkFilledButton(
+            onPressed: () =>
+                Navigator.of(context).pop(AgentAccessDecision.allow),
+            child: Text(l10n.allowAction),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
   Future<AgentAccessDecision> confirmAgentUpload(
     AgentUploadPrompt prompt,
   ) async {
     final context = _key.currentContext;
-    if (context == null) return AgentAccessDecision.deny;
+    if (context == null || !context.mounted) {
+      throw const McpApprovalException('approval_unavailable');
+    }
     final l10n = context.l10n;
     return _confirmAgent(
       context: context,
+      timeoutReason: 'upload_approval',
       builder: (context) => _AgentUploadDialog(prompt: prompt),
       denied: AgentAccessDecision.deny,
       allowed: AgentAccessDecision.allow,
@@ -200,6 +277,7 @@ class FlutterSecurityModalService implements SecurityModalService {
 
   Future<T> _confirmAgent<T extends Object>({
     required BuildContext context,
+    required String timeoutReason,
     required WidgetBuilder builder,
     required T denied,
     required T allowed,
@@ -214,12 +292,22 @@ class FlutterSecurityModalService implements SecurityModalService {
     final result = Completer<T>();
     final id = const Uuid().v4();
     FDialogRoute<T>? route;
-    void fail(String code) {
-      if (!result.isCompleted) result.completeError(McpApprovalException(code));
+    void fail(String code, {String? reason}) {
+      if (!result.isCompleted) {
+        result.completeError(McpApprovalException(code, reason: reason));
+      }
     }
 
     final watch = Stopwatch()..start();
-    final timer = Timer(waitingTimeout, () => fail('approval_timeout'));
+    final timer = Timer(waitingTimeout, () {
+      if (result.isCompleted) return;
+      try {
+        request?.checkActive();
+        fail('approval_timeout', reason: timeoutReason);
+      } on Object catch (error, stack) {
+        result.completeError(error, stack);
+      }
+    });
     unawaited(request?.cancelled.then((_) => fail('request_cancelled')));
     final validityTimer = request == null
         ? null
@@ -699,7 +787,16 @@ class _AgentUploadDialog extends StatelessWidget {
               const SizedBox(height: 8),
               Text(l10n.securityAgentUploadSize(prompt.sizeBytes)),
               const SizedBox(height: 12),
-              Text(l10n.securityAgentUploadWarning),
+              if (prompt.directoryFiles case final files?) ...[
+                Text(l10n.agentOpTree),
+                SelectableText(
+                  files.join('\n'),
+                  textDirection: TextDirection.ltr,
+                ),
+              ] else if(prompt.continuation)
+                Text(l10n.agentContinueUpload)
+              else
+                Text(l10n.securityAgentUploadWarning),
             ],
           ),
         ),

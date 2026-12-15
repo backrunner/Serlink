@@ -13,6 +13,7 @@ import 'package:serlink/database/database_recovery.dart';
 import 'package:serlink/database/serlink_database.dart';
 import 'package:serlink/features/hosts/application/host_store.dart';
 import 'package:serlink/features/hosts/domain/host.dart';
+import 'package:serlink/features/mcp/data/mcp_activity_store.dart';
 import 'package:serlink/features/sync/application/auto_sync_controller.dart';
 import 'package:serlink/features/sync/application/encrypted_snapshot_staging.dart';
 import 'package:serlink/features/sync/application/remote_vault_discovery_service.dart';
@@ -833,6 +834,13 @@ void main() {
     final container = ProviderContainer(
       overrides: [
         serlinkDatabaseProvider.overrideWithValue(database),
+        mcpActivityStoreProvider.overrideWith(
+          (ref) => McpActivityStore(
+            vault: () =>
+                ref.read(vaultSessionControllerProvider.notifier).service,
+            database: database,
+          ),
+        ),
         vaultCryptoConfigProvider.overrideWithValue(
           const VaultCryptoConfig.testing(),
         ),
@@ -866,6 +874,15 @@ void main() {
         );
     await DriftVaultRecordRepository(database).upsert(record);
 
+    final activity = container.read(mcpActivityStoreProvider)!;
+    await activity.save(
+      grantId: 'local',
+      clientName: 'test',
+      kind: 'tool',
+      details: {'tool': 'serlink_list_hosts'},
+    );
+    expect((await activity.page())['items'], hasLength(1));
+
     final error = await container
         .read(vaultSessionControllerProvider.notifier)
         .resetVault();
@@ -877,6 +894,10 @@ void main() {
     );
     expect(await DriftVaultHeaderStore(database).read(), isNull);
     expect(await DriftVaultRecordRepository(database).list(), isEmpty);
+    expect(
+      await database.customSelect('SELECT * FROM local_mcp_activity').get(),
+      isEmpty,
+    );
   });
 
   test(

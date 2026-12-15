@@ -19,6 +19,21 @@ SERLINK_SSH_FIXTURE=/tmp/serlink-ssh-fixture \
   flutter test test/features/ssh/data/ssh_terminal_integration_test.dart
 ```
 
+The same default loopback fixture also covers the MCP transfer path. Run
+the following tests while the server is active. A local MCP client opens an
+app-owned SFTP session, uploads a directory, checks a SHA-256 digest, replaces
+a staged file using POSIX rename and downloads the result. A second test restores
+interrupted tasks from encrypted transfer history in a fresh app session.
+It checks partial uploads, downloads and mismatched data against the loopback
+server. With `--command-jobs`, it also recovers a real SSH exit status after
+reopening the local database. Both use temporary files, a test vault and
+simulated approval decisions.
+
+```sh
+SERLINK_SSH_FIXTURE=/tmp/serlink-ssh-fixture \
+  flutter test test/features/mcp/agent_session_bridge_test.dart --name 'loopback MCP'
+```
+
 To also test a native OpenSSH PTY, start the fixture with
 `--openssh /usr/sbin/sshd` (adjust the executable path for your OS). This runs a
 separate sshd with an isolated config and disposable authorized key, on loopback

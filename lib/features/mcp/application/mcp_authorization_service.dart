@@ -31,6 +31,9 @@ class McpAuthorizationService {
   final DateTime Function() _now;
   final List<AgentGrant> _grants = [];
   final Map<String, Future<AgentGrant?>> _pendingGrants = {};
+  // Changing scope invalidates the previous grant immediately. Do not expose
+  // new permissions or start another consent prompt while storage is pending.
+  final _changingScope = <String>{};
   final _grantsChanged = StreamController<List<AgentGrant>>.broadcast();
   int _generation = 0;
   bool _disposed = false;
@@ -61,7 +64,15 @@ class McpAuthorizationService {
           throw const FormatException('Invalid client consent');
         }
         final names = <String>{};
-        for (final record in decoded['clients'] as List) {
+        final records = decoded['clients'] as List;
+        final restricted = decoded['restrictedClients'] as List? ?? const [];
+        for (final (index, record) in [...records, ...restricted].indexed) {
+          final ids = index >= records.length
+              ? (record as Map)['hosts'] as List
+              : null;
+          if (ids != null && ids.any((id) => id is! String || id.isEmpty)) {
+            throw const FormatException('Invalid host scope');
+          }
           if (record is! Map ||
               record['clientName'] is! String ||
               (record['clientName'] as String).trim().isEmpty ||
@@ -77,6 +88,11 @@ class McpAuthorizationService {
               clientName: record['clientName'] as String,
               hostId: null,
               clientWide: true,
+              allowedHosts: ids == null
+                  ? null
+                  : Set<HostId>.unmodifiable(
+                      ids.cast<String>().map(HostId.new),
+                    ),
               createdAt: DateTime.parse(record['createdAt'] as String),
             ),
           );
@@ -102,11 +118,22 @@ class McpAuthorizationService {
           jsonEncode({
             'clients': [
               for (final grant in _grants)
-                if (grant.clientWide)
+                if (grant.clientWide && grant.allowedHosts == null)
                   {
                     'grantId': grant.grantId,
                     'clientName': grant.clientName,
                     'createdAt': grant.createdAt.toUtc().toIso8601String(),
+                  },
+            ],
+            // Older builds must never interpret a scoped permission as global.
+            'restrictedClients': [
+              for (final grant in _grants)
+                if (grant.clientWide && grant.allowedHosts != null)
+                  {
+                    'grantId': grant.grantId,
+                    'clientName': grant.clientName,
+                    'createdAt': grant.createdAt.toUtc().toIso8601String(),
+                    'hosts': [for (final id in grant.allowedHosts!) id.value],
                   },
             ],
           }),
@@ -125,7 +152,7 @@ class McpAuthorizationService {
     required DateTime now,
     SessionId? sessionId,
   }) {
-    if (_disposed) return null;
+    if (_disposed || _changingScope.contains(clientName)) return null;
     for (final grant in _grants) {
       if (grant.clientName == clientName &&
           grant.covers(hostId, now, sessionId: sessionId)) {
@@ -145,7 +172,7 @@ class McpAuthorizationService {
     hostId: hostId,
     hostDisplayName: hostDisplayName,
     sessionId: sessionId,
-  );
+  ).then((grant) => grant != null && grant.permits(hostId) ? grant : null);
 
   Future<AgentGrant?> ensureDiscoveryGrant({
     required String clientName,
@@ -153,7 +180,10 @@ class McpAuthorizationService {
   }) => _ensureClient(clientName: clientName, discoveryStrict: strict);
 
   bool isValid(AgentGrant grant) =>
-      !_disposed && _grants.contains(grant) && !grant.isExpired(_now());
+      !_disposed &&
+      !_changingScope.contains(grant.clientName) &&
+      _grants.contains(grant) &&
+      !grant.isExpired(_now());
 
   Future<AgentGrant?> _ensureClient({
     required String clientName,
@@ -193,7 +223,11 @@ class McpAuthorizationService {
     final generation = _generation;
     await initialize();
     McpRequestContext.current?.checkActive();
-    if (_disposed || generation != _generation) return null;
+    if (_disposed ||
+        generation != _generation ||
+        _changingScope.contains(clientName)) {
+      return null;
+    }
     for (final grant in _grants) {
       if (grant.clientName == clientName &&
           grant.clientWide &&
@@ -245,6 +279,40 @@ class McpAuthorizationService {
     }
     _emitGrants();
     return grant;
+  }
+
+  Future<void> setHostAccess(String grantId, Set<HostId>? hosts) async {
+    await initialize();
+    final index = _grants.indexWhere(
+      (g) => g.clientWide && g.grantId == grantId,
+    );
+    if (index < 0 || _disposed) {
+      throw const McpApprovalException('authorization_required');
+    }
+    final previous = _grants[index];
+    final updated = AgentGrant(
+      grantId: _uuid.v4(),
+      clientName: previous.clientName,
+      hostId: null,
+      createdAt: _now(),
+      clientWide: true,
+      allowedHosts: hosts == null ? null : Set<HostId>.unmodifiable(hosts),
+    );
+    if (!_changingScope.add(previous.clientName)) {
+      throw const McpApprovalException('authorization_unavailable');
+    }
+    _generation++;
+    _grants[index] = updated;
+    try {
+      await _save();
+    } on Object {
+      final current = _grants.indexOf(updated);
+      if (current >= 0) _grants[current] = previous;
+      rethrow;
+    } finally {
+      _changingScope.remove(previous.clientName);
+      _emitGrants();
+    }
   }
 
   Future<bool> revokeGrant(String grantId) async {

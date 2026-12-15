@@ -1,38 +1,62 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:convert';
+import 'dart:io';
 
+import 'package:dartssh2/dartssh2.dart';
+import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart' show TargetPlatform;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mcp_dart/mcp_dart.dart' as mcp;
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:serlink/app/app_dependencies.dart';
 import 'package:serlink/core/ids/entity_id.dart';
-import 'package:serlink/features/hosts/application/host_store.dart';
+import 'package:serlink/database/serlink_database.dart';
 import 'package:serlink/features/hosts/application/host_repository.dart';
+import 'package:serlink/features/hosts/application/host_store.dart';
 import 'package:serlink/features/hosts/domain/host.dart';
 import 'package:serlink/features/mcp/application/agent_session_bridge.dart';
-import 'package:serlink/features/mcp/application/mcp_command_approval.dart';
-import 'package:serlink/features/mcp/application/mcp_request_context.dart';
 import 'package:serlink/features/mcp/application/command_decision_guard.dart';
-import 'package:serlink/features/mcp/domain/command_decision.dart';
-import 'package:serlink/platform/flutter_secure_storage_secret_store.dart';
-import 'package:serlink/platform/secret_store.dart';
+import 'package:serlink/features/mcp/application/mcp_command_approval.dart';
+import 'package:serlink/features/mcp/application/mcp_query.dart';
+import 'package:serlink/features/mcp/application/mcp_request_context.dart';
+import 'package:serlink/features/mcp/application/mcp_server_controller.dart';
 import 'package:serlink/features/mcp/data/command_risk_policy.dart';
+import 'package:serlink/features/mcp/data/mcp_activity_store.dart';
 import 'package:serlink/features/mcp/domain/agent_session.dart';
+import 'package:serlink/features/mcp/domain/command_decision.dart';
 import 'package:serlink/features/security/application/security_modal_service.dart';
 import 'package:serlink/features/sftp/application/sftp_connection.dart';
 import 'package:serlink/features/sftp/domain/sftp_entry.dart';
-import 'package:serlink/features/transfers/application/transfer_queue_controller.dart';
+import 'package:serlink/features/snippets/application/snippet_repository.dart';
+import 'package:serlink/features/snippets/application/snippet_write_service.dart';
+import 'package:serlink/features/snippets/domain/snippet.dart';
 import 'package:serlink/features/ssh/application/connection_profile_resolver.dart';
 import 'package:serlink/features/ssh/application/ssh_session_service.dart';
+import 'package:serlink/features/ssh/data/dartssh2_ssh_session_service.dart';
+import 'package:serlink/features/ssh/data/ssh_agent_client.dart';
 import 'package:serlink/features/ssh/domain/connection_profile.dart';
 import 'package:serlink/features/sync/domain/webdav_tls_certificate_details.dart';
 import 'package:serlink/features/terminal/application/terminal_display_settings.dart';
+import 'package:serlink/features/transfers/application/transfer_queue_controller.dart';
+import 'package:serlink/features/transfers/application/transfer_task_repository.dart';
+import 'package:serlink/features/transfers/data/encrypted_transfer_task_repository.dart';
+import 'package:serlink/features/transfers/domain/transfer_task.dart';
+import 'package:serlink/features/vault/application/in_memory_vault_service.dart';
 import 'package:serlink/features/vault/application/vault_service.dart';
 import 'package:serlink/features/workspace/application/workspace_runtime_registry.dart';
 import 'package:serlink/features/workspace/application/workspace_tab_controller.dart';
 import 'package:serlink/features/workspace/domain/workspace_tab.dart';
+import 'package:serlink/platform/flutter_secure_storage_secret_store.dart';
+import 'package:serlink/platform/platform_capabilities.dart';
+import 'package:serlink/platform/secret_store.dart';
+
+part 'agent_workflows.dart';
+part 'agent_durability.dart';
 
 void main() {
+  group('agent workflows', _workflowTests);
+  group('agent recovery', _durabilityTests);
   group('project task approval', () {
     test(
       'one approval covers known project writes and reads, not dangerous input',
@@ -1517,12 +1541,232 @@ void main() {
   });
 
   group('opening connection lifetime', () {
+    for (final kind in AgentSessionKind.values) {
+      test(
+        '$kind shares three retries across access and signing approvals',
+        () async {
+          final service = _EchoSshSessionService()
+            ..connectionFailures.addAll([
+              for (var i = 0; i < 2; i++)
+                SSHAuthAbortError(
+                  'private server message',
+                  SSHInternalError(
+                    const SshAgentException(
+                      'ssh_agent.short_read',
+                      'private socket path',
+                    ),
+                  ),
+                ),
+            ]);
+          final modal = _FakeSecurityModalService()
+            ..accessGate = Completer<AgentAccessDecision>();
+          final container = _container(service: service, modal: modal);
+          addTearDown(container.dispose);
+          final bridge = await _bridge(container);
+          Future<AgentSessionHandle> open() => bridge.openSession(
+            clientName: _clientName,
+            hostId: _host.id,
+            kind: kind,
+          );
+          final first = expectLater(
+            open(),
+            throwsA(isA<McpApprovalException>()),
+          );
+          await _drainMicrotasks();
+          modal.accessGate!.completeError(
+            const McpApprovalException(
+              'approval_timeout',
+              reason: 'client_access',
+            ),
+          );
+          await first;
+          expect(container.read(workspaceTabControllerProvider).tabs, isEmpty);
+          expect(service.connectionFailures, hasLength(2));
+          modal.accessGate = null;
+          for (var attempt = 0; attempt < 2; attempt++) {
+            await expectLater(
+              open(),
+              throwsA(
+                isA<McpApprovalException>()
+                    .having((e) => e.code, 'code', 'approval_timeout')
+                    .having(
+                      (e) => e.reason,
+                      'reason',
+                      'ssh_agent.sign_timed_out',
+                    ),
+              ),
+            );
+            expect(bridge.sessions, isEmpty);
+            expect(
+              container.read(workspaceTabControllerProvider).tabs,
+              isEmpty,
+            );
+          }
+          final handle = await open();
+          expect(handle.kind, kind);
+          expect(bridge.sessions.single, handle);
+          expect(
+            container.read(workspaceTabControllerProvider).tabs,
+            hasLength(1),
+          );
+          expect(modal.accessCallCount, 2);
+          expect(
+            service.shells,
+            hasLength(kind == AgentSessionKind.terminal ? 1 : 0),
+          );
+          await bridge.closeSession(handle.sessionId);
+        },
+      );
+
+      for (final pending in [true, false]) {
+        test(
+          '$kind attach deadline distinguishes pending=$pending signing from connection delay',
+          () async {
+            final service = _EchoSshSessionService()
+              ..connectionGate = Completer<void>();
+            final container = _container(
+              service: service,
+              modal: _FakeSecurityModalService(),
+              attachTimeout: const Duration(milliseconds: 150),
+            );
+            addTearDown(container.dispose);
+            final bridge = await _bridge(container);
+            final controller = container.read(
+              workspaceTabControllerProvider.notifier,
+            );
+            final future = bridge.openSession(
+              clientName: _clientName,
+              hostId: _host.id,
+              kind: kind,
+            );
+            final expectation = expectLater(
+              future,
+              throwsA(
+                pending
+                    ? isA<McpApprovalException>()
+                          .having((e) => e.code, 'code', 'approval_timeout')
+                          .having(
+                            (e) => e.reason,
+                            'reason',
+                            'ssh_agent.sign_timed_out',
+                          )
+                    : _bridgeException('connect_timeout'),
+              ),
+            );
+            await _drainMicrotasks();
+            final content = container
+                .read(workspaceTabControllerProvider)
+                .tabs
+                .single
+                .content;
+            final id = content is SftpTabContent
+                ? content.sessionId
+                : (content as TerminalTabContent).primaryPane.sessionId;
+            for (final active in [true, if (!pending) false]) {
+              controller.handleAgentSigningStateChanged(
+                sessionId: id,
+                hostId: _host.id,
+                active: active,
+              );
+            }
+            await expectation;
+            expect(controller.isAgentSigningPending(id), isFalse);
+            expect(bridge.sessions, isEmpty);
+            expect(
+              container.read(workspaceTabControllerProvider).tabs,
+              isEmpty,
+            );
+            service.connectionGate!.complete();
+            await _drainMicrotasks();
+            if (kind == AgentSessionKind.sftp) {
+              expect(service.sftp.closed, isTrue);
+            }
+            expect(
+              container.read(workspaceTabControllerProvider).tabs,
+              isEmpty,
+            );
+          },
+        );
+      }
+
+      test(
+        '$kind connection failures preserve only known reason codes',
+        () async {
+          const private =
+              'approval_timeout fake-user@private.test /tmp/key secret=abc';
+          final service = _EchoSshSessionService();
+          final container = _container(
+            service: service,
+            modal: _FakeSecurityModalService(),
+          );
+          addTearDown(container.dispose);
+          final bridge = await _bridge(container);
+          for (final (failure, reason) in <(Object, String)>[
+            (
+              const SshAgentException('ssh_agent.sign_rejected', private),
+              'ssh_agent.sign_rejected',
+            ),
+            (
+              const SshAgentException('ssh_agent.sign_cancelled', private),
+              'ssh_agent.sign_cancelled',
+            ),
+            (SSHHostkeyError(private), 'ssh.host_key_rejected'),
+            (SSHAuthFailError(private), 'ssh.authentication_failed'),
+            (
+              SSHAuthAbortError(
+                private,
+                SSHSocketError(const SocketException(private)),
+              ),
+              'ssh.socket_failed',
+            ),
+            (SSHHandshakeError(private), 'ssh.handshake_failed'),
+            (SSHChannelOpenError(1, private), 'ssh.channel_open_failed'),
+            (SSHDisconnectError(2, private), 'ssh.peer_disconnected'),
+            (TimeoutException(private), 'ssh.timeout'),
+            (
+              const UnsupportedSshAuthException(
+                'ssh_auth.agent_empty',
+                private,
+              ),
+              'ssh_auth.agent_empty',
+            ),
+            (
+              const ConnectionProfileResolutionException(
+                'connection_profile.$private',
+                private,
+              ),
+              'connection.failed',
+            ),
+            (StateError(private), 'connection.failed'),
+          ]) {
+            service.connectionFailures.add(failure);
+            await expectLater(
+              bridge.openSession(
+                clientName: _clientName,
+                hostId: _host.id,
+                kind: kind,
+              ),
+              throwsA(
+                _bridgeException('connect_failed')
+                    .having((e) => e.detail, 'detail', reason),
+              ),
+            );
+            expect(
+              container.read(workspaceTabControllerProvider).tabs,
+              isEmpty,
+            );
+            expect(bridge.sessions, isEmpty);
+          }
+        },
+      );
+    }
+
     for (final outcome in ['cancel', 'timeout', 'revoke']) {
       test(
         '$outcome removes the pending tab and rejects late authentication',
         () async {
           final service = _EchoSshSessionService()
-            ..shellGate = Completer<void>();
+            ..connectionGate = Completer<void>();
           final container = _container(
             service: service,
             modal: _FakeSecurityModalService(),
@@ -1552,12 +1796,14 @@ void main() {
           if (outcome == 'cancel') request.cancel();
           if (outcome == 'revoke') {
             container.read(mcpAuthorizationServiceProvider).revokeAll();
-            service.shellGate!.complete();
+            service.connectionGate!.complete();
           }
           await expectation;
           expect(container.read(workspaceTabControllerProvider).tabs, isEmpty);
           expect(bridge.sessions, isEmpty);
-          if (!service.shellGate!.isCompleted) service.shellGate!.complete();
+          if (!service.connectionGate!.isCompleted) {
+            service.connectionGate!.complete();
+          }
           await _drainMicrotasks();
           expect(container.read(workspaceTabControllerProvider).tabs, isEmpty);
         },
@@ -1603,7 +1849,13 @@ void main() {
         expect(modal.lastUploadPrompt!.remotePath, '/srv/upload.bin');
         expect(modal.lastUploadPrompt!.sizeBytes, 4);
         final id = TransferTaskId(result['taskId'] as String);
-        await _drainMicrotasks();
+        final statusWait = await bridge.waitTransfer(
+          _clientName,
+          handle.sessionId,
+          id,
+          5000,
+        );
+        expect(statusWait['state'], 'completed');
         expect(service.sftp.uploads.single.bytes, [0, 1, 127, 255]);
         final status = bridge.transferStatus(
           clientName: _clientName,
@@ -2636,7 +2888,7 @@ void main() {
       'failed MCP open leaves no orphan tab before a later explicit retry',
       () async {
         final service = _EchoSshSessionService()
-          ..shellFailures.add(StateError('boom'));
+          ..connectionFailures.add(StateError('boom'));
         final container = _container(
           service: service,
           modal: _FakeSecurityModalService(),
@@ -2695,7 +2947,9 @@ void main() {
         );
         expect(service.shells.single.writes, isEmpty);
         // The handle is kept: the user may reconnect the pane.
-        expect(bridge.sessions, [handle]);
+        expect(bridge.sessions, [
+          handle.copyWith(state: AgentSessionState.disconnected),
+        ]);
       },
     );
 
@@ -2883,10 +3137,15 @@ Future<AgentSessionHandle> _openSession(AgentSessionBridge bridge) {
 }
 
 ProviderContainer _container({
-  required _EchoSshSessionService service,
+  required SshSessionService service,
+  StaticConnectionProfile? loopbackProfile,
+  McpActivityStore? history,
+  TransferTaskRepository? transfers,
   required _FakeSecurityModalService modal,
   bool unlocked = true,
   HostRepository? hosts,
+  SnippetRepository? snippets,
+  List<HostSummary>? inventory,
   InMemorySecretStore? secrets,
   CommandDecisionGuard? decisionGuard,
   bool bypass = true,
@@ -2896,8 +3155,38 @@ ProviderContainer _container({
 }) {
   return ProviderContainer(
     overrides: [
+      platformCapabilitiesProvider.overrideWithValue(
+        const PlatformCapabilities(
+          operatingSystem: 'macos',
+          targetPlatform: TargetPlatform.macOS,
+          distribution: SerlinkDistribution.appStore,
+        ),
+      ),
+      appPackageInfoProvider.overrideWith(
+        (ref) async => PackageInfo(
+          appName: 'Test',
+          packageName: 'test',
+          version: '1',
+          buildNumber: '1',
+        ),
+      ),
+      mcpServerControllerProvider.overrideWith(
+        () => McpServerController(
+          discoveryFile: () async =>
+              throw const FileSystemException('test has no discovery file'),
+        ),
+      ),
       secretStoreProvider.overrideWithValue(secrets ?? InMemorySecretStore()),
+      if (history != null) mcpActivityStoreProvider.overrideWithValue(history),
+      if (transfers != null)
+        transferTaskRepositoryProvider.overrideWithValue(transfers),
       if (hosts != null) hostRepositoryProvider.overrideWithValue(hosts),
+      if (snippets != null) ...[
+        snippetRepositoryProvider.overrideWithValue(snippets),
+        snippetWriteServiceProvider.overrideWithValue(
+          SnippetWriteService(snippets: snippets),
+        ),
+      ],
       vaultSessionControllerProvider.overrideWith(
         () => _FakeVaultSessionController(
           VaultSessionState(
@@ -2906,9 +3195,14 @@ ProviderContainer _container({
           ),
         ),
       ),
-      hostSummariesProvider.overrideWith((ref, generation) async => [_host]),
+      hostSummariesProvider.overrideWith(
+        (ref, generation) async => inventory ?? [_host],
+      ),
       connectionProfileResolverProvider.overrideWithValue(
-        StaticConnectionProfileResolver({_host.id: _profileFor(_host)}),
+        StaticConnectionProfileResolver({
+          for (final host in inventory ?? [_host])
+            host.id: loopbackProfile ?? _profileFor(host),
+        }),
       ),
       sshSessionServiceProvider.overrideWithValue(service),
       workspaceRuntimeRegistryProvider.overrideWith((ref) {
@@ -3028,16 +3322,16 @@ class _EchoSshSessionService implements SshSessionService, SshCommandService {
 
   final sftp = _MemorySftpConnection();
   final List<_EchoShellSession> shells = [];
-  final List<Object> shellFailures = [];
+  final List<Object> connectionFailures = [];
   var openShellCount = 0;
-  Completer<void>? shellGate;
+  Completer<void>? connectionGate;
 
   @override
   Future<SshShellSession> openShell(ConnectionProfileSnapshot profile) async {
     openShellCount += 1;
-    await shellGate?.future;
-    if (shellFailures.isNotEmpty) {
-      throw shellFailures.removeAt(0);
+    await connectionGate?.future;
+    if (connectionFailures.isNotEmpty) {
+      throw connectionFailures.removeAt(0);
     }
     final shell = _EchoShellSession();
     shells.add(shell);
@@ -3045,8 +3339,11 @@ class _EchoSshSessionService implements SshSessionService, SshCommandService {
   }
 
   @override
-  Future<SftpConnection> openSftp(ConnectionProfileSnapshot profile) async =>
-      sftp;
+  Future<SftpConnection> openSftp(ConnectionProfileSnapshot profile) async {
+    await connectionGate?.future;
+    if (connectionFailures.isNotEmpty) throw connectionFailures.removeAt(0);
+    return sftp;
+  }
 
   @override
   Future<void> testConnection(ConnectionProfileSnapshot profile) async {}
@@ -3097,8 +3394,29 @@ class _EchoSshSessionService implements SshSessionService, SshCommandService {
   Future<void> stopDynamicForward({required SessionId sessionId}) async {}
 }
 
-class _MemorySftpConnection implements SftpConnection {
+class _MemorySftpConnection implements SftpConnection, SftpVerification {
+  final renames = <String>[];
+  @override
+  Future<bool> get supportsAtomicRename async => true;
+  @override
+  Future<String> sha256(String path, void Function() validate) async {
+    validate();
+    return 'a' * 64;
+  }
+
+  @override
+  Future<void> rename(String oldPath, String newPath) async {
+    renames.add(newPath);
+  }
+
+  @override
+  Future<SftpFilePreview> readTextPreview(
+    String path, {
+    int maxBytes = defaultSftpPreviewBytes,
+  }) async =>
+      const SftpFilePreview(text: 'abc', bytesRead: 3, truncated: false);
   final _done = Completer<void>();
+  final startedUploads = <String>[];
   final uploads = <({String localPath, String remotePath, List<int> bytes})>[];
   Completer<void>? uploadGate;
   bool closed = false;
@@ -3136,7 +3454,10 @@ class _MemorySftpConnection implements SftpConnection {
     required String localPath,
     required String remotePath,
   }) async* {
-    final bytes = await File(localPath).readAsBytes();
+    startedUploads.add(remotePath);
+    final bytes = await File(
+      itemKind == TransferItemKind.directory ? '$localPath/one' : localPath,
+    ).readAsBytes();
     uploads.add((localPath: localPath, remotePath: remotePath, bytes: bytes));
     await uploadGate?.future;
     yield TransferProgress(
@@ -3196,7 +3517,20 @@ class _EchoShellSession implements SshShellSession {
   }
 }
 
-class _FakeSecurityModalService implements SecurityModalService {
+class _FakeSecurityModalService
+    implements SecurityModalService, AgentOperationApproval {
+  AgentAccessDecision operationDecision = AgentAccessDecision.allow;
+  final operations = <AgentOperation>[];
+  @override
+  Future<AgentAccessDecision> confirmOperation({
+    required String clientName,
+    required AgentOperation action,
+    required String details,
+  }) async {
+    operations.add(action);
+    return operationDecision;
+  }
+
   AgentAccessDecision accessDecision = AgentAccessDecision.allow;
   AgentCommandDecision commandDecision = AgentCommandDecision.deny;
   var accessCallCount = 0;

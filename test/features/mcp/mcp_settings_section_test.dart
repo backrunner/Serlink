@@ -14,12 +14,15 @@ import 'package:serlink/app/app_dependencies.dart';
 import 'package:serlink/app/serlink_app.dart';
 import 'package:serlink/core/ids/entity_id.dart';
 import 'package:serlink/database/serlink_database.dart';
+import 'package:serlink/features/hosts/application/host_store.dart';
+import 'package:serlink/features/hosts/domain/host.dart';
 import 'package:serlink/design_system/design_system.dart';
 import 'package:serlink/features/mcp/application/agent_config_installer.dart';
 import 'package:serlink/features/mcp/application/agent_skill_installer.dart';
 import 'package:serlink/features/mcp/application/agent_session_bridge.dart';
 import 'package:serlink/features/mcp/application/mcp_server_controller.dart';
 import 'package:serlink/features/mcp/data/command_risk_policy.dart';
+import 'package:serlink/features/mcp/data/mcp_activity_store.dart';
 import 'package:serlink/features/mcp/domain/agent_session.dart';
 import 'package:serlink/features/security/application/security_modal_service.dart';
 import 'package:serlink/features/ssh/application/ssh_session_service.dart';
@@ -603,8 +606,8 @@ void main() {
 
     await _pumpUntilFound(tester, find.text('claude'));
     expect(find.text('Allowed agents'), findsOneWidget);
-    expect(find.textContaining('All hosts and connections'), findsWidgets);
-    expect(find.textContaining('Remembered on this device'), findsOneWidget);
+    final l10n = tester.element(find.text('claude')).l10n;
+    expect(find.text(l10n.settingsMcpRememberedClient), findsOneWidget);
 
     await tester.tap(
       find.byKey(ValueKey('settings-mcp-grant-revoke-${grant!.grantId}')),
@@ -615,6 +618,109 @@ void main() {
     expect(find.text('No agents currently have access.'), findsOneWidget);
   });
 
+  for (final locale in ['en', 'zh', 'ja']) {
+    testWidgets(
+      'activity history pages and requires confirmation to clear in $locale',
+      (tester) async {
+        _useLargeSurface(tester);
+        tester.platformDispatcher.localesTestValue = [Locale(locale)];
+        addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+        final history = _ActivityPages();
+        await _pumpSerlinkApp(
+          tester,
+          serverController: _FakeMcpServerController(),
+          scopeVault: true,
+          history: history,
+        );
+        await _openMcpManager(tester);
+        final entry = find.byKey(const ValueKey('settings-mcp-activity'));
+        await tester.ensureVisible(entry);
+        await tester.pumpAndSettle();
+        final l10n = tester.element(entry).l10n;
+        await tester.tap(entry);
+        await tester.pumpAndSettle();
+        tester.view.physicalSize = const Size(600, 480);
+        tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await tester.pumpAndSettle();
+        expect(find.text('job-20'), findsOneWidget);
+        expect(find.textContaining('Node 1'), findsWidgets);
+        expect(find.text('job-0'), findsNothing);
+        Future<void> tap(Finder target) async {
+          await tester.ensureVisible(target);
+          await tester.pumpAndSettle();
+          await tester.tap(target);
+          await tester.pumpAndSettle();
+        }
+
+        await tap(find.text(l10n.agentActivityOlder));
+        expect(find.text('job-0'), findsOneWidget);
+        await tap(find.text(l10n.agentActivityNewer));
+        expect(find.text('job-20'), findsOneWidget);
+        final clear = find.byKey(const ValueKey('mcp-activity-clear'));
+        await tap(clear);
+        await tap(find.text(l10n.cancelAction).last);
+        expect(find.text('job-20'), findsOneWidget);
+        await tap(clear);
+        await tap(find.text(l10n.deleteAction).last);
+        expect(find.text(l10n.agentActivityEmpty), findsOneWidget);
+        expect((await history.page())['items'], isEmpty);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'host scope editor searches and persists selected hosts in $locale',
+      (tester) async {
+        _useLargeSurface(tester);
+        tester.platformDispatcher.localesTestValue = [Locale(locale)];
+        addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+        final c = await _pumpSerlinkApp(
+          tester,
+          serverController: _FakeMcpServerController(),
+          scopeVault: true,
+        );
+        final auth = c.read(mcpAuthorizationServiceProvider);
+        final grant = await auth.ensureGrant(
+          clientName: 'agent',
+          hostId: HostId('host-1'),
+          hostDisplayName: 'Test Host',
+        );
+        await tester.pump();
+        await _openMcpManager(tester);
+        final button = find.byKey(
+          ValueKey('settings-mcp-host-scope-${grant!.grantId}'),
+        );
+        await _pumpUntilFound(tester, button);
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+        final l10n = tester.element(button).l10n;
+        tester.view.physicalSize = const Size(700, 560);
+        tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(l10n.agentScopeAll));
+        await tester.pumpAndSettle();
+        final search = find.byKey(const ValueKey('mcp-scope-filter'));
+        await tester.ensureVisible(search);
+        expect(find.text('Node 119'), findsNothing);
+        await tester.enterText(
+          find.descendant(of: search, matching: find.byType(EditableText)),
+          'region-119',
+        );
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Node 119'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Node 119'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(l10n.saveAction).last);
+        await tester.pumpAndSettle();
+        expect(auth.grants.single.allowedHosts, {HostId('host-119')});
+        expect(find.textContaining(l10n.agentScopeLimited), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
   testWidgets('session list renders and close calls through', (tester) async {
     _useLargeSurface(tester);
     final handle = AgentSessionHandle(
@@ -988,6 +1094,8 @@ Future<ProviderContainer> _pumpSerlinkApp(
   AgentSessionBridge Function(Ref ref)? bridgeFactory,
   Stream<List<AgentSessionHandle>>? agentSessionsStream,
   Directory? agentConfigHome,
+  bool scopeVault = false,
+  McpActivityStore? history,
 }) async {
   final database = SerlinkDatabase(NativeDatabase.memory());
   final transferQueue = TransferQueueController();
@@ -1002,6 +1110,27 @@ Future<ProviderContainer> _pumpSerlinkApp(
     ProviderScope(
       overrides: [
         serlinkDatabaseProvider.overrideWithValue(database),
+        if (history != null)
+          mcpActivityStoreProvider.overrideWithValue(history),
+        if (scopeVault) ...[
+          vaultSessionControllerProvider.overrideWith(_ScopeVault.new),
+          hostSummariesProvider.overrideWith(
+            (_, _) async => [
+              for (var i = 0; i < 120; i++)
+                HostSummary(
+                  id: HostId('host-$i'),
+                  displayName: 'Node $i',
+                  hostname: 'node-$i.invalid',
+                  username: 'ops',
+                  port: 22,
+                  authKinds: const {},
+                  tags: {'region-$i'},
+                  trustState: HostTrustState.trusted,
+                  createdAt: DateTime.utc(2026),
+                ),
+            ],
+          ),
+        ],
         platformCapabilitiesProvider.overrideWithValue(capabilities),
         agentConfigInstallerProvider.overrideWithValue(
           AgentConfigInstaller(homeDirectory: configHome.path),
@@ -1205,4 +1334,50 @@ class _EmptySyncProvider implements SyncProvider {
 
   @override
   Future<void> writeObject(RemoteObjectRef ref, List<int> bytes) async {}
+}
+
+class _ScopeVault extends VaultSessionController {
+  @override
+  Future<VaultSessionState> build() async => const VaultSessionState(
+    vaultState: VaultState.unlocked,
+    unlockGeneration: 1,
+  );
+}
+
+class _ActivityPages implements McpActivityStore {
+  var _count = 21;
+
+  @override
+  Future<Map<String, Object?>> page({
+    String? grantId,
+    String? kind,
+    String? id,
+    int? before,
+    int limit = 30,
+  }) async {
+    final last = before ?? _count;
+    return {
+      'items': <Map<String, Object?>>[
+        for (var n = last; n > 0 && n > last - limit; n--)
+          {
+            'client': 'agent',
+            'kind': 'command',
+            'recordedAt': DateTime.utc(2026).toIso8601String(),
+            'commandId': 'job-${n - 1}',
+            'hostId': 'host-1',
+            'state': 'exited',
+            'exitCode': n,
+          },
+      ],
+      if (last > limit) 'nextCursor': last - limit,
+    };
+  }
+
+  @override
+  Future<void> clear() async {
+    _count = 0;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

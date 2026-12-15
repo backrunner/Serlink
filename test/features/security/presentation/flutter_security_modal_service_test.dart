@@ -23,6 +23,104 @@ void main() {
     hostId: 'host-1',
   );
 
+  testWidgets('unavailable approval UI is distinct from a user denial', (
+    tester,
+  ) async {
+    final service = FlutterSecurityModalService(
+      key: GlobalKey<NavigatorState>(),
+    );
+    await expectLater(
+      service.confirmAgentAccess(prompt),
+      throwsA(
+        isA<McpApprovalException>().having(
+          (e) => e.code,
+          'code',
+          'approval_unavailable',
+        ),
+      ),
+    );
+  });
+
+  testWidgets(
+    'snippet access and directory disclosure require the full dialog',
+    (tester) async {
+      final key = GlobalKey<NavigatorState>();
+      final notifications = _Notifications();
+      await tester.pumpWidget(_TestApp(navigatorKey: key));
+      final modal = FlutterSecurityModalService(
+        key: key,
+        notifications: notifications,
+      );
+      final request = modal.confirmOperation(
+        clientName: 'test-client',
+        action: AgentOperation.snippetRead,
+        details: 'echo test',
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Share the full snippet with the agent'),
+        findsOneWidget,
+      );
+      expect(find.text('echo test'), findsOneWidget);
+      expect(notifications.requests.single['directApproval'], isFalse);
+      await tester.tap(find.text('Deny'));
+      await tester.pumpAndSettle();
+      expect(await request, AgentAccessDecision.deny);
+      final upload = modal.confirmAgentUpload(
+        const AgentUploadPrompt(
+          clientName: 'test-client',
+          hostDisplayName: 'host',
+          localPath: '/local',
+          remotePath: '/remote',
+          sizeBytes: 5,
+          directoryFiles: ['.hidden', 'report'],
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('hidden files'), findsOneWidget);
+      expect(find.textContaining('.hidden'), findsOneWidget);
+      await tester.tap(find.text('Deny'));
+      await tester.pumpAndSettle();
+      expect(await upload, AgentAccessDecision.deny);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('upload expiry identifies the pre-transfer approval', (
+    tester,
+  ) async {
+    final key = GlobalKey<NavigatorState>();
+    final notifications = _Notifications();
+    await tester.pumpWidget(_TestApp(navigatorKey: key));
+    final service = FlutterSecurityModalService(
+      key: key,
+      notifications: notifications,
+      approvalTimeout: const Duration(seconds: 2),
+    );
+    final result = service.confirmAgentUpload(
+      const AgentUploadPrompt(
+        clientName: 'agent',
+        hostDisplayName: 'host',
+        localPath: '/tmp/source',
+        remotePath: '/tmp/target',
+        sizeBytes: 1,
+      ),
+    );
+    final expectation = expectLater(
+      result,
+      throwsA(
+        isA<McpApprovalException>()
+            .having((e) => e.code, 'code', 'approval_timeout')
+            .having((e) => e.reason, 'reason', 'upload_approval'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    await expectation;
+    expect(notifications.dismissed, hasLength(1));
+  });
+
   testWidgets('remembered client approval discloses scope and persistence', (
     tester,
   ) async {
@@ -177,11 +275,9 @@ void main() {
       final firstExpectation = expectLater(
         first,
         throwsA(
-          isA<McpApprovalException>().having(
-            (error) => error.code,
-            'code',
-            'approval_timeout',
-          ),
+          isA<McpApprovalException>()
+              .having((error) => error.code, 'code', 'approval_timeout')
+              .having((error) => error.reason, 'reason', 'command_approval'),
         ),
       );
       await tester.pumpAndSettle();
@@ -237,11 +333,9 @@ void main() {
     final expectation = expectLater(
       result,
       throwsA(
-        isA<McpApprovalException>().having(
-          (e) => e.code,
-          'code',
-          'approval_timeout',
-        ),
+        isA<McpApprovalException>()
+            .having((e) => e.code, 'code', 'approval_timeout')
+            .having((e) => e.reason, 'reason', 'client_access'),
       ),
     );
     await tester.pumpAndSettle();

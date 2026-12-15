@@ -6082,6 +6082,228 @@ abstract class AppLocalizations {
   /// **'Separate sh process · Working directory: {directory}'**
   String securityAgentCommandJobContext(String directory);
 
+  /// No description provided for @agentContinueUpload.
+  ///
+  /// In en, this message translates to:
+  /// **'Check existing remote bytes against this file and append only the missing bytes. The transfer stops if the prefix differs.'**
+  String get agentContinueUpload;
+
+  /// No description provided for @agentActivityTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Agent activity'**
+  String get agentActivityTitle;
+
+  /// No description provided for @agentActivityNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'This device encrypts tool status and job results. Activity excludes command text, output and paths.'**
+  String get agentActivityNotice;
+
+  /// No description provided for @agentActivityCommand.
+  ///
+  /// In en, this message translates to:
+  /// **'Command'**
+  String get agentActivityCommand;
+
+  /// No description provided for @agentActivityBatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Batch'**
+  String get agentActivityBatch;
+
+  /// No description provided for @agentActivityReturned.
+  ///
+  /// In en, this message translates to:
+  /// **'Response returned'**
+  String get agentActivityReturned;
+
+  /// No description provided for @agentActivityPartial.
+  ///
+  /// In en, this message translates to:
+  /// **'Partially queued'**
+  String get agentActivityPartial;
+
+  /// No description provided for @agentActivityDispatched.
+  ///
+  /// In en, this message translates to:
+  /// **'Dispatch ended'**
+  String get agentActivityDispatched;
+
+  /// No description provided for @agentActivityEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No activity yet'**
+  String get agentActivityEmpty;
+
+  /// No description provided for @agentActivityOlder.
+  ///
+  /// In en, this message translates to:
+  /// **'Older entries'**
+  String get agentActivityOlder;
+
+  /// No description provided for @agentActivityNewer.
+  ///
+  /// In en, this message translates to:
+  /// **'Newer entries'**
+  String get agentActivityNewer;
+
+  /// No description provided for @agentActivityClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear activity history'**
+  String get agentActivityClear;
+
+  /// No description provided for @agentActivityConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove local activity and saved job results? Active work and transfer history are kept.'**
+  String get agentActivityConfirm;
+
+  /// No description provided for @agentActivityUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Status unknown'**
+  String get agentActivityUnknown;
+
+  /// No description provided for @agentActivityExit.
+  ///
+  /// In en, this message translates to:
+  /// **'Exit code'**
+  String get agentActivityExit;
+
+  /// No description provided for @agentActivityIncomplete.
+  ///
+  /// In en, this message translates to:
+  /// **'Some activity may be missing.'**
+  String get agentActivityIncomplete;
+
+  /// No description provided for @agentOpSnippetList.
+  ///
+  /// In en, this message translates to:
+  /// **'Share snippet names and tags'**
+  String get agentOpSnippetList;
+
+  /// No description provided for @agentOpSnippetRead.
+  ///
+  /// In en, this message translates to:
+  /// **'Share the full snippet with the agent'**
+  String get agentOpSnippetRead;
+
+  /// No description provided for @agentOpSnippetCreate.
+  ///
+  /// In en, this message translates to:
+  /// **'Save a new snippet'**
+  String get agentOpSnippetCreate;
+
+  /// No description provided for @agentOpSnippetUpdate.
+  ///
+  /// In en, this message translates to:
+  /// **'Replace a snippet'**
+  String get agentOpSnippetUpdate;
+
+  /// No description provided for @agentOpSnippetDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete a snippet'**
+  String get agentOpSnippetDelete;
+
+  /// No description provided for @agentOpFileRead.
+  ///
+  /// In en, this message translates to:
+  /// **'Share remote text with the agent'**
+  String get agentOpFileRead;
+
+  /// No description provided for @agentOpFileWrite.
+  ///
+  /// In en, this message translates to:
+  /// **'Write text and replace any existing file'**
+  String get agentOpFileWrite;
+
+  /// No description provided for @agentOpFileMkdir.
+  ///
+  /// In en, this message translates to:
+  /// **'Create a remote directory'**
+  String get agentOpFileMkdir;
+
+  /// No description provided for @agentOpFileRename.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename or replace a remote file'**
+  String get agentOpFileRename;
+
+  /// No description provided for @agentOpFileChmod.
+  ///
+  /// In en, this message translates to:
+  /// **'Change remote permissions'**
+  String get agentOpFileChmod;
+
+  /// No description provided for @agentOpFileDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete a remote file'**
+  String get agentOpFileDelete;
+
+  /// No description provided for @agentOpFileRmdir.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove an empty remote directory'**
+  String get agentOpFileRmdir;
+
+  /// No description provided for @agentOpForward.
+  ///
+  /// In en, this message translates to:
+  /// **'Forward a local loopback port to this server'**
+  String get agentOpForward;
+
+  /// No description provided for @agentOpReconnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnect this session'**
+  String get agentOpReconnect;
+
+  /// No description provided for @agentScopeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Host access'**
+  String get agentScopeTitle;
+
+  /// No description provided for @agentScopeAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All current and future hosts'**
+  String get agentScopeAll;
+
+  /// No description provided for @agentScopeLimited.
+  ///
+  /// In en, this message translates to:
+  /// **'Selected hosts only'**
+  String get agentScopeLimited;
+
+  /// No description provided for @agentScopeNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving ends this agent’s control of current sessions and cancels its active work. Connections stay open.'**
+  String get agentScopeNotice;
+
+  /// No description provided for @agentOpBatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Review the command and target servers'**
+  String get agentOpBatch;
+
+  /// No description provided for @agentOpTree.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload this directory and all listed contents, including hidden files. Matching remote files will be replaced.'**
+  String get agentOpTree;
+
+  /// No description provided for @agentOpReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Review this one-time request in Serlink.'**
+  String get agentOpReview;
+
   /// No description provided for @securityAgentUploadTitle.
   ///
   /// In en, this message translates to:
@@ -6091,7 +6313,7 @@ abstract class AppLocalizations {
   /// No description provided for @securityAgentUploadBody.
   ///
   /// In en, this message translates to:
-  /// **'{clientName} wants to upload a local file to {hostName}.'**
+  /// **'{clientName} wants to upload local content to {hostName}.'**
   String securityAgentUploadBody(String clientName, String hostName);
 
   /// No description provided for @securityAgentUploadSource.

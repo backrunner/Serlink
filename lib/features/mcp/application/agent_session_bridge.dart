@@ -1,11 +1,11 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:convert';
+import 'dart:io';
 
-import 'package:uuid/uuid.dart';
-
+import 'package:cryptography/dart.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
+import 'package:uuid/uuid.dart';
 
 import '../../../app/app_dependencies.dart';
 import '../../../core/ids/entity_id.dart';
@@ -15,28 +15,40 @@ import '../../hosts/application/host_store.dart';
 import '../../hosts/domain/host.dart';
 import '../../security/application/security_modal_service.dart';
 import '../../sftp/application/sftp_connection.dart';
+import '../../sftp/domain/sftp_entry.dart';
+import '../../snippets/application/snippet_write_service.dart';
+import '../../snippets/domain/snippet.dart';
+import '../../ssh/application/ssh_session_service.dart';
 import '../../transfers/application/transfer_queue_controller.dart';
+import '../../transfers/domain/transfer_task.dart';
 import '../../vault/application/vault_service.dart';
 import '../../workspace/application/workspace_tab_controller.dart';
 import '../../workspace/domain/workspace_tab.dart';
-import '../data/command_risk_policy.dart';
 import '../data/command_output_store.dart';
-import '../../ssh/application/ssh_session_service.dart';
-import 'mcp_command_job.dart';
+import '../data/command_risk_policy.dart';
+import '../data/mcp_activity_store.dart';
 import '../domain/agent_grant.dart';
 import '../domain/agent_session.dart';
 import '../domain/command_risk.dart';
 import '../domain/command_task_scope.dart';
-import 'mcp_authorization_service.dart';
+import '../domain/mcp_tool_error.dart';
 import 'command_decision_guard.dart';
+import 'mcp_authorization_service.dart';
 import 'mcp_command_approval.dart';
-import 'mcp_host_visibility.dart';
+import 'mcp_command_job.dart';
 import 'mcp_download_storage.dart';
+import 'mcp_host_visibility.dart';
 import 'mcp_request_context.dart';
 
+part 'agent_transfers.dart';
+part 'agent_operations.dart';
+part 'agent_snippets.dart';
+part 'agent_batches.dart';
+part 'agent_history.dart';
+
 /// Error thrown by [AgentSessionBridge] with a machine-readable [code] such
-/// as `vault_locked` or `authorization_denied`; surfaced to MCP clients as
-/// `code: detail`.
+/// as `vault_locked` or `authorization_denied`. Only allowlisted reasons
+/// from [mcpToolError] are returned to clients.
 class McpBridgeException implements Exception {
   const McpBridgeException(this.code, [this.detail]);
 
@@ -62,6 +74,8 @@ class _AgentSessionEntry {
   bool hasUnsubmittedInput = false;
   int inputGeneration = 0;
   bool ordinaryCommandsAllowed = false;
+  ({int local, int remote})? forward;
+  bool forwardPending = false;
   CommandTaskScope? taskScope;
   ({bool isolatedShell, String? cwd})? taskScopeContext;
   ({
@@ -146,11 +160,18 @@ class AgentSessionBridge {
       }
     });
     _grantChanges = _authorization.watchGrants.listen((_) {
+      _batchRuns.removeWhere((_, run) {
+        if (_authorization.isValid(run.grant)) return false;
+        run.cancel();
+        return true;
+      });
       for (final entry in _sessions.values) {
         if (!_authorization.grants.any(
           (grant) => grant.grantId == entry.handle.grantId,
         )) {
           _discardCommandJobs(entry.handle.sessionId);
+          unawaited(_cancelTransfers(entry.handle.sessionId));
+          _releaseForward(entry);
         }
       }
     });
@@ -165,6 +186,9 @@ class AgentSessionBridge {
   final DateTime Function() _now;
   final Future<Directory> Function() _downloadDirectory;
   final Map<TransferTaskId, SessionId> _transfers = {};
+  final _retried = <TransferTaskId>{};
+  final _batchRuns = <String, _BatchRun>{};
+  Future<void> _snippetQueue = Future<void>.value();
   final _commandJobs = <String, McpCommandJob>{};
   final _terminalCaptures = <SessionId, CommandOutputStore>{};
   final _captureStarts = <SessionId, Future<CommandOutputStore>>{};
@@ -207,9 +231,24 @@ class AgentSessionBridge {
   }
 
   List<AgentSessionHandle> sessionsFor(String clientName) {
+    _requireUnlockedVault();
     return List.unmodifiable(
       _sessions.values
-          .where((entry) => entry.handle.clientName == clientName)
+          .where(
+            (entry) =>
+                entry.handle.clientName == clientName &&
+                _authorization
+                        .findValidGrant(
+                          clientName: clientName,
+                          hostId: entry.handle.hostId,
+                          now: _now(),
+                          sessionId: entry.handle.borrowed
+                              ? entry.handle.sessionId
+                              : null,
+                        )
+                        ?.grantId ==
+                    entry.handle.grantId,
+          )
           .map((entry) => entry.handle),
     );
   }
@@ -240,7 +279,15 @@ class AgentSessionBridge {
     }
     return [
       for (final host in hosts)
-        McpHostVisibility.describe(host, strict: strict),
+        if (grant.permits(host.id))
+          {
+            ...McpHostVisibility.describe(host, strict: strict),
+            if (!strict && grant.allowedHosts != null)
+              'jumpHostIds': [
+                for (final id in host.jumpHostIds)
+                  if (grant.permits(id)) id.value,
+              ],
+          },
     ];
   }
 
@@ -270,6 +317,7 @@ class AgentSessionBridge {
     if (!_authorization.isValid(grant)) {
       throw const McpBridgeException('authorization_required');
     }
+    request?.authorizedGrantId = grant.grantId;
     return grant;
   }
 
@@ -292,20 +340,21 @@ class AgentSessionBridge {
     return [
       for (final tab in workspace.tabs)
         for (final connection in _connectionsIn(tab))
-          {
-            'sessionId': connection.sessionId.value,
-            'tabId': tab.id.value,
-            'hostId': connection.hostId.value,
-            'displayName': names[connection.hostId] ?? 'Unknown host',
-            'kind': connection.kind.name,
-            'state': connection.state.name,
-            'controlledByThisClient':
-                _sessions[connection.sessionId]?.handle.clientName ==
-                clientName,
-            'attachable':
-                connection.state == SessionLifecycleState.connected &&
-                !_sessions.containsKey(connection.sessionId),
-          },
+          if (grant.permits(connection.hostId))
+            {
+              'sessionId': connection.sessionId.value,
+              'tabId': tab.id.value,
+              'hostId': connection.hostId.value,
+              'displayName': names[connection.hostId] ?? 'Unknown host',
+              'kind': connection.kind.name,
+              'state': connection.state.name,
+              'controlledByThisClient':
+                  _sessions[connection.sessionId]?.handle.clientName ==
+                  clientName,
+              'attachable':
+                  connection.state == SessionLifecycleState.connected &&
+                  !_sessions.containsKey(connection.sessionId),
+            },
     ];
   }
 
@@ -406,6 +455,9 @@ class AgentSessionBridge {
         grant) {
       throw const McpBridgeException('authorization_required');
     }
+    request?.authorizedGrantId = grant.grantId;
+    request?.authorizedHostId = host.id.value;
+    request?.authorizedSessionId = sessionId.value;
     if (_sessions.containsKey(sessionId)) {
       throw const McpBridgeException('session_in_use');
     }
@@ -493,6 +545,8 @@ class AgentSessionBridge {
         grant) {
       throw const McpBridgeException('authorization_denied');
     }
+    request?.authorizedGrantId = grant.grantId;
+    request?.authorizedHostId = hostId.value;
     final controller = _ref.read(workspaceTabControllerProvider.notifier);
     final tab = kind == AgentSessionKind.sftp
         ? controller.openSftp(host)
@@ -509,7 +563,7 @@ class AgentSessionBridge {
     if (tab == null || tab.hostId != hostId || sessionId == null) {
       throw const McpBridgeException(
         'connect_failed',
-        'workspace did not open the requested tab for the granted host',
+        'workspace.tab_unavailable',
       );
     }
     final tabId = tab.id;
@@ -631,6 +685,10 @@ class AgentSessionBridge {
           'name': entry.name,
           'path': entry.path,
           'type': entry.type.name,
+          if (entry.permissions != null)
+            'permissions': entry.permissions!.normalizedOctal,
+          if (entry.owner != null) 'owner': entry.owner,
+          if (entry.group != null) 'group': entry.group,
           'size': entry.size,
           'modifiedAt': entry.modifiedAt?.toUtc().toIso8601String(),
         },
@@ -643,6 +701,9 @@ class AgentSessionBridge {
     required String clientName,
     required SessionId sessionId,
     required String remotePath,
+    TransferItemKind itemKind = TransferItemKind.file,
+    TransferTaskId? previousTaskId,
+    SftpContinuation? continuation,
   }) async {
     _validateRemotePath(remotePath);
     final name = p.posix.basename(remotePath);
@@ -650,35 +711,54 @@ class AgentSessionBridge {
       throw const McpBridgeException('invalid_remote_path');
     }
     final entry = _requireAuthorizedSession(clientName, sessionId);
-    _requireSftp(clientName, sessionId);
+    final original = _requireSftp(clientName, sessionId);
+    final generation = _requireUnlockedVault().unlockGeneration;
     final root = await _downloadDirectory();
     _requireSftp(clientName, sessionId);
     await root.create(recursive: true);
     final directory = await root.createTemp('Serlink-');
     await LocalFileSecurity.preparePrivateDirectory(directory);
     final file = File(p.join(directory.path, name));
-    await LocalFileSecurity.restrictFile(file);
+    if (itemKind == TransferItemKind.file) {
+      await LocalFileSecurity.restrictFile(file);
+    } else {
+      await LocalFileSecurity.preparePrivateDirectory(Directory(file.path));
+    }
     final connection = _requireSftp(clientName, sessionId);
+    if (!identical(connection, original) ||
+        !identical(entry, _sessions[sessionId]) ||
+        _requireUnlockedVault().unlockGeneration != generation) {
+      throw const McpBridgeException('session_not_attached');
+    }
+    _checkPreviousTransfer(previousTaskId, entry);
     final taskId = _ref
         .read(transferQueueControllerProvider)
         .enqueueDownload(
+          itemKind: itemKind,
           connection: connection,
+          agentGrantId: entry.handle.grantId,
+          previousTaskId: previousTaskId,
+          continuation: continuation,
           sourceHostId: entry.handle.hostId,
           sourceMachineName: entry.hostDisplayName,
           remotePath: remotePath,
           localPath: file.path,
         );
+    _observeOutputLifecycle();
     _transfers[taskId] = sessionId;
     return {'taskId': taskId.value, 'localPath': file.path};
   }
 
-  /// Uploads one app-readable local file after explicit, per-transfer consent.
+  /// Uploads an approved snapshot of one local file or directory.
   /// The dialog discloses both paths and replacement of an existing target.
   Future<Map<String, Object?>> uploadSftp({
     required String clientName,
     required SessionId sessionId,
     required String localPath,
     required String remotePath,
+    TransferItemKind itemKind = TransferItemKind.file,
+    TransferTaskId? previousTaskId,
+    SftpContinuation? continuation,
   }) async {
     _validateRemotePath(remotePath);
     if (p.posix.basename(remotePath) == '/' ||
@@ -698,26 +778,19 @@ class AgentSessionBridge {
         throw const McpBridgeException('authorization_required');
       }
       if (!identical(
-        _requireSftp(clientName, sessionId, checkRequest: false),
-        connection,
-      )) {
+            _requireSftp(clientName, sessionId, checkRequest: false),
+            connection,
+          ) ||
+          !identical(_sessions[sessionId], entry)) {
         throw const McpBridgeException('session_not_attached');
       }
     }
 
     final request = McpRequestContext.current;
     request?.validate = validate;
-    late final String sourcePath;
-    late final FileStat sourceStat;
-    try {
-      sourcePath = await File(localPath).resolveSymbolicLinks();
-      sourceStat = await File(sourcePath).stat();
-      if (sourceStat.type != FileSystemEntityType.file) {
-        throw const McpBridgeException('local_file_required');
-      }
-    } on FileSystemException {
-      throw const McpBridgeException('local_file_unavailable');
-    }
+    _observeOutputLifecycle();
+    final source = await _UploadSource.inspect(localPath, itemKind, validate);
+    final sourcePath = source.path;
     validate();
     final decision = await _securityModalService.confirmAgentUpload(
       AgentUploadPrompt(
@@ -725,7 +798,14 @@ class AgentSessionBridge {
         hostDisplayName: entry.hostDisplayName,
         localPath: sourcePath,
         remotePath: remotePath,
-        sizeBytes: sourceStat.size,
+        sizeBytes: source.bytes,
+        continuation: continuation != null,
+        directoryFiles: itemKind == TransferItemKind.directory
+            ? [
+                for (final folder in source.folders) '$folder/',
+                ...source.files.keys,
+              ]
+            : null,
       ),
     );
     request?.checkActive();
@@ -733,33 +813,33 @@ class AgentSessionBridge {
     if (decision != AgentAccessDecision.allow) {
       throw const McpBridgeException('upload_denied');
     }
-    // Recheck the disclosed source after the user has reviewed the request.
-    late final String currentPath;
-    late final FileStat current;
+    final snapshot = await source.freeze(() {
+      validate();
+      request?.checkActive();
+    });
+    final TransferTaskId taskId;
     try {
-      currentPath = await File(localPath).resolveSymbolicLinks();
-      current = await File(sourcePath).stat();
-    } on FileSystemException {
-      throw const McpBridgeException('local_file_changed');
+      validate();
+      request?.checkActive();
+      _checkPreviousTransfer(previousTaskId, entry);
+      taskId = _ref
+          .read(transferQueueControllerProvider)
+          .enqueueUpload(
+            connection: connection,
+            agentGrantId: entry.handle.grantId,
+            previousTaskId: previousTaskId,
+            continuation: continuation,
+            sourceHostId: entry.handle.hostId,
+            sourceMachineName: entry.hostDisplayName,
+            localPath: sourcePath,
+            remotePath: remotePath,
+            itemKind: itemKind,
+            snapshot: snapshot,
+          );
+    } on Object {
+      await snapshot.dispose();
+      rethrow;
     }
-    if (currentPath != sourcePath ||
-        current.type != FileSystemEntityType.file ||
-        current.size != sourceStat.size ||
-        current.modified != sourceStat.modified ||
-        current.changed != sourceStat.changed) {
-      throw const McpBridgeException('local_file_changed');
-    }
-    validate();
-    request?.checkActive();
-    final taskId = _ref
-        .read(transferQueueControllerProvider)
-        .enqueueUpload(
-          connection: connection,
-          sourceHostId: entry.handle.hostId,
-          sourceMachineName: entry.hostDisplayName,
-          localPath: sourcePath,
-          remotePath: remotePath,
-        );
     _transfers[taskId] = sessionId;
     return {
       'taskId': taskId.value,
@@ -779,11 +859,22 @@ class AgentSessionBridge {
     }
     final task = _ref.read(transferQueueControllerProvider).state.byId(taskId);
     if (task == null) throw const McpBridgeException('transfer_not_found');
+    return _transferDetails(task);
+  }
+
+  Map<String, Object?> _transferDetails(TransferTask task) {
     return {
       'taskId': task.id.value,
       'state': task.state.name,
       'localPath': task.localPath,
       'remotePath': task.remotePath,
+      'direction': task.direction.name,
+      'itemKind': task.itemKind.name,
+      'previousTaskId': ?task.previousTaskId?.value,
+      'resumedFromBytes': ?task.resumedFromBytes,
+      'createdAt': task.createdAt.toUtc().toIso8601String(),
+      'bytesPerSecond': task.bytesPerSecond,
+      'etaMs': task.eta?.inMilliseconds,
       'transferredBytes': task.transferredBytes,
       'totalBytes': task.totalBytes,
       if (task.failure != null) 'error': task.failure!.code,
@@ -815,10 +906,28 @@ class AgentSessionBridge {
     required SessionId sessionId,
     required String command,
     Duration timeout = const Duration(seconds: 10),
+  }) async =>
+      (await _terminalCommand(
+            clientName: clientName,
+            sessionId: sessionId,
+            command: command,
+            timeout: timeout,
+          ))['screen']!
+          as String;
+
+  Future<Map<String, Object?>> _terminalCommand({
+    required String clientName,
+    required SessionId sessionId,
+    required String command,
+    required Duration timeout,
+    int? maxChars,
   }) async {
     final entry = _requireAuthorizedSession(clientName, sessionId);
     final generation = entry.inputGeneration;
     return _serializeInput(entry, () async {
+      final capture = maxChars == null
+          ? null
+          : await _captureOutput(clientName, sessionId);
       if (entry.inputGeneration != generation) {
         throw const McpBridgeException(
           'command_blocked',
@@ -834,6 +943,7 @@ class AgentSessionBridge {
       );
       await _validateBeforeSend(permit);
       _validateExecutionState(clientName, sessionId, entry, permit, generation);
+      final cursor = capture?.length;
       final sent = _ref
           .read(workspaceRuntimeRegistryProvider)
           .sendTerminalInput(sessionId, '$command\r');
@@ -842,7 +952,22 @@ class AgentSessionBridge {
       }
       entry.hasUnsubmittedInput = false;
       await _waitForOutputSettled(sessionId, timeout: timeout);
-      return _readScreenText(sessionId, lines: execOutputLines);
+      _requireAuthorizedSession(clientName, sessionId);
+      final screen = _readScreenText(sessionId, lines: execOutputLines);
+      if (cursor == null || maxChars == null) return {'screen': screen};
+      final page = await readOutput(
+        clientName: clientName,
+        sessionId: sessionId,
+        cursor: cursor,
+        maxChars: maxChars,
+      );
+      return {
+        ...page,
+        'screen': screen,
+        'mode': 'terminal',
+        'completionKnown': false,
+        'note': 'Quiet output is not proof of completion. Continue reading with nextCursor; use mode=job for exit status.',
+      };
     });
   }
 
@@ -906,27 +1031,13 @@ class AgentSessionBridge {
     Duration timeout = const Duration(seconds: 10),
     int maxChars = CommandOutputStore.pageSize,
   }) async {
-    final capture = await _captureOutput(clientName, sessionId);
-    final cursor = capture.length;
-    final screen = await exec(
+    return _terminalCommand(
       clientName: clientName,
       sessionId: sessionId,
       command: command,
       timeout: timeout,
-    );
-    final page = await readOutput(
-      clientName: clientName,
-      sessionId: sessionId,
-      cursor: cursor,
       maxChars: maxChars,
     );
-    return {
-      ...page,
-      'screen': screen,
-      'mode': 'terminal',
-      'completionKnown': false,
-      'note': 'Quiet output is not proof of completion. Continue reading with nextCursor; use mode=job for exit status.',
-    };
   }
 
   Future<Map<String, Object?>> readOutput({
@@ -988,6 +1099,27 @@ class AgentSessionBridge {
     Duration wait = const Duration(seconds: 1),
     int maxChars = CommandOutputStore.pageSize,
   }) async {
+    return _startJob(
+      clientName: clientName,
+      sessionId: sessionId,
+      command: command,
+      cwd: cwd,
+      wait: wait,
+      maxChars: maxChars,
+    );
+  }
+
+  Future<Map<String, Object?>> _startJob({
+    String? batchId,
+    CommandSnippet? snippet,
+    void Function(McpCommandJob job)? accepted,
+    required String clientName,
+    required SessionId sessionId,
+    required String command,
+    String? cwd,
+    Duration wait = const Duration(seconds: 1),
+    int maxChars = CommandOutputStore.pageSize,
+  }) async {
     final entry = _requireAuthorizedSession(clientName, sessionId);
     final generation = entry.inputGeneration;
     final epoch = _outputEpoch;
@@ -998,7 +1130,9 @@ class AgentSessionBridge {
             cwd.isEmpty)) {
       throw const McpBridgeException('invalid_working_directory');
     }
-    return _serializeInput(entry, () async {
+    // Reserve only while opening. An accepted job owns its slot and
+    // lifetime independently of the caller waiting for the first page.
+    final commandId = await _serializeInput(entry, () async {
       _requireAuthorizedSession(clientName, sessionId);
       _requireConnectedPane(sessionId);
       final service = _ref.read(sshSessionServiceProvider);
@@ -1021,6 +1155,7 @@ class AgentSessionBridge {
           entry: entry,
           command: command,
           isolatedShell: true,
+          forceConfirm: snippet?.confirmBeforeRun ?? false,
           cwd: cwd,
         );
         output = await CommandOutputStore.create();
@@ -1074,11 +1209,49 @@ class AgentSessionBridge {
           process: process,
           output: output,
           commandBytes: utf8.encode(command).length,
+          privateSource: snippet != null,
           cwd: cwd,
           display: (text) => registry.writeTerminal(sessionId, text),
         );
+        final receipt = <String, Object?>{
+          'commandId': job.id,
+          'hostId': entry.handle.hostId.value,
+          'sessionId': sessionId.value,
+          'startedAt': job.startedAt.toIso8601String(),
+          'batchId': ?batchId,
+          if (snippet != null) 'snippetId': snippet.id.value,
+        };
+        final tracked = job;
+        Future<void> persist({bool initial = false}) => _saveReceipt(
+          client: clientName,
+          grantId: entry.handle.grantId,
+          id: tracked.id,
+          kind: 'command',
+          generation: permit.vaultGeneration,
+          initial: initial,
+          details: {
+            ...receipt,
+            if (initial) 'state': 'unknown' else ..._commandOutcome(tracked),
+          },
+        );
+        await persist(initial: true);
+        if (snippet != null) {
+          await _checkedSnippet(snippet.id, _revision(snippet));
+        }
+        _validateExecutionState(
+          clientName,
+          sessionId,
+          entry,
+          permit,
+          generation,
+        );
+        if (_disposed || epoch != _outputEpoch) {
+          throw const McpBridgeException('command_start_cancelled');
+        }
         _commandJobs[job.id] = job;
-        final preview = command.length <= 2048
+        final preview = snippet != null
+            ? '[Snippet ${snippet.id.value}]'
+            : command.length <= 2048
             ? command
             : '${command.substring(0, 1024)}\n…\n${command.substring(command.length - 512)}';
         registry.writeTerminal(
@@ -1088,6 +1261,10 @@ class AgentSessionBridge {
         job.start(
           command,
           validateInput: () {
+            _validatePolicyGenerations(
+              permit.approvalGeneration,
+              permit.modelGeneration,
+            );
             if (_disposed ||
                 epoch != _outputEpoch ||
                 _requireUnlockedVault().unlockGeneration !=
@@ -1098,16 +1275,11 @@ class AgentSessionBridge {
                 )) {
               throw const McpBridgeException('authorization_required');
             }
-            McpRequestContext.current?.checkActive();
           },
         );
-        return await commandStatus(
-          clientName: clientName,
-          sessionId: sessionId,
-          commandId: job.id,
-          maxChars: maxChars,
-          wait: wait,
-        );
+        unawaited(job.settled.then((_) => persist()));
+        accepted?.call(job);
+        return job.id;
       } on Object catch (error) {
         if (job != null) {
           _commandJobs.remove(job.id);
@@ -1124,6 +1296,13 @@ class AgentSessionBridge {
         _pendingCommandJobs--;
       }
     });
+    return commandStatus(
+      clientName: clientName,
+      sessionId: sessionId,
+      commandId: commandId,
+      maxChars: maxChars,
+      wait: wait,
+    );
   }
 
   List<Map<String, Object?>> listCommands({
@@ -1162,6 +1341,9 @@ class AgentSessionBridge {
     final job = _commandJobs[commandId];
     if (job == null || job.sessionId != sessionId) {
       throw const McpBridgeException('command_not_found');
+    }
+    if (commandSource && job.privateSource) {
+      throw const McpBridgeException('snippet_source_private');
     }
     McpRequestContext.current?.checkActive();
     try {
@@ -1237,7 +1419,18 @@ class AgentSessionBridge {
     }
   }
 
+  /// Invalidate all work owned by the agent server on stop or vault lock.
   void cancelAllCommandJobs() {
+    if (!_disposed) {
+      unawaited(_cancelTransfers());
+      for (final entry in _sessions.values) {
+        _releaseForward(entry);
+      }
+    }
+    for (final run in _batchRuns.values) {
+      run.cancel();
+    }
+    _batchRuns.clear();
     _outputEpoch++;
     for (final sessionId in _terminalCaptures.keys.toList()) {
       _discardCommandJobs(sessionId);
@@ -1398,20 +1591,16 @@ class AgentSessionBridge {
         existing.handle.clientName != clientName) {
       throw const McpBridgeException('authorization_required');
     }
-    for (final taskId
-        in _transfers.entries
-            .where((entry) => entry.value == sessionId)
-            .map((entry) => entry.key)
-            .toList()) {
-      await _ref.read(transferQueueControllerProvider).cancel(taskId);
-      _transfers.remove(taskId);
-    }
     _discardCommandJobs(sessionId);
     final entry = _sessions.remove(sessionId);
-    if (entry == null) {
-      return;
-    }
+    if (entry == null) return;
     _emitSessions();
+    await _cancelTransfers(sessionId);
+    if (entry.forward != null) {
+      await _ref
+          .read(sshSessionServiceProvider)
+          .stopLocalForward(sessionId: sessionId);
+    }
     if (entry.handle.borrowed || keepConnection) return;
     _closeWorkspaceSession(entry.tabId, sessionId);
   }
@@ -1443,9 +1632,33 @@ class AgentSessionBridge {
   /// user closed the tab manually). Emits a session-list change when
   /// anything was removed.
   void reconcileWithWorkspace(WorkspaceState workspace) {
-    if (_pruneStaleHandles(workspace)) {
-      _emitSessions();
+    var changed = _pruneStaleHandles(workspace);
+    for (final tab in workspace.tabs) {
+      for (final connection in _connectionsIn(tab)) {
+        final entry = _sessions[connection.sessionId];
+        if (entry == null) continue;
+        final state = switch (connection.state) {
+          SessionLifecycleState.connected => AgentSessionState.connected,
+          SessionLifecycleState.failed => AgentSessionState.failed,
+          SessionLifecycleState.idle ||
+          SessionLifecycleState.disconnected ||
+          SessionLifecycleState.disconnecting => AgentSessionState.disconnected,
+          _ => AgentSessionState.connecting,
+        };
+        if (entry.handle.state == state) continue;
+        entry.handle = entry.handle.copyWith(state: state);
+        // Reconnection must not carry forward shell-specific permissions.
+        if (state != AgentSessionState.connected) {
+          entry.forward = null;
+          entry.inputGeneration++;
+          entry.ordinaryCommandsAllowed = false;
+          entry.taskScope = null;
+          entry.hasUnsubmittedInput = false;
+        }
+        changed = true;
+      }
     }
+    if (changed) _emitSessions();
   }
 
   bool _pruneStaleHandles(WorkspaceState workspace) {
@@ -1456,6 +1669,8 @@ class AgentSessionBridge {
     ];
     for (final sessionId in stale) {
       _discardCommandJobs(sessionId);
+      unawaited(_cancelTransfers(sessionId));
+      _releaseForward(_sessions[sessionId]!);
       _sessions.remove(sessionId);
     }
     return stale.isNotEmpty;
@@ -1519,6 +1734,10 @@ class AgentSessionBridge {
     if (grant == null || grant.grantId != entry.handle.grantId) {
       throw const McpBridgeException('authorization_required');
     }
+    final request = McpRequestContext.current;
+    request?.authorizedGrantId = grant.grantId;
+    request?.authorizedHostId = entry.handle.hostId.value;
+    request?.authorizedSessionId = entry.handle.sessionId.value;
     return entry;
   }
 
@@ -1566,6 +1785,7 @@ class AgentSessionBridge {
     required String command,
     bool rawInput = false,
     bool isolatedShell = false,
+    bool forceConfirm = false,
     String? cwd,
   }) async {
     final request = McpRequestContext.current;
@@ -1664,7 +1884,7 @@ class AgentSessionBridge {
     }
     // Session grants waive only ordinary approval. Hard blocks, fresh model
     // judgments and dangerous-command confirmation always run first.
-    final ordinary = assessment.level == CommandRiskLevel.safe;
+    final ordinary = !forceConfirm && assessment.level == CommandRiskLevel.safe;
     // A project grant may cover known ordinary file writes, never deletion,
     // opaque evaluation, system changes, or any hard block. The model already
     // assessed this exact source above, even when a task grant is remembered.
@@ -1724,23 +1944,40 @@ class AgentSessionBridge {
     while (true) {
       McpRequestContext.current?.checkActive();
       validate?.call();
+      final failure = _paneFailure(tabId, sessionId);
+      if (failure == 'ssh_agent.sign_timed_out') {
+        throw const McpApprovalException(
+          'approval_timeout',
+          reason: 'ssh_agent.sign_timed_out',
+        );
+      }
+      if (failure != null) {
+        throw McpBridgeException(
+          'connect_failed',
+          mcpConnectionReason(failure),
+        );
+      }
       if (kind == AgentSessionKind.sftp
           ? registry.sftpFor(sessionId) != null
           : registry.hasAttachedTerminal(sessionId)) {
         return;
       }
-      final failure = _paneFailure(tabId, sessionId);
-      if (failure != null) {
-        throw McpBridgeException('connect_failed', failure);
-      }
       if (!_now().isBefore(deadline)) {
+        if (_ref
+            .read(workspaceTabControllerProvider.notifier)
+            .isAgentSigningPending(sessionId)) {
+          throw const McpApprovalException(
+            'approval_timeout',
+            reason: 'ssh_agent.sign_timed_out',
+          );
+        }
         throw const McpBridgeException('connect_timeout');
       }
       await Future<void>.delayed(attachPollInterval);
     }
   }
 
-  /// Returns a failure description when the tab's pane can no longer attach.
+  /// Never forward a workspace message or diagnostic to MCP.
   String? _paneFailure(WorkspaceTabId tabId, SessionId sessionId) {
     for (final tab in _ref.read(workspaceTabControllerProvider).tabs) {
       if (tab.id != tabId) {
@@ -1749,15 +1986,16 @@ class AgentSessionBridge {
       final content = tab.content;
       if (content is SftpTabContent && content.sessionId == sessionId) {
         if (tab.lifecycle == SessionLifecycleState.failed) {
-          return tab.failure?.message ?? 'connection failed';
+          return tab.failure?.code ?? 'connection.failed';
         }
-        if (tab.lifecycle == SessionLifecycleState.disconnected) {
-          return 'connection closed before the SFTP session attached';
+        if (tab.lifecycle == SessionLifecycleState.disconnected ||
+            tab.lifecycle == SessionLifecycleState.disconnecting) {
+          return 'session.disconnected';
         }
         return null;
       }
       if (content is! TerminalTabContent) {
-        return 'workspace tab is no longer a terminal';
+        return 'workspace.pane_closed';
       }
       for (final pane in content.panes) {
         if (pane.sessionId != sessionId) {
@@ -1765,11 +2003,11 @@ class AgentSessionBridge {
         }
         switch (pane.lifecycle) {
           case SessionLifecycleState.failed:
-            return pane.failure?.message ?? 'connection failed';
+            return pane.failure?.code ?? 'connection.failed';
           case SessionLifecycleState.idle:
           case SessionLifecycleState.disconnected:
           case SessionLifecycleState.disconnecting:
-            return 'connection closed before the agent session attached';
+            return 'session.disconnected';
           case SessionLifecycleState.resolvingProfile:
           case SessionLifecycleState.connecting:
           case SessionLifecycleState.verifyingHostKey:
@@ -1779,9 +2017,9 @@ class AgentSessionBridge {
             return null;
         }
       }
-      return 'terminal pane for the agent session disappeared';
+      return 'workspace.pane_closed';
     }
-    return 'workspace tab for the agent session disappeared';
+    return 'workspace.tab_closed';
   }
 
   Future<void> _waitForOutputSettled(

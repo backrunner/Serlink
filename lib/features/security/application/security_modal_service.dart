@@ -79,6 +79,8 @@ class AgentUploadPrompt {
     required this.localPath,
     required this.remotePath,
     required this.sizeBytes,
+    this.directoryFiles,
+    this.continuation = false,
   });
 
   final String clientName;
@@ -86,6 +88,8 @@ class AgentUploadPrompt {
   final String localPath;
   final String remotePath;
   final int sizeBytes;
+  final List<String>? directoryFiles;
+  final bool continuation;
 }
 
 class ExportPreview {
@@ -111,4 +115,32 @@ abstract interface class SecurityModalService {
   Future<AgentAccessDecision> confirmAgentAccess(AgentAccessPrompt prompt);
   Future<AgentCommandDecision> confirmAgentCommand(AgentCommandPrompt prompt);
   Future<AgentAccessDecision> confirmAgentUpload(AgentUploadPrompt prompt);
+}
+
+/// Dedicated full-dialog consent for actions outside terminal execution.
+/// A modal service without this capability must fail closed.
+enum AgentOperation {
+  batch,
+  snippetList,
+  snippetRead,
+  snippetCreate,
+  snippetUpdate,
+  snippetDelete,
+  fileRead,
+  fileWrite,
+  fileMkdir,
+  fileRename,
+  fileChmod,
+  fileDelete,
+  fileRmdir,
+  forward,
+  reconnect,
+}
+
+abstract interface class AgentOperationApproval {
+  Future<AgentAccessDecision> confirmOperation({
+    required String clientName,
+    required AgentOperation action,
+    required String details,
+  });
 }

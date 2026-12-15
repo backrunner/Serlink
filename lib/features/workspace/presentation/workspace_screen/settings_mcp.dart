@@ -193,6 +193,23 @@ class _McpManagerDialogState extends ConsumerState<_McpManagerDialog>
             ],
             const SizedBox(height: 18),
             _buildGrantsGroup(l10n, grants, hostNames),
+            if (ref.watch(mcpActivityStoreProvider) case final store?) ...[
+              const SizedBox(height: 18),
+              _McpCard(
+                children: [
+                  _McpListItem(
+                    icon: Icons.history,
+                    title: l10n.agentActivityTitle,
+                    subtitle: l10n.agentActivityNotice,
+                    action: _SettingsTextButton(
+                      key: const ValueKey('settings-mcp-activity'),
+                      onPressed: () => _showMcpActivity(context, ref, store),
+                      child: Text(l10n.settingsManageAction),
+                    ),
+                  ),
+                ],
+              ),
+            ],
             const SizedBox(height: 18),
             _buildSessionsGroup(l10n, sessions, hostNames),
             const SizedBox(height: 4),
@@ -740,18 +757,39 @@ class _McpManagerDialogState extends ConsumerState<_McpManagerDialog>
                   icon: Icons.verified_user_outlined,
                   title: grants[index].clientName,
                   subtitle: grants[index].clientWide
-                      ? l10n.settingsMcpRememberedClient
-                      : '${grants[index].isDiscovery ? l10n.settingsMcpDiscoveryGrant : _mcpHostLabel(hostNames, grants[index].hostId!)} · '
-                            '${grants[index].sessionId == null ? '' : '${l10n.settingsMcpExistingConnectionGrant} · '}'
-                            '${l10n.settingsMcpGrantExpiry}',
-                  action: _SettingsTextButton(
-                    key: ValueKey(
-                      'settings-mcp-grant-revoke-${grants[index].grantId}',
-                    ),
-                    onPressed: () => unawaited(
-                      _revokeAgentGrant(ref, grants[index].grantId),
-                    ),
-                    child: Text(l10n.settingsMcpRevokeAction),
+                      ? grants[index].allowedHosts == null
+                            ? l10n.settingsMcpRememberedClient
+                            : '${l10n.agentScopeLimited} (${grants[index].allowedHosts!.length})'
+                      : l10n.joinMetadata([
+                          grants[index].isDiscovery
+                              ? l10n.settingsMcpDiscoveryGrant
+                              : _mcpHostLabel(hostNames, grants[index].hostId!),
+                          if (grants[index].sessionId != null)
+                            l10n.settingsMcpExistingConnectionGrant,
+                          l10n.settingsMcpGrantExpiry,
+                        ]),
+                  action: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (grants[index].clientWide)
+                        _SettingsTextButton(
+                          key: ValueKey(
+                            'settings-mcp-host-scope-${grants[index].grantId}',
+                          ),
+                          onPressed: () =>
+                              unawaited(_editAgentHosts(ref, grants[index])),
+                          child: Text(l10n.agentScopeTitle),
+                        ),
+                      _SettingsTextButton(
+                        key: ValueKey(
+                          'settings-mcp-grant-revoke-${grants[index].grantId}',
+                        ),
+                        onPressed: () => unawaited(
+                          _revokeAgentGrant(ref, grants[index].grantId),
+                        ),
+                        child: Text(l10n.settingsMcpRevokeAction),
+                      ),
+                    ],
                   ),
                 ),
               ],
@@ -986,7 +1024,7 @@ class _McpListItem extends StatelessWidget {
               const SizedBox(height: 2),
               Text(
                 subtitle,
-                maxLines: 1,
+                maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.bodySmall
                     ?.copyWith(color: t.textSecondary),
@@ -1114,6 +1152,173 @@ Future<void> _closeAgentSession(WidgetRef ref, SessionId sessionId) async {
     await ref.read(agentSessionBridgeProvider).closeSession(sessionId);
   } on Object {
     // The session may already be gone; the list refresh reflects that.
+  }
+}
+
+Future<void> _editAgentHosts(WidgetRef ref, AgentGrant grant) async {
+  final context = ref.context;
+  final l10n = context.l10n;
+  var all = grant.allowedHosts == null;
+  var query = '';
+  final selected = <HostId>{...?grant.allowedHosts};
+  final snapshot = ref.read(vaultSessionControllerProvider).value;
+  if (snapshot == null || snapshot.vaultState != VaultState.unlocked) {
+    _showSnackBar(context, l10n.settingsMcpAuthorizationUnavailable);
+    return;
+  }
+  final saved = await showSerlinkDialog<bool>(
+    context: context,
+    builder: (context) => StatefulBuilder(
+      builder: (context, update) => Consumer(
+        builder: (context, dialogRef, _) {
+          final current = dialogRef.watch(vaultSessionControllerProvider).value;
+          final unlocked =
+              current?.vaultState == VaultState.unlocked &&
+              current?.unlockGeneration == snapshot.unlockGeneration;
+          final hosts = unlocked
+              ? dialogRef
+                    .watch(hostSummariesProvider(snapshot.unlockGeneration))
+                    .value
+              : null;
+          final matches = filterHostSummaries(hosts ?? const [], query);
+          return SerlinkDialog(
+            maxWidth: _adaptiveDialogWidth(context, 480),
+            title: Text('${l10n.agentScopeTitle} (${grant.clientName})'),
+            content: hosts == null
+                ? Text(l10n.settingsMcpAuthorizationUnavailable)
+                : SerlinkScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        SerlinkCheckboxListTile(
+                          value: all,
+                          onChanged: (value) => update(() {
+                            all = value ?? false;
+                            query = '';
+                          }),
+                          title: Text(l10n.agentScopeAll),
+                        ),
+                        if (!all) ...[
+                          const SizedBox(height: 10),
+                          Text(
+                            '${l10n.agentScopeLimited} (${selected.length})',
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                          if (hosts.length > 4) ...[
+                            const SizedBox(height: 8),
+                            SerlinkTextField(
+                              key: const ValueKey('mcp-scope-filter'),
+                              autocorrect: false,
+                              enableSuggestions: false,
+                              textInputAction: TextInputAction.search,
+                              onChanged: (text) => update(() => query = text),
+                              decoration: InputDecoration(
+                                hintText: l10n.searchHostsPlaceholder,
+                                prefixIcon: const Icon(Icons.search, size: 18),
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 8),
+                          if (matches.isEmpty)
+                            Text(
+                              hosts.isEmpty
+                                  ? l10n.hostsEmptyTitle
+                                  : l10n.hostsNoMatchesTitle,
+                            )
+                          else
+                            ConstrainedBox(
+                              constraints: BoxConstraints(
+                                maxHeight: math.min(
+                                  300.0,
+                                  MediaQuery.sizeOf(context).height * .36,
+                                ),
+                              ),
+                              child: ListView.builder(
+                                key: ValueKey('mcp-scope-list-$query'),
+                                primary: false,
+                                shrinkWrap: true,
+                                padding: EdgeInsets.zero,
+                                itemCount: matches.length,
+                                itemBuilder: (context, index) {
+                                  final host = matches[index];
+                                  final address = host.username.isEmpty
+                                      ? '${host.hostname}:${host.port}'
+                                      : '${host.username}@${host.hostname}:${host.port}';
+                                  return SerlinkCheckboxListTile(
+                                    key: ValueKey(
+                                      'mcp-scope-host-${host.id.value}',
+                                    ),
+                                    contentPadding: const EdgeInsets.symmetric(
+                                      vertical: 6,
+                                    ),
+                                    value: selected.contains(host.id),
+                                    onChanged: (value) => update(() {
+                                      if (value == true) {
+                                        selected.add(host.id);
+                                      } else {
+                                        selected.remove(host.id);
+                                      }
+                                    }),
+                                    title: Text(
+                                      host.displayName,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    subtitle: Text(
+                                      address,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                        ],
+                        const SizedBox(height: 14),
+                        Text(
+                          l10n.agentScopeNotice,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                  ),
+            actions: [
+              SerlinkTextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: Text(l10n.cancelAction),
+              ),
+              SerlinkFilledButton(
+                onPressed: hosts == null
+                    ? null
+                    : () => Navigator.pop(context, true),
+                child: Text(l10n.saveAction),
+              ),
+            ],
+          );
+        },
+      ),
+    ),
+  );
+  if (saved != true || !context.mounted) return;
+  final vault = ref.read(vaultSessionControllerProvider).value;
+  if (vault?.vaultState != VaultState.unlocked ||
+      vault?.unlockGeneration != snapshot.unlockGeneration) {
+    return;
+  }
+  final service = ref.read(mcpAuthorizationServiceProvider);
+  final bridge = ref.read(agentSessionBridgeProvider);
+  try {
+    await service.setHostAccess(grant.grantId, all ? null : selected);
+    for (final entry in bridge.sessions.where(
+      (s) => s.grantId == grant.grantId,
+    )) {
+      await bridge.closeSession(entry.sessionId, keepConnection: true);
+    }
+  } on Object {
+    if (context.mounted) {
+      _showSnackBar(context, l10n.settingsMcpAuthorizationUnavailable);
+    }
   }
 }
 

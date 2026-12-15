@@ -14,6 +14,7 @@ class McpCommandJob {
     required this.process,
     required this.output,
     required this.commandBytes,
+    this.privateSource = false,
     required this.cwd,
     required this.display,
   });
@@ -23,6 +24,7 @@ class McpCommandJob {
   final SshCommandProcess process;
   final CommandOutputStore output;
   final int commandBytes;
+  final bool privateSource;
   final String? cwd;
   final void Function(String) display;
   final startedAt = DateTime.now().toUtc();
@@ -36,9 +38,11 @@ class McpCommandJob {
   String? _command;
   Completer<void> _changed = Completer<void>();
   Future<void>? _completion;
+  final _released = Completer<void>();
+  Future<void> get settled => Future.any([_completion!, _released.future]);
 
   void start(String command, {required void Function() validateInput}) {
-    _command = command;
+    if (!privateSource) _command = command;
     final stdout = _consume(process.stdout);
     final stderr = _consume(process.stderr);
     final input = _send(command, validateInput);
@@ -217,6 +221,7 @@ class McpCommandJob {
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
+    _released.complete();
     await cancel();
     try {
       await process.close().timeout(const Duration(seconds: 2));

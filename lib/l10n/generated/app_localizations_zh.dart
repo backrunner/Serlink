@@ -3282,11 +3282,122 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get agentContinueUpload => '将比对远端已有内容与本地文件，只追加缺失的部分。内容不一致时停止续传。';
+
+  @override
+  String get agentActivityTitle => '代理活动';
+
+  @override
+  String get agentActivityNotice => '本机加密保存工具调用状态和任务结果，不记录命令正文、输出或路径。';
+
+  @override
+  String get agentActivityCommand => '命令';
+
+  @override
+  String get agentActivityBatch => '批量任务';
+
+  @override
+  String get agentActivityReturned => '已返回响应';
+
+  @override
+  String get agentActivityPartial => '部分已入队';
+
+  @override
+  String get agentActivityDispatched => '分发结束';
+
+  @override
+  String get agentActivityEmpty => '暂无活动';
+
+  @override
+  String get agentActivityOlder => '更早的记录';
+
+  @override
+  String get agentActivityNewer => '更新的记录';
+
+  @override
+  String get agentActivityClear => '清除活动记录';
+
+  @override
+  String get agentActivityConfirm => '要删除本机的活动记录和已保存的任务结果吗？运行中的任务和传输历史会保留。';
+
+  @override
+  String get agentActivityUnknown => '结果未知';
+
+  @override
+  String get agentActivityExit => '退出码';
+
+  @override
+  String get agentActivityIncomplete => '部分活动记录可能缺失。';
+
+  @override
+  String get agentOpSnippetList => '共享片段名称与标签';
+
+  @override
+  String get agentOpSnippetRead => '向代理共享片段全文';
+
+  @override
+  String get agentOpSnippetCreate => '新增片段';
+
+  @override
+  String get agentOpSnippetUpdate => '替换片段';
+
+  @override
+  String get agentOpSnippetDelete => '删除片段';
+
+  @override
+  String get agentOpFileRead => '向代理共享远程文件内容';
+
+  @override
+  String get agentOpFileWrite => '写入文本并覆盖已有文件';
+
+  @override
+  String get agentOpFileMkdir => '创建远程目录';
+
+  @override
+  String get agentOpFileRename => '重命名或替换远程文件';
+
+  @override
+  String get agentOpFileChmod => '修改远程权限';
+
+  @override
+  String get agentOpFileDelete => '删除远程文件';
+
+  @override
+  String get agentOpFileRmdir => '删除远程空目录';
+
+  @override
+  String get agentOpForward => '将本机回环端口转发到此服务器';
+
+  @override
+  String get agentOpReconnect => '重新连接此会话';
+
+  @override
+  String get agentScopeTitle => '主机范围';
+
+  @override
+  String get agentScopeAll => '所有现有和新增的主机';
+
+  @override
+  String get agentScopeLimited => '仅限选定主机';
+
+  @override
+  String get agentScopeNotice => '保存后将收回该代理对现有会话的控制权，并取消进行中的任务。连接将保持打开。';
+
+  @override
+  String get agentOpBatch => '检查批量命令与目标服务器';
+
+  @override
+  String get agentOpTree => '将上传此目录及列出的全部内容，包含隐藏文件。同名远程文件将被覆盖。';
+
+  @override
+  String get agentOpReview => '请在 Serlink 中检查此单次请求。';
+
+  @override
   String get securityAgentUploadTitle => '代理上传请求';
 
   @override
   String securityAgentUploadBody(String clientName, String hostName) {
-    return '$clientName 希望将本地文件上传到 $hostName。';
+    return '$clientName 希望将本地内容上传到 $hostName。';
   }
 
   @override

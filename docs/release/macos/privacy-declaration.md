@@ -45,10 +45,15 @@ data flows and accounts it actually covers.
 - The API key is stored locally and transmitted to TypeSafe for authentication.
   It is excluded from vault sync, backups and diagnostic logs. Local storage
   does not mean the key is never transmitted.
-- MCP discovery requires separate revocable consent. Existing connections need
-  their own grant, including existing history. External agents may send shared
-  content onward under their configuration and provider policies. Those agents
-  are configured by the user and are separate from Serlink's TypeSafe request.
+- MCP client consent covers discovery and both new and existing terminal and
+  SFTP connections, including existing terminal history. It persists locally
+  across restarts. The user can restrict host access or revoke the grant.
+  External agents may send shared information to their own providers.
+- Local encrypted activity details can include client names, operation names,
+  identifiers, timestamps, tool status and job outcomes. This history is
+  excluded from sync. It contains no command source, output or paths.
+  Separate transfer history contains paths. The same grant is required to
+  query previous activity and same-host transfers through MCP.
 
 ## Before submission
 

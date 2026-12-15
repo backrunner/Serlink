@@ -49,22 +49,21 @@ Ctrl-C remains available. These checks are not a shell sandbox or a safety guara
 
 ## Approve and revoke
 
-Unlock the vault before opening a host session. The first client/host request needs your approval. Risky commands can require further confirmation and some destructive patterns are blocked; these checks are not a complete safety guarantee.
+Unlock the vault first. The initial client approval covers discovery and new or existing terminal and SFTP sessions on all hosts, including existing terminal history. Serlink remembers the grant on this device across restarts. Restrict hosts or revoke the grant in **Settings → MCP / Agent access → Manage**. Session control and command permissions end when the app quits.
 
-Grants are held in memory and expire when the app quits. Revoke them and close agent sessions in **Settings → Agent access**. An execution response is settled screen text, not a verified process exit code; long-running commands may need a longer timeout.
+Strict host privacy limits host listings to names and IDs. Other settings can expose addresses, usernames, tags, paths and connection options. Startup commands and stored credentials are excluded from discovery. Remote output and snippets may contain sensitive data.
 
+## Snippets and command results
 
-## Discovery, existing connections and downloads
+Use `serlink_list_snippets` to find a snippet and its revision. Reading or changing its contents requires approval. Running it with `serlink_run_snippet` applies the command checks and the snippet’s confirmation setting.
 
-Host and active-connection discovery require explicit data-sharing consent. Strict
-host privacy limits hosts to names and IDs; ordinary discovery also includes
-addresses, usernames and connection settings. Startup commands and stored
-credential records are excluded. Discovery does not grant terminal or file access.
+For reliable exit status use `serlink_exec` with `mode: "job"`. Check `serlink_command_status` for completion, errors and the exit code. Terminal silence cannot confirm success. After restart, `serlink_history` can find saved job and batch results under the same grant. If a result is missing or unknown, verify the remote state before taking further action. Live output and process control cannot be restored. View or clear local activity under **Agent activity**.
 
-Borrowing an existing connection requires a separate consent for that connection,
-including its existing terminal buffer and future output. A grant for opening new
-sessions does not cover existing connections. Access notifications open the full
-in-app disclosure; short command confirmations can still allow one execution.
+## Transfers and downloads
+
+Keep SFTP open until the task completes. Resume a paused task with `serlink_transfer_resume`. After restart, reopen the same host and use `serlink_list_transfers` with `includeHistory: true`. Only request a new attempt explicitly. For failed or canceled regular files, `serlink_transfer_continue` verifies existing data, while `serlink_transfer_retry` starts from zero. Both create a new task ID.
+
+Uploads require fresh approval and continuation reads back the remote prefix for comparison. Download continuation requires the trusted SHA-256 of the entire file. It preserves the partial download and verifies a new copy. Stop on a mismatch.
 
 Mac App Store MCP downloads stage in app-private storage. Use **Export** in
 Transfers to save a completed file through the native Save panel. Direct builds

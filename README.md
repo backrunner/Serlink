@@ -45,7 +45,7 @@ move between servers often and want their connection data to stay private.
 | Hosts and credentials | Host profiles, password identities, private keys, OpenSSH certificates, known-host verification, jump hosts, tags, and OpenSSH config import/export. |
 | Private vault | Encrypted Drift/SQLite storage, recovery keys, encrypted backups, secure-storage secrets, biometric unlock where available, and background privacy controls. |
 | Encrypted sync | WebDAV sync, private CloudKit sync on Apple platforms, device records, conflict review, tombstones, remote repair, TLS diagnostics, and certificate pinning. |
-| MCP server | Standalone stdio helper (`cli/serlink_mcp.dart`) so MCP clients such as Claude Code can run remote terminal commands and SFTP transfers through the local desktop app. |
+| MCP server | Authorized agents can manage SSH jobs, snippets, SFTP transfers and saved results through the local desktop app. See the [MCP guide](docs/mcp_agent.md). |
 | Daily workflow | Command snippets, transfer history, redacted diagnostics, and app localization for English, Simplified Chinese, and Japanese. |
 
 ## Platform Snapshot

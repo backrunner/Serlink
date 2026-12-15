@@ -1,15 +1,21 @@
 part of '../workspace_screen.dart';
 
-Future<void> _showCreateHostGroupDialog(BuildContext context) {
-  return showSerlinkFormDialog<void>(
-    context: context,
-    barrierDismissible: false,
-    builder: (context) => const _HostGroupDialog(),
+SerlinkMenuAction _newHostGroupAction(BuildContext context, {HostId? hostId}) {
+  return SerlinkMenuAction(
+    label: context.l10n.hostGroupNew,
+    icon: Icons.create_new_folder_outlined,
+    onPressed: () => showSerlinkFormDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => _HostGroupDialog(hostId: hostId),
+    ),
   );
 }
 
 class _HostGroupDialog extends ConsumerStatefulWidget {
-  const _HostGroupDialog();
+  const _HostGroupDialog({required this.hostId});
+
+  final HostId? hostId;
 
   @override
   ConsumerState<_HostGroupDialog> createState() => _HostGroupDialogState();
@@ -55,16 +61,23 @@ class _HostGroupDialogState extends ConsumerState<_HostGroupDialog> {
         });
         return;
       }
-      await groups.save(name);
-      if (!mounted) return;
-      ref.invalidate(hostGroupNamesProvider);
-      ref.read(_workspaceSearchQueryProvider.notifier).clear();
-      Navigator.of(context).pop();
+      if (widget.hostId case final hostId?) {
+        // Moving the host also persists the new group.
+        await _moveHostToGroup(ref, hostId, name);
+      } else {
+        await groups.save(name);
+        if (!mounted) return;
+        ref.invalidate(hostGroupNamesProvider);
+        ref.read(_workspaceSearchQueryProvider.notifier).clear();
+      }
+      if (mounted) Navigator.of(context).pop();
     } on Object {
       if (mounted) {
         setState(() {
           _saving = false;
-          _error = l10n.hostGroupSaveFailed;
+          _error = widget.hostId == null
+              ? l10n.hostGroupSaveFailed
+              : l10n.hostGroupMoveFailed;
         });
       }
     }

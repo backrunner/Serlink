@@ -189,6 +189,7 @@ class _HostRow extends StatelessWidget {
           label: l10n.hostGroupAddToMenu,
           icon: Icons.drive_file_move_outlined,
           children: [
+            _newHostGroupAction(context, hostId: host.id),
             for (final group in groupNames)
               SerlinkMenuAction(
                 label: group,

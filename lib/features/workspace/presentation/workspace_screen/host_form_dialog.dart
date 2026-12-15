@@ -5,14 +5,18 @@ enum _HostAuthInputMode { password, privateKey, sshAgent, savedOrNone }
 enum _HostFormMode { add, edit, duplicate }
 
 class _HostFormDialog extends ConsumerStatefulWidget {
-  const _HostFormDialog({this.host, this.mode = _HostFormMode.add})
-    : assert(
-        mode == _HostFormMode.add || host != null,
-        'Editing or duplicating a host requires a source host.',
-      );
+  const _HostFormDialog({
+    this.host,
+    this.mode = _HostFormMode.add,
+    this.initialGroupId,
+  }) : assert(
+         mode == _HostFormMode.add || host != null,
+         'Editing or duplicating a host requires a source host.',
+       );
 
   final HostSummary? host;
   final _HostFormMode mode;
+  final String? initialGroupId;
 
   @override
   ConsumerState<_HostFormDialog> createState() => _HostFormDialogState();
@@ -103,6 +107,7 @@ class _HostFormDialogState extends ConsumerState<_HostFormDialog> {
     super.initState();
     final host = widget.host;
     if (host == null) {
+      _selectedGroup = widget.initialGroupId;
       return;
     }
     _authMode = _HostAuthInputMode.savedOrNone;
@@ -564,6 +569,7 @@ class _HostFormDialogState extends ConsumerState<_HostFormDialog> {
         fallbackToShell: _remoteSessionFallbackToShell,
       );
       final jumpHostIds = _selectedJumpHostIds.toList(growable: false);
+      final groupId = _resolveGroupId();
       if (widget.mode == _HostFormMode.edit && host != null) {
         await service.updateHostMetadata(
           HostMetadataDraft(
@@ -581,7 +587,7 @@ class _HostFormDialogState extends ConsumerState<_HostFormDialog> {
             portForwarding: portForwarding,
             connectionSettings: connectionSettings,
             remoteSessionSettings: remoteSessionSettings,
-            groupId: _resolveGroupId(),
+            groupId: groupId,
             writeBackToSshConfig: _writeBackToSshConfig,
           ),
         );
@@ -602,7 +608,7 @@ class _HostFormDialogState extends ConsumerState<_HostFormDialog> {
             portForwarding: portForwarding,
             connectionSettings: connectionSettings,
             remoteSessionSettings: remoteSessionSettings,
-            groupId: _resolveGroupId(),
+            groupId: groupId,
             writeBackToSshConfig: _writeBackToSshConfig,
           ),
         );
@@ -621,7 +627,7 @@ class _HostFormDialogState extends ConsumerState<_HostFormDialog> {
             portForwarding: portForwarding,
             connectionSettings: connectionSettings,
             remoteSessionSettings: remoteSessionSettings,
-            groupId: _resolveGroupId(),
+            groupId: groupId,
             writeBackToSshConfig: _writeBackToSshConfig,
           ),
         );
@@ -641,7 +647,7 @@ class _HostFormDialogState extends ConsumerState<_HostFormDialog> {
             portForwarding: portForwarding,
             connectionSettings: connectionSettings,
             remoteSessionSettings: remoteSessionSettings,
-            groupId: _resolveGroupId(),
+            groupId: groupId,
             writeBackToSshConfig: _writeBackToSshConfig,
           ),
         );
@@ -664,7 +670,7 @@ class _HostFormDialogState extends ConsumerState<_HostFormDialog> {
             portForwarding: portForwarding,
             connectionSettings: connectionSettings,
             remoteSessionSettings: remoteSessionSettings,
-            groupId: _resolveGroupId(),
+            groupId: groupId,
             writeBackToSshConfig: _writeBackToSshConfig,
           ),
         );
@@ -683,15 +689,17 @@ class _HostFormDialogState extends ConsumerState<_HostFormDialog> {
             portForwarding: portForwarding,
             connectionSettings: connectionSettings,
             remoteSessionSettings: remoteSessionSettings,
-            groupId: _resolveGroupId(),
+            groupId: groupId,
             writeBackToSshConfig: _writeBackToSshConfig,
           ),
         );
       }
+      if (!mounted) return;
       ref.invalidate(hostSummariesProvider);
-      if (mounted) {
-        Navigator.of(context).pop();
+      if (widget.mode == _HostFormMode.add) {
+        ref.read(_collapsedHostGroupsProvider.notifier).expand(groupId ?? '');
       }
+      Navigator.of(context).pop();
     } on IdentityWriteException catch (error) {
       if (mounted) {
         setState(() {

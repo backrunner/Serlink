@@ -743,7 +743,7 @@
   "hostAddCredentialAction": "認証情報を追加",
   "credentialLoadingSecretSemantics": "認証情報のシークレットを読み込み中",
   "credentialNameLabel": "認証情報名",
-  "credentialUsernameHintLabel": "ユーザー名ヒント",
+  "credentialUsernameHintLabel": "ユーザー名",
   "credentialPasswordLabel": "パスワード",
   "credentialKeyboardResponsesLabel": "キーボード応答",
   "credentialKeyboardResponsesHelper": "1 行に 1 つの応答を入力します。",

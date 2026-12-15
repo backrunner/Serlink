@@ -743,7 +743,7 @@
   "hostAddCredentialAction": "添加凭据",
   "credentialLoadingSecretSemantics": "正在加载凭据机密",
   "credentialNameLabel": "凭据名称",
-  "credentialUsernameHintLabel": "用户名提示",
+  "credentialUsernameHintLabel": "用户名",
   "credentialPasswordLabel": "密码",
   "credentialKeyboardResponsesLabel": "键盘交互响应",
   "credentialKeyboardResponsesHelper": "每行一个响应。",

@@ -4561,7 +4561,7 @@ abstract class AppLocalizations {
   /// No description provided for @credentialUsernameHintLabel.
   ///
   /// In en, this message translates to:
-  /// **'Username hint'**
+  /// **'Username'**
   String get credentialUsernameHintLabel;
 
   /// No description provided for @credentialPasswordLabel.

@@ -1281,7 +1281,7 @@
   "hostAddCredentialAction": "Add credential",
   "credentialLoadingSecretSemantics": "Loading credential secret",
   "credentialNameLabel": "Credential name",
-  "credentialUsernameHintLabel": "Username hint",
+  "credentialUsernameHintLabel": "Username",
   "credentialPasswordLabel": "Password",
   "credentialKeyboardResponsesLabel": "Keyboard responses",
   "credentialKeyboardResponsesHelper": "One response per line.",

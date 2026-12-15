@@ -2394,7 +2394,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get credentialNameLabel => '凭据名称';
 
   @override
-  String get credentialUsernameHintLabel => '用户名提示';
+  String get credentialUsernameHintLabel => '用户名';
 
   @override
   String get credentialPasswordLabel => '密码';

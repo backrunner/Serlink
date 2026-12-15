@@ -43,6 +43,7 @@ class _CollapsedHostGroupsController extends Notifier<Set<String>> {
   }
 
   void expand(String groupKey) {
+    if (!state.contains(groupKey)) return;
     state = {...state}..remove(groupKey);
   }
 }
@@ -233,13 +234,7 @@ class _HostsSurface extends ConsumerWidget {
                   child: SerlinkContextMenu(
                     key: const ValueKey('hosts-background-menu'),
                     enabled: !mobile,
-                    actions: [
-                      SerlinkMenuAction(
-                        label: l10n.hostGroupNew,
-                        icon: Icons.create_new_folder_outlined,
-                        onPressed: () => _showCreateHostGroupDialog(context),
-                      ),
-                    ],
+                    actions: [_newHostGroupAction(context)],
                     child: AnimatedSwitcher(
                       duration: contentChangeDuration,
                       switchInCurve: Curves.easeOutCubic,
@@ -306,6 +301,18 @@ class _HostsSurface extends ConsumerWidget {
       },
     );
   }
+}
+
+Future<void> _moveHostToGroup(
+  WidgetRef ref,
+  HostId hostId,
+  String? groupId,
+) async {
+  await ref.read(hostWriteServiceProvider).moveHostToGroup(hostId, groupId);
+  if (!ref.context.mounted) return;
+  ref.invalidate(hostSummariesProvider);
+  ref.invalidate(hostGroupNamesProvider);
+  ref.read(_collapsedHostGroupsProvider.notifier).expand(groupId ?? '');
 }
 
 class _HostList extends ConsumerStatefulWidget {
@@ -590,13 +597,7 @@ class _HostListState extends ConsumerState<_HostList>
 
   Future<void> _moveHost(HostSummary host, String? groupId) async {
     try {
-      await ref
-          .read(hostWriteServiceProvider)
-          .moveHostToGroup(host.id, groupId);
-      if (!mounted) return;
-      ref.invalidate(hostSummariesProvider);
-      ref.invalidate(hostGroupNamesProvider);
-      ref.read(_collapsedHostGroupsProvider.notifier).expand(groupId ?? '');
+      await _moveHostToGroup(ref, host.id, groupId);
     } on Object {
       if (mounted) _showSnackBar(context, context.l10n.hostGroupMoveFailed);
     }
@@ -776,23 +777,34 @@ class _HostGroupHeader extends StatelessWidget {
       ),
     );
     if (onDrop == null) return header;
-    return DragTarget<HostSummary>(
-      onWillAcceptWithDetails: (details) =>
-          details.data.groupId != entry.groupId,
-      onAcceptWithDetails: (details) => onDrop!(details.data),
-      builder: (context, candidates, rejected) => AnimatedContainer(
-        key: ValueKey('host-group-drop-${entry.groupId ?? ''}'),
-        duration: const Duration(milliseconds: 120),
-        decoration: BoxDecoration(
-          color: candidates.isEmpty
-              ? Colors.transparent
-              : t.accentPrimary.withValues(alpha: 0.14),
-          borderRadius: SerlinkRadii.control,
-          border: Border.all(
-            color: candidates.isEmpty ? Colors.transparent : t.accentPrimary,
-          ),
+    return SerlinkContextMenu(
+      actions: [
+        SerlinkMenuAction(
+          label: context.l10n.hostsAddAction,
+          icon: Icons.add,
+          onPressed: () =>
+              _showAddHostDialog(context, initialGroupId: entry.groupId),
         ),
-        child: header,
+        _newHostGroupAction(context),
+      ],
+      builder: (context, active) => DragTarget<HostSummary>(
+        onWillAcceptWithDetails: (details) =>
+            details.data.groupId != entry.groupId,
+        onAcceptWithDetails: (details) => onDrop!(details.data),
+        builder: (context, candidates, rejected) => AnimatedContainer(
+          key: ValueKey('host-group-drop-${entry.groupId ?? ''}'),
+          duration: const Duration(milliseconds: 120),
+          decoration: BoxDecoration(
+            color: active || candidates.isNotEmpty
+                ? t.accentPrimary.withValues(alpha: 0.14)
+                : Colors.transparent,
+            borderRadius: SerlinkRadii.control,
+            border: Border.all(
+              color: candidates.isEmpty ? Colors.transparent : t.accentPrimary,
+            ),
+          ),
+          child: header,
+        ),
       ),
     );
   }
@@ -834,11 +846,14 @@ class _HostListChangeTransition extends StatelessWidget {
   }
 }
 
-Future<void> _showAddHostDialog(BuildContext context) {
+Future<void> _showAddHostDialog(
+  BuildContext context, {
+  String? initialGroupId,
+}) {
   return showSerlinkFormDialog<void>(
     context: context,
     barrierDismissible: false,
-    builder: (context) => const _HostFormDialog(),
+    builder: (context) => _HostFormDialog(initialGroupId: initialGroupId),
   );
 }
 

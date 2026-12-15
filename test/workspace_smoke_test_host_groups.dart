@@ -88,6 +88,7 @@ void _hostGroupTests() {
     await openBastionMenu();
     await tester.tap(find.text('Add to group…'));
     await tester.pumpAndSettle();
+    expect(find.text('New group…'), findsOneWidget);
     expect(option('Empty Group'), findsOneWidget);
     expect(option('Staging'), findsOneWidget);
     expect(option('Ungrouped'), findsOneWidget);
@@ -132,6 +133,133 @@ void _hostGroupTests() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('host context menu creates the first group for the chosen host', (
+    tester,
+  ) async {
+    final hosts = _MemoryHostRepository();
+    for (final name in ['Bastion', 'Worker']) {
+      await hosts.save(
+        _hostConfig(
+          id: name,
+          displayName: name,
+          hostname: '${name.toLowerCase()}.internal',
+          createdAt: DateTime.utc(2026),
+        ),
+      );
+    }
+    await _pumpLockedVaultApp(tester, hostRepository: hosts);
+    await _submitVaultPassphrase(tester, 'correct horse battery staple');
+    await tester.pumpAndSettle();
+    final groups = ProviderScope.containerOf(
+      tester.element(find.byType(SerlinkApp)),
+    ).read(hostGroupRepositoryProvider);
+
+    Future<void> openNewGroup() async {
+      await _openHostContextMenu(tester, 'Bastion');
+      await tester.tap(find.text('Add to group…'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('New group…'));
+      await tester.pumpAndSettle();
+    }
+
+    final field = find.byKey(const ValueKey('host-group-name-field'));
+    await openNewGroup();
+    await tester.enterText(field, 'Discarded');
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(await groups.list(), isEmpty);
+    expect(hosts.hosts.map((host) => host.groupId), everyElement(isNull));
+
+    await openNewGroup();
+    await tester.enterText(field, '  Production  ');
+    await tester.tap(find.byKey(const ValueKey('host-group-create-button')));
+    await _pumpUntilFound(tester, find.text('Production'));
+    await tester.pumpAndSettle();
+    expect(field, findsNothing);
+    expect(await groups.list(), ['Production']);
+    expect((await hosts.read(HostId('Bastion')))!.groupId, 'Production');
+    expect((await hosts.read(HostId('Worker')))!.groupId, isNull);
+    _expectTextVerticalOrder(tester, [
+      'Production',
+      'Bastion',
+      'Ungrouped',
+      'Worker',
+    ]);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'host group context menu adds a host to the selected collapsed group',
+    (tester) async {
+      final hosts = _MemoryHostRepository();
+      await _pumpLockedVaultApp(
+        tester,
+        hostRepository: hosts,
+        capabilities: const PlatformCapabilities(
+          operatingSystem: 'macos',
+          targetPlatform: TargetPlatform.macOS,
+        ),
+      );
+      await _submitVaultPassphrase(tester, 'correct horse battery staple');
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(SerlinkApp)),
+      );
+      await container.read(hostGroupRepositoryProvider).save('Production');
+      container.invalidate(hostGroupNamesProvider);
+      await _pumpUntilFound(tester, find.text('Production'));
+      await tester.pumpAndSettle();
+
+      final select = find.byKey(const ValueKey('host-group-select'));
+      Future<void> addFromGroup(String label, String expectedGroup) async {
+        await tester.tap(find.text(label), buttons: kSecondaryMouseButton);
+        await tester.pumpAndSettle();
+        expect(find.text('New group…'), findsOneWidget);
+        await tester.tap(find.text('Add Host'));
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<SerlinkSelect<String>>(select).value,
+          expectedGroup,
+        );
+      }
+
+      await addFromGroup('Ungrouped', '');
+      await tester.tap(select);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Production').hitTestable());
+      await tester.pumpAndSettle();
+      expect(tester.widget<SerlinkSelect<String>>(select).value, 'Production');
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(hosts.hosts, isEmpty);
+
+      await tester.tap(find.text('Production'));
+      await tester.pumpAndSettle();
+      await addFromGroup('Production', 'Production');
+      await tester.enterText(
+        find.byKey(const ValueKey('host-hostname-field')),
+        'bastion.internal',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('host-username-field')),
+        'ops',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('host-password-field')),
+        'server-password',
+      );
+      await tester.tap(find.byKey(const ValueKey('host-save-button')));
+      await _pumpUntil(tester, () => hosts.hosts.isNotEmpty);
+      await tester.pumpAndSettle();
+      expect(hosts.hosts.single.groupId, 'Production');
+      _expectTextVerticalOrder(tester, [
+        'Production',
+        'bastion.internal',
+        'Ungrouped',
+      ]);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'host group drag scrolls at both edges and reaches offscreen groups',

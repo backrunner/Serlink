@@ -2427,7 +2427,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get credentialNameLabel => '認証情報名';
 
   @override
-  String get credentialUsernameHintLabel => 'ユーザー名ヒント';
+  String get credentialUsernameHintLabel => 'ユーザー名';
 
   @override
   String get credentialPasswordLabel => 'パスワード';

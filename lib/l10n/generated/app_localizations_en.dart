@@ -2579,7 +2579,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get credentialNameLabel => 'Credential name';
 
   @override
-  String get credentialUsernameHintLabel => 'Username hint';
+  String get credentialUsernameHintLabel => 'Username';
 
   @override
   String get credentialPasswordLabel => 'Password';

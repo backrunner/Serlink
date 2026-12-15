@@ -12,13 +12,23 @@ void main() {
     final lockFile = File(p.join(tempDir.path, 'nested', 'profile.lock'));
 
     final lock = AppProfileLock.acquire(lockFile);
-    expect(lock.path, lockFile.path);
-    expect(await lockFile.exists(), isTrue);
+    try {
+      expect(lock.path, lockFile.path);
+      expect(await lockFile.exists(), isTrue);
+      // Windows enforces the lock even for another handle in this process.
+      if (Platform.isWindows) {
+        await expectLater(
+          lockFile.readAsString(),
+          throwsA(isA<FileSystemException>()),
+        );
+      }
+    } finally {
+      await lock.release();
+    }
+
     final contents = await lockFile.readAsString();
     expect(contents, contains('pid=$pid'));
     expect(contents, contains('lockedAt='));
-
-    await lock.release();
 
     final reacquired = AppProfileLock.acquire(lockFile);
     await reacquired.release();

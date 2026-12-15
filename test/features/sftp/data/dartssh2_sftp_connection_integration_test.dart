@@ -60,6 +60,20 @@ Future<void> _exerciseBatchedDownload(
       remotePath: remote,
     ),
   );
+  var checks = 0;
+  expect(
+    await connection.sha256(remote, () => checks++),
+    '1873887da67560ac533b212299c64f42421d197e67f687e0ab10c53f426f4465',
+  );
+  expect(checks, greaterThan(0));
+  if (await connection.supportsAtomicRename) {
+    final stage = p.posix.join(runRoot, 'stage.txt');
+    final published = p.posix.join(runRoot, 'published.txt');
+    await connection.writeTextFile(published, 'old');
+    await connection.writeTextFile(stage, 'new');
+    await connection.rename(stage, published);
+    expect((await connection.readTextPreview(published)).text, 'new');
+  }
   final target = File(p.join(directory.path, 'target.bin'));
   final done = Completer<void>();
   var paused = false;

@@ -27,6 +27,13 @@ final transferQueueStateProvider = StreamProvider<TransferQueueState>((ref) {
   return ref.watch(transferQueueControllerProvider).watchState();
 });
 
+/// Optional private input owned by this queue. Only the disclosed source
+/// path is persisted. A retry must acquire a new snapshot and approval.
+typedef TransferUploadSnapshot = ({
+  String path,
+  Future<void> Function() dispose,
+});
+
 class TransferQueueController {
   TransferQueueController({
     this.maxConcurrentTransfers = 2,
@@ -62,12 +69,20 @@ class TransferQueueController {
 
   TransferQueueState get state => _state;
 
+  Stream<TransferQueueState> get changes => _stateController.stream;
+
   Stream<TransferQueueState> watchState() async* {
     yield _state;
     yield* _stateController.stream;
   }
 
-  Future<void> restorePersistedTasks() async {
+  Future<void>? _restoring;
+  Future<void> restorePersistedTasks() {
+    if (_restoreStarted) return _restoring ?? Future.value();
+    return _restoring = _restore();
+  }
+
+  Future<void> _restore() async {
     if (_restoreStarted || _disposed) {
       return;
     }
@@ -103,8 +118,12 @@ class TransferQueueController {
   }
 
   TransferTaskId enqueueUpload({
+    TransferUploadSnapshot? snapshot,
     required SftpConnection connection,
     TransferItemKind itemKind = TransferItemKind.file,
+    String? agentGrantId,
+    TransferTaskId? previousTaskId,
+    SftpContinuation? continuation,
     HostId? sourceHostId,
     String? sourceMachineName,
     required String localPath,
@@ -113,7 +132,11 @@ class TransferQueueController {
     return _enqueue(
       connection: connection,
       direction: TransferDirection.upload,
+      snapshot: snapshot,
       itemKind: itemKind,
+      agentGrantId: agentGrantId,
+      previousTaskId: previousTaskId,
+      continuation: continuation,
       sourceHostId: sourceHostId,
       sourceMachineName: sourceMachineName,
       localPath: localPath,
@@ -124,6 +147,9 @@ class TransferQueueController {
   TransferTaskId enqueueDownload({
     required SftpConnection connection,
     TransferItemKind itemKind = TransferItemKind.file,
+    String? agentGrantId,
+    TransferTaskId? previousTaskId,
+    SftpContinuation? continuation,
     HostId? sourceHostId,
     String? sourceMachineName,
     required String remotePath,
@@ -133,6 +159,9 @@ class TransferQueueController {
       connection: connection,
       direction: TransferDirection.download,
       itemKind: itemKind,
+      agentGrantId: agentGrantId,
+      previousTaskId: previousTaskId,
+      continuation: continuation,
       sourceHostId: sourceHostId,
       sourceMachineName: sourceMachineName,
       localPath: localPath,
@@ -165,8 +194,11 @@ class TransferQueueController {
     if (task == null || _isTerminal(task.state)) {
       return;
     }
-    await _subscriptions.remove(taskId)?.cancel();
+    // Mark queued work before the first suspension. Cancelling an active
+    // sibling can otherwise free a slot and dispatch this task during teardown.
     _removeQueuedOperation(taskId);
+    final subscription = _subscriptions.remove(taskId);
+    if (subscription != null) await subscription.cancel();
     _replaceTask(
       task.copyWith(state: TransferState.canceled, completedAt: _now().toUtc()),
     );
@@ -181,7 +213,7 @@ class TransferQueueController {
       return;
     }
     await _subscriptions.remove(taskId)?.cancel();
-    _operations.removeWhere((operation) => operation.task.id == taskId);
+    _forgetOperation(taskId);
     _setState(
       TransferQueueState(
         tasks: [
@@ -206,6 +238,9 @@ class TransferQueueController {
     _restoreGeneration += 1;
     final subscriptions = _subscriptions.values.toList();
     _subscriptions.clear();
+    for (final operation in _operations) {
+      operation.release();
+    }
     _operations.clear();
     _setState(const TransferQueueState(tasks: []));
     final persistence = _clearPersistedTasks();
@@ -263,6 +298,9 @@ class TransferQueueController {
     _disposed = true;
     final subscriptions = _subscriptions.values.toList();
     _subscriptions.clear();
+    for (final operation in _operations) {
+      operation.release();
+    }
     _operations.clear();
     for (final subscription in subscriptions) {
       await subscription.cancel();
@@ -280,9 +318,13 @@ class TransferQueueController {
   }
 
   TransferTaskId _enqueue({
+    TransferUploadSnapshot? snapshot,
     required SftpConnection connection,
     required TransferDirection direction,
     required TransferItemKind itemKind,
+    String? agentGrantId,
+    TransferTaskId? previousTaskId,
+    SftpContinuation? continuation,
     HostId? sourceHostId,
     String? sourceMachineName,
     required String localPath,
@@ -293,6 +335,8 @@ class TransferQueueController {
       id: TransferTaskId(_uuid.v4()),
       direction: direction,
       itemKind: itemKind,
+      agentGrantId: agentGrantId,
+      previousTaskId: previousTaskId,
       sourceHostId: sourceHostId,
       sourceMachineName: _normalizedSourceMachineName(sourceMachineName),
       localPath: localPath,
@@ -301,7 +345,14 @@ class TransferQueueController {
       transferredBytes: 0,
       createdAt: now,
     );
-    _operations.add(_TransferOperation(connection: connection, task: task));
+    _operations.add(
+      _TransferOperation(
+        connection: connection,
+        task: task,
+        snapshot: snapshot,
+        continuation: continuation,
+      ),
+    );
     _setState(TransferQueueState(tasks: [..._state.tasks, task]));
     _persistTask(task);
     _pump();
@@ -352,20 +403,29 @@ class TransferQueueController {
     _replaceTask(task);
 
     try {
-      final stream = switch (task.direction) {
-        TransferDirection.upload => operation.connection.upload(
-          taskId: task.id,
-          itemKind: task.itemKind,
-          localPath: task.localPath,
-          remotePath: task.remotePath,
-        ),
-        TransferDirection.download => operation.connection.download(
-          taskId: task.id,
-          itemKind: task.itemKind,
-          remotePath: task.remotePath,
-          localPath: task.localPath,
-        ),
-      };
+      final partial = operation.continuation;
+      final stream = partial != null
+          ? (operation.connection as SftpResumable).continueFile(
+              taskId: task.id,
+              direction: task.direction,
+              continuation: partial,
+              localPath: operation.snapshot?.path ?? task.localPath,
+              remotePath: task.remotePath,
+            )
+          : switch (task.direction) {
+              TransferDirection.upload => operation.connection.upload(
+                taskId: task.id,
+                itemKind: task.itemKind,
+                localPath: operation.snapshot?.path ?? task.localPath,
+                remotePath: task.remotePath,
+              ),
+              TransferDirection.download => operation.connection.download(
+                taskId: task.id,
+                itemKind: task.itemKind,
+                remotePath: task.remotePath,
+                localPath: task.localPath,
+              ),
+            };
 
       _subscriptions[task.id] = stream.listen(
         (progress) => _handleProgress(task.id, progress),
@@ -424,9 +484,10 @@ class TransferQueueController {
     final now = _now().toUtc();
     final startedAt = task.startedAt ?? task.createdAt;
     final elapsedSeconds = now.difference(startedAt).inMilliseconds / 1000;
+    final offset = progress.resumedFromBytes ?? task.resumedFromBytes ?? 0;
     final bytesPerSecond = elapsedSeconds <= 0
         ? task.bytesPerSecond
-        : progress.transferredBytes / elapsedSeconds;
+        : (progress.transferredBytes - offset) / elapsedSeconds;
     final remainingBytes = progress.totalBytes == null
         ? null
         : progress.totalBytes! - progress.transferredBytes;
@@ -438,6 +499,7 @@ class TransferQueueController {
     final updated = task.copyWith(
       state: progress.state,
       transferredBytes: progress.transferredBytes,
+      resumedFromBytes: progress.resumedFromBytes,
       totalBytes: progress.totalBytes,
       bytesPerSecond: bytesPerSecond,
       eta: eta,
@@ -513,9 +575,23 @@ class TransferQueueController {
     _pump();
   }
 
+  void _forgetOperation(TransferTaskId id, {bool snapshotsOnly = false}) {
+    _operations.removeWhere((op) {
+      if (op.task.id != id || (snapshotsOnly && op.snapshot == null)) {
+        return false;
+      }
+      op.release();
+      return true;
+    });
+  }
+
   void _replaceTask(TransferTask task, {bool progressOnly = false}) {
-    if (task.state == TransferState.completed) {
-      _operations.removeWhere((operation) => operation.task.id == task.id);
+    if (_isTerminal(task.state)) {
+      _forgetOperation(
+        task.id,
+        snapshotsOnly:
+            task.state != TransferState.completed && task.agentGrantId == null,
+      );
     }
     for (final operation in _operations) {
       if (operation.task.id == task.id) {
@@ -617,7 +693,19 @@ class TransferQueueController {
 }
 
 class _TransferOperation {
-  _TransferOperation({required this.connection, required this.task});
+  _TransferOperation({
+    required this.connection,
+    required this.task,
+    this.snapshot,
+    this.continuation,
+  });
+  final SftpContinuation? continuation;
+  final TransferUploadSnapshot? snapshot;
+
+  void release() {
+    final input = snapshot;
+    if (input != null) unawaited(input.dispose().catchError((Object _) {}));
+  }
 
   final SftpConnection connection;
   TransferTask task;
@@ -633,6 +721,12 @@ bool _isTerminal(TransferState state) {
 }
 
 AppFailure _failureFrom(Object error) {
+  if (error is SftpContinuationException) {
+    return AppFailure(
+      code: error.code,
+      message: 'The partial transfer could not be verified.',
+    );
+  }
   if (error is SftpFailure || error is SftpFailureException) {
     return sftpFailureFrom(error).toAppFailure();
   }

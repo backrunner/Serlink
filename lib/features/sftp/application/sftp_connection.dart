@@ -68,12 +68,14 @@ class TransferProgress {
     required this.state,
     required this.transferredBytes,
     this.totalBytes,
+    this.resumedFromBytes,
   });
 
   final TransferTaskId taskId;
   final TransferState state;
   final int transferredBytes;
   final int? totalBytes;
+  final int? resumedFromBytes;
 }
 
 abstract interface class SftpConnection {
@@ -102,4 +104,29 @@ abstract interface class SftpConnection {
     required String localPath,
   });
   Future<void> close();
+}
+
+/// Optional server capabilities for checked single-file publication.
+abstract interface class SftpVerification {
+  Future<String> sha256(String path, void Function() validate);
+  Future<bool> get supportsAtomicRename;
+}
+
+/// The previous download remains untouched. Uploads always use the freshly
+/// approved snapshot, and compare its prefix to the partial remote file.
+typedef SftpContinuation = ({String previousLocalPath, String? sha256});
+
+abstract interface class SftpResumable {
+  Stream<TransferProgress> continueFile({
+    required TransferTaskId taskId,
+    required TransferDirection direction,
+    required String localPath,
+    required String remotePath,
+    required SftpContinuation continuation,
+  });
+}
+
+class SftpContinuationException implements Exception {
+  const SftpContinuationException(this.code);
+  final String code;
 }

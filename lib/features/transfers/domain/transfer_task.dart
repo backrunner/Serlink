@@ -7,6 +7,9 @@ class TransferTask {
     required this.id,
     required this.direction,
     this.itemKind = TransferItemKind.file,
+    this.agentGrantId,
+    this.previousTaskId,
+    this.resumedFromBytes,
     this.sourceHostId,
     this.sourceMachineName,
     required this.localPath,
@@ -26,6 +29,11 @@ class TransferTask {
   final TransferTaskId id;
   final TransferDirection direction;
   final TransferItemKind itemKind;
+
+  /// Absent on manual and legacy transfers. Never infer ownership from a name.
+  final String? agentGrantId;
+  final TransferTaskId? previousTaskId;
+  final int? resumedFromBytes;
   final HostId? sourceHostId;
   final String? sourceMachineName;
   final String localPath;
@@ -46,6 +54,9 @@ class TransferTask {
       'id': id.value,
       'direction': direction.name,
       'itemKind': itemKind.name,
+      'agentGrantId': ?agentGrantId,
+      'previousTaskId': ?previousTaskId?.value,
+      'resumedFromBytes': ?resumedFromBytes,
       'sourceHostId': sourceHostId?.value,
       'sourceMachineName': sourceMachineName,
       'localPath': localPath,
@@ -70,6 +81,11 @@ class TransferTask {
       itemKind: json['itemKind'] == null
           ? TransferItemKind.file
           : TransferItemKind.values.byName(json['itemKind'] as String),
+      agentGrantId: json['agentGrantId'] as String?,
+      previousTaskId: json['previousTaskId'] == null
+          ? null
+          : TransferTaskId(json['previousTaskId'] as String),
+      resumedFromBytes: json['resumedFromBytes'] as int?,
       sourceHostId: json['sourceHostId'] == null
           ? null
           : HostId(json['sourceHostId'] as String),
@@ -94,6 +110,7 @@ class TransferTask {
   TransferTask copyWith({
     TransferState? state,
     int? transferredBytes,
+    int? resumedFromBytes,
     int? totalBytes,
     bool clearTotalBytes = false,
     double? bytesPerSecond,
@@ -113,6 +130,9 @@ class TransferTask {
       id: id,
       direction: direction,
       itemKind: itemKind,
+      agentGrantId: agentGrantId,
+      previousTaskId: previousTaskId,
+      resumedFromBytes: resumedFromBytes ?? this.resumedFromBytes,
       sourceHostId: sourceHostId,
       sourceMachineName: sourceMachineName,
       localPath: localPath,

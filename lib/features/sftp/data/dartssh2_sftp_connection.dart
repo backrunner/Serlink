@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:cryptography/dart.dart';
 import 'package:dartssh2/dartssh2.dart' as ssh;
 import 'package:path/path.dart' as p;
 
@@ -12,7 +13,10 @@ import '../application/sftp_failure.dart';
 import '../domain/sftp_entry.dart';
 import 'sftp_error_mapper.dart';
 
-class DartSsh2SftpConnection implements SftpConnection {
+part 'sftp_continuation.dart';
+
+class DartSsh2SftpConnection
+    implements SftpConnection, SftpVerification, SftpResumable {
   DartSsh2SftpConnection({
     required ssh.SftpClient sftpClient,
     ssh.SSHClient? sshClient,
@@ -38,6 +42,28 @@ class DartSsh2SftpConnection implements SftpConnection {
             mapName(path: path, name: name),
       ];
     });
+  }
+
+  @override
+  Future<bool> get supportsAtomicRename async =>
+      (await _sftp.handshake).extensions['posix-rename@openssh.com'] == '1';
+
+  @override
+  Future<String> sha256(String path, void Function() validate) async {
+    final file = await _withMappedSftpErrors(() => _sftp.open(path));
+    try {
+      final digest = const DartSha256().newHashSink();
+      await for (final chunk in file.read()) {
+        validate();
+        digest.add(chunk);
+      }
+      digest.close();
+      return (await digest.hash()).bytes
+          .map((b) => b.toRadixString(16).padLeft(2, '0'))
+          .join();
+    } finally {
+      await file.close();
+    }
   }
 
   @override
@@ -124,6 +150,34 @@ class DartSsh2SftpConnection implements SftpConnection {
         await remoteFile?.close();
       }
     });
+  }
+
+  @override
+  Stream<TransferProgress> continueFile({
+    required TransferTaskId taskId,
+    required TransferDirection direction,
+    required String localPath,
+    required String remotePath,
+    required SftpContinuation continuation,
+  }) {
+    final transfer = _SftpTransferControl();
+    final controller = StreamController<TransferProgress>(
+      onPause: transfer.pause,
+      onResume: transfer.resume,
+      onCancel: transfer.cancel,
+    );
+    unawaited(
+      _continueFile(
+        taskId: taskId,
+        direction: direction,
+        localPath: localPath,
+        remotePath: remotePath,
+        continuation: continuation,
+        transfer: transfer,
+        controller: controller,
+      ),
+    );
+    return controller.stream;
   }
 
   @override

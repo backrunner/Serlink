@@ -15,7 +15,8 @@ set_target_properties(serlink_argon2 PROPERTIES
 )
 
 if (MSVC)
-  target_compile_options(serlink_argon2 PRIVATE /O2 /W4)
+  # MSVC's Debug runtime checks (/RTC1) are incompatible with /O2.
+  target_compile_options(serlink_argon2 PRIVATE /W4 "$<$<NOT:$<CONFIG:Debug>>:/O2>")
 else()
   target_compile_options(serlink_argon2 PRIVATE -O3 -Wall -Wextra)
 endif()

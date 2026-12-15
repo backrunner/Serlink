@@ -7,6 +7,7 @@ import 'package:serlink/core/ids/entity_id.dart';
 import 'package:serlink/core/security/secret_bytes.dart';
 import 'package:serlink/features/ssh/application/ssh_session_service.dart';
 import 'package:serlink/features/ssh/data/dartssh2_ssh_session_service.dart';
+import 'package:serlink/features/ssh/data/ssh_diagnostic_details.dart';
 import 'package:serlink/features/ssh/domain/connection_profile.dart';
 import 'package:serlink/features/terminal/application/terminal_adapter.dart';
 import 'package:serlink/features/terminal/application/terminal_zmodem_transfer.dart';
@@ -191,13 +192,25 @@ void main() {
               ],
             ),
           ),
-          throwsA(isA<SSHAuthFailError>()),
+          throwsA(
+            isA<SSHAuthFailError>().having(
+              (error) => sshFailureFromError(error).code,
+              'failure code',
+              'ssh.authentication_failed',
+            ),
+          ),
         );
         await expectLater(
           DartSsh2SessionService(
             confirmHostKey: (_) async => HostKeyDecision.cancel,
           ).openShell(profile('gcm')),
-          throwsA(isA<SSHAuthAbortError>()),
+          throwsA(
+            isA<SSHAuthAbortError>().having(
+              (error) => sshFailureFromError(error).code,
+              'failure code',
+              'ssh.host_key_rejected',
+            ),
+          ),
         );
       });
 

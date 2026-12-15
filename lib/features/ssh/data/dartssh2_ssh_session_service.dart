@@ -63,6 +63,7 @@ class DartSsh2SessionService
   final Map<SessionId, _SshClientChain> _clientChains = {};
   final Map<SessionId, void Function()> _pendingConnectCancels = {};
   final Map<SessionId, ServerSocket> _localForwards = {};
+  final _forwardSockets = <SessionId, Set<Socket>>{};
   final Map<SessionId, SSHRemoteForward> _remoteForwards = {};
   final Map<SessionId, SSHDynamicForward> _dynamicForwards = {};
   final Map<SessionId, List<ServerSocket>> _profileLocalForwards = {};
@@ -218,23 +219,39 @@ class DartSsh2SessionService
   }) async {
     final client = _activeClient(sessionId);
 
-    await _localForwards.remove(sessionId)?.close();
+    await stopLocalForward(sessionId: sessionId);
     final server = await ServerSocket.bind(
       InternetAddress.loopbackIPv4,
       localPort,
     );
     _localForwards[sessionId] = server;
+    final sockets = _forwardSockets[sessionId] = <Socket>{};
 
     unawaited(
       server.forEach((socket) {
-        unawaited(_pipeForward(client, socket, remoteHost, remotePort));
+        if (!identical(_localForwards[sessionId], server)) {
+          socket.destroy();
+          return;
+        }
+        sockets.add(socket);
+        unawaited(
+          _pipeForward(client, socket, remoteHost, remotePort)
+              .catchError((Object _) {
+                socket.destroy();
+              })
+              .whenComplete(() => sockets.remove(socket)),
+        );
       }),
     );
   }
 
   @override
   Future<void> stopLocalForward({required SessionId sessionId}) async {
-    await _localForwards.remove(sessionId)?.close();
+    final server = _localForwards.remove(sessionId);
+    for (final socket in _forwardSockets.remove(sessionId) ?? <Socket>{}) {
+      socket.destroy();
+    }
+    await server?.close();
   }
 
   @override
@@ -564,7 +581,10 @@ class DartSsh2SessionService
       await _SshClientChain(clients).close();
       rethrow;
     } finally {
-      if (identical(_pendingConnectCancels[profile.sessionId], cancelInFlight)) {
+      if (identical(
+        _pendingConnectCancels[profile.sessionId],
+        cancelInFlight,
+      )) {
         _pendingConnectCancels.remove(profile.sessionId);
       }
     }
@@ -693,20 +713,30 @@ class DartSsh2SessionService
                       'ssh.auth.sign.start',
                       details: diagnostics,
                     );
-                    if (agentKey != null) {
+                    Future<SSHSignature> sign() async {
+                      if (agentKey == null) return identity.sign(data);
                       _onAgentSigningChanged?.call(
                         sessionId: sessionId,
                         hostId: endpoint.hostId,
                         active: true,
                       );
+                      try {
+                        return await agentKey.signWithCancel(
+                          data,
+                          cancel: signCancel.future,
+                        );
+                      } finally {
+                        // Resolve the approval wait before any diagnostic I/O.
+                        _onAgentSigningChanged?.call(
+                          sessionId: sessionId,
+                          hostId: endpoint.hostId,
+                          active: false,
+                        );
+                      }
                     }
+
                     try {
-                      final result = agentKey != null
-                          ? await agentKey.signWithCancel(
-                              data,
-                              cancel: signCancel.future,
-                            )
-                          : await identity.sign(data);
+                      final result = await sign();
                       signSuccesses++;
                       await _diagnosticLogger.record(
                         'ssh.auth.sign.success',
@@ -729,14 +759,6 @@ class DartSsh2SessionService
                         },
                       );
                       rethrow;
-                    } finally {
-                      if (agentKey != null) {
-                        _onAgentSigningChanged?.call(
-                          sessionId: sessionId,
-                          hostId: endpoint.hostId,
-                          active: false,
-                        );
-                      }
                     }
                   },
                 ),
@@ -758,7 +780,15 @@ class DartSsh2SessionService
         return _verifyHostKey(endpoint, algorithm, fingerprint);
       },
     );
-    unawaited(client.done.whenComplete(triggerSignCancel));
+    // Authentication and _observeTransport already report the failure.
+    // Cancel pending signing on either outcome without rethrowing a second,
+    // unhandled copy of the SSH error from this cleanup listener.
+    unawaited(
+      client.done.then<void>(
+        (_) => triggerSignCancel(),
+        onError: (Object _, StackTrace _) => triggerSignCancel(),
+      ),
+    );
     Future<void> summarize(bool authenticated) => _diagnosticLogger.record(
       'ssh.auth.summary',
       details: {

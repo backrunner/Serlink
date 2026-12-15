@@ -13,6 +13,7 @@ import 'ssh_agent_client.dart';
 /// actionable [AppFailure].
 AppFailure sshFailureFromError(Object error) {
   Object? current = error;
+  var fallback = 'connection.failed';
   for (var depth = 0; depth < 6 && current != null; depth += 1) {
     switch (current) {
       case ConnectionProfileResolutionException(:final code, :final message):
@@ -27,7 +28,8 @@ AppFailure sshFailureFromError(Object error) {
                 'SSH agent rejected the signing request. Approve the request '
                 'in your password manager or SSH agent and try again.',
           ),
-          'ssh_agent.short_read' => const AppFailure(
+          'ssh_agent.short_read' ||
+          'ssh_agent.sign_timed_out' => const AppFailure(
             code: 'ssh_agent.sign_timed_out',
             message:
                 'SSH agent closed the signing request before approving it. '
@@ -61,17 +63,31 @@ AppFailure sshFailureFromError(Object error) {
           message: 'Connection timed out.',
         );
       case SSHAuthAbortError(:final reason):
+        fallback = 'ssh.authentication_aborted';
         current = reason;
       case SSHInternalError(:final error):
         current = error;
       case SSHSocketError(:final error):
+        fallback = 'ssh.socket_failed';
         current = error;
       default:
+        // Keep the transport category available after the workspace drops
+        // the original exception. Never use peer-provided descriptions.
+        fallback = switch (current) {
+          SocketException() => 'ssh.socket_failed',
+          SSHHandshakeError() => 'ssh.handshake_failed',
+          SSHDisconnectError() => 'ssh.peer_disconnected',
+          SSHChannelOpenError() => 'ssh.channel_open_failed',
+          SSHChannelRequestError() => 'ssh.channel_request_failed',
+          SSHKeyDecryptError() => 'ssh.key_decrypt_failed',
+          SSHKeyDecodeError() => 'ssh.key_decode_failed',
+          _ => fallback,
+        };
         current = null;
     }
   }
   return AppFailure(
-    code: 'connection.failed',
+    code: fallback,
     message: 'Connection failed.',
     diagnostic: error.toString(),
   );

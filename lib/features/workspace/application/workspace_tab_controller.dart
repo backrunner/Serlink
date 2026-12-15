@@ -102,6 +102,7 @@ class WorkspaceTabController extends Notifier<WorkspaceState> {
   final Map<SessionId, int> _paneReconnectAttempts = {};
   final Map<SessionId, SshReconnectPolicy> _paneReconnectPolicies = {};
   final Set<SessionId> _deferredPaneReconnects = {};
+  final Set<SessionId> _pendingAgentSignatures = {};
   final Map<SessionId, Timer> _agentSigningNoticeTimers = {};
   final Set<SessionId> _activeAgentSigningNotices = {};
   var _remoteSessionsInBackground = false;
@@ -129,6 +130,7 @@ class WorkspaceTabController extends Notifier<WorkspaceState> {
         timer.cancel();
       }
       _agentSigningNoticeTimers.clear();
+      _pendingAgentSignatures.clear();
       _dismissAllAgentSigningNotices(notifications);
       _connectionTokens.clear();
       _paneConnectionTokens.clear();
@@ -1598,7 +1600,10 @@ class WorkspaceTabController extends Notifier<WorkspaceState> {
           final sftp = await ref
               .read(sshSessionServiceProvider)
               .openSftp(profile);
-          _ensureCurrent(tab.id, token);
+          if (!_isCurrent(tab.id, token)) {
+            await sftp.close();
+            return;
+          }
           runtime.attachSftp(sessionId: sessionId, connection: sftp);
           _replaceTab(
             _currentTab(tab.id).copyWith(
@@ -2207,6 +2212,11 @@ class WorkspaceTabController extends Notifier<WorkspaceState> {
     }
   }
 
+  /// The pane can remain authenticating after a signature has been returned.
+  /// Only a pending signing operation can expire as an approval wait.
+  bool isAgentSigningPending(SessionId sessionId) =>
+      _pendingAgentSignatures.contains(sessionId);
+
   /// Tracks an active SSH agent signing request (for example, 1Password
   /// biometric approval) so the UI reflects [SessionLifecycleState.authenticating]
   /// and surfaces a background system notice when approval takes noticeable time.
@@ -2254,6 +2264,8 @@ class WorkspaceTabController extends Notifier<WorkspaceState> {
         }
       }
     }
+    if (hostLabel == null) return;
+    _pendingAgentSignatures.add(sessionId);
     _agentSigningNoticeTimers.remove(sessionId)?.cancel();
     final safeHostLabel = _sanitizeNoticeHostLabel(hostLabel);
     final delay = ref.read(sshAgentApprovalNoticeDelayProvider);
@@ -2303,6 +2315,7 @@ class WorkspaceTabController extends Notifier<WorkspaceState> {
   }
 
   void _clearAgentSigningNotice(SessionId sessionId) {
+    _pendingAgentSignatures.remove(sessionId);
     _agentSigningNoticeTimers.remove(sessionId)?.cancel();
     if (_activeAgentSigningNotices.remove(sessionId)) {
       unawaited(

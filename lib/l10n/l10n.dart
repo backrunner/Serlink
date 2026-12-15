@@ -15,6 +15,15 @@ extension SerlinkLocalizations on BuildContext {
   AppLocalizations get l10n => AppLocalizations.of(this);
 }
 
+extension MetadataLabels on AppLocalizations {
+  String joinMetadata(Iterable<String> fields) {
+    return fields.join(switch (localeName) {
+      'zh' || 'ja' => '、',
+      _ => ', ',
+    });
+  }
+}
+
 AppLocalizations lookupSerlinkLocalizations(AppLanguage language) {
   final locale = switch (language) {
     AppLanguage.english => const Locale('en'),
@@ -108,7 +117,15 @@ String localizedSessionFailureMessage(
 ) {
   return switch (failure.code) {
     'session.disconnected' => l10n.sessionDisconnectedMessage,
-    'connection.failed' => l10n.connectionFailedMessage,
+    'connection.failed' ||
+    'ssh.authentication_aborted' ||
+    'ssh.socket_failed' ||
+    'ssh.handshake_failed' ||
+    'ssh.peer_disconnected' ||
+    'ssh.channel_open_failed' ||
+    'ssh.channel_request_failed' ||
+    'ssh.key_decrypt_failed' ||
+    'ssh.key_decode_failed' => l10n.connectionFailedMessage,
     'connection_profile.vault_locked' =>
       l10n.connectionProfileVaultLockedMessage,
     'connection_profile.not_found' => l10n.connectionProfileNotFoundMessage,

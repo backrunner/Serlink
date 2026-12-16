@@ -39,8 +39,8 @@ To also test a native OpenSSH PTY, start the fixture with
 separate sshd with an isolated config and disposable authorized key, on loopback
 with password authentication disabled. Its forced `/bin/sh -i` session avoids
 the user's interactive shell configuration. The test checks real command output,
-PTY resize using `stty size`, and shell exit. The optional daemon is stopped when
-the fixture exits; press Ctrl+C to stop the fixture.
+PTY resize using `stty size`, paste into `read` with echo disabled, and shell
+exit. Press Ctrl+C to stop the fixture and its optional daemon.
 
 Coverage: password, private-key and keyboard-interactive authentication; rejected
 credentials and host keys; AES-GCM, ChaCha20, CTR and CBC; jump-host forwarding;

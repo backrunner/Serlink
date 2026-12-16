@@ -123,6 +123,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(paste, findsNothing);
 
+    // A prompt can hide its cursor and never echo the pasted input.
+    terminal.write('\r\n\x1b[?25lPassword: ');
+    await tester.pump();
+    final row = terminal.buffer.absoluteCursorY;
+    await tester.longPressAt(cell(2, row));
+    await tester.pumpAndSettle();
+    expect(copy, findsOneWidget);
+    expect(paste, findsOneWidget);
+    expect(reports, isEmpty);
+    await tester.tap(paste);
+    await tester.pumpAndSettle();
+    expect(reports, ['第二']);
+    expect(controller.selection, isNull);
+    expect(terminal.buffer.currentLine.getText(), 'Password: ');
+    expect(view.currentState!.hasInputConnection, isFalse);
+    reports.clear();
+
+    await tester.longPressAt(cell(5, row + 3));
+    await tester.pumpAndSettle();
+    expect(copy, findsNothing);
+    expect(paste, findsOneWidget);
+    expect(reports, isEmpty);
+    await tester.tap(paste);
+    await tester.pumpAndSettle();
+    expect(reports, ['第二']);
+    expect(view.currentState!.hasInputConnection, isFalse);
+    reports.clear();
+
     await tester.tapAt(cell(2, 0));
     await tester.pump(kDoubleTapTimeout + const Duration(milliseconds: 50));
     await tester.pumpAndSettle();

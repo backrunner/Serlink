@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -40,6 +42,7 @@ class TerminalView extends StatefulWidget {
     this.onTapUp,
     this.onSecondaryTapDown,
     this.onSecondaryTapUp,
+    this.onLocalSecondaryTap,
     this.mouseCursor = SystemMouseCursors.text,
     this.keyboardType = TextInputType.emailAddress,
     this.keyboardAppearance = Brightness.dark,
@@ -50,6 +53,7 @@ class TerminalView extends StatefulWidget {
     this.onKeyEvent,
     this.onInsertText,
     this.onPaste,
+    this.enablePasteShortcut = true,
     this.readOnly = false,
     this.hardwareKeyboardOnly = false,
     this.simulateScroll = true,
@@ -106,6 +110,12 @@ class TerminalView extends StatefulWidget {
   /// Function called when the user stops holding down a secondary button.
   final void Function(TapUpDetails, CellOffset)? onSecondaryTapUp;
 
+  /// Choose a local action only when neither half of a desktop right click
+  /// was handled by terminal mouse reporting or a secondary tap callback.
+  /// Returning null cancels the action. Defaults to a direct paste.
+  final FutureOr<Intent?> Function(TapUpDetails, CellOffset)?
+      onLocalSecondaryTap;
+
   /// The mouse cursor for mouse pointers that are hovering over the terminal.
   /// [SystemMouseCursors.text] by default.
   final MouseCursor mouseCursor;
@@ -145,6 +155,9 @@ class TerminalView extends StatefulWidget {
 
   /// Overrides default clipboard paste handling when provided.
   final Future<void> Function()? onPaste;
+
+  /// Consume keyboard paste intents without pasting when disabled.
+  final bool enablePasteShortcut;
 
   /// True if no input should send to the terminal.
   final bool readOnly;
@@ -321,6 +334,7 @@ class TerminalViewState extends State<TerminalView> {
       terminal: widget.terminal,
       controller: _controller,
       onPaste: widget.onPaste,
+      enablePasteShortcut: widget.enablePasteShortcut,
       child: child,
     );
 

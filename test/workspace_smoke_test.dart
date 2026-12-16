@@ -5,6 +5,8 @@ import 'dart:io';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:drift/native.dart';
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/foundation.dart'
+    show debugDefaultTargetPlatformOverride;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -3423,6 +3425,8 @@ void main() {
   testWidgets('split pane paste stays bound to its original connection', (
     tester,
   ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(1200, 800);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -3464,11 +3468,19 @@ void main() {
       tester.element(firstPane),
       const PasteTextIntent(SelectionChangedCause.keyboard),
     );
-    pasteInFirstPane();
+    await tester.tap(
+      firstPane,
+      kind: PointerDeviceKind.mouse,
+      buttons: kSecondaryMouseButton,
+    );
     clipboard.complete({'text': 'first pane'});
     await tester.pumpAndSettle();
     expect(localTerminal.shells.first.writes, ['first pane']);
     expect(localTerminal.shells.last.writes, isEmpty);
+    final firstView = tester.widget<TerminalView>(
+      find.byType(TerminalView).first,
+    );
+    expect(firstView.focusNode!.hasFocus, isTrue);
 
     clipboard = Completer<Map<String, Object?>>();
     pasteInFirstPane();
@@ -3593,8 +3605,34 @@ void main() {
       await tester.pumpAndSettle();
       expect(sshService.shell.writes, ['uname -a', 'pwd']);
       expect(clipboardReads, 2);
+
+      sshService.shell._stdout.add(utf8.encode('\r\n\x1b[?25lPassword: '));
+      await tester.pumpAndSettle();
+      final terminal = tester.widget<TerminalView>(find.byType(TerminalView));
+      final render = tester
+          .state<TerminalViewState>(find.byType(TerminalView))
+          .renderTerminal;
+      final row = terminal.terminal.buffer.absoluteCursorY;
+      await tester.longPressAt(
+        render.localToGlobal(
+          render.getOffset(CellOffset(2, row)) +
+              render.cellSize.center(Offset.zero),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(clipboardReads, 2);
+      expect(find.text('Copy'), findsOneWidget);
+      pendingClipboard = Completer<Map<String, Object?>>()
+        ..complete(<String, Object?>{'text': ' test value '});
+      await tester.tap(find.text('Paste'));
+      await tester.pumpAndSettle();
+      expect(clipboardReads, 3);
+      expect(sshService.shell.writes, ['uname -a', 'pwd', ' test value ']);
+      expect(terminal.controller!.selection, isNull);
+      expect(terminal.terminal.buffer.currentLine.getText(), 'Password: ');
       expect(tester.takeException(), isNull);
     },
+    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
   );
 
   testWidgets(

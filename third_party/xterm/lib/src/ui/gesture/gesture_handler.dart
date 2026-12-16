@@ -70,8 +70,8 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
 
   LongPressStartDetails? _lastLongPressStartDetails;
 
-  Buffer? _touchSelectionBuffer;
-  CellOffset? _pasteCell;
+  Terminal? _secondaryPasteTarget;
+  ({Buffer buffer, CellOffset cursor, CellOffset? pasteAnchor})? _touchMenu;
 
   bool get _usesTouchToolbar =>
       defaultTargetPlatform == TargetPlatform.iOS ||
@@ -82,28 +82,30 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
   void didUpdateWidget(TerminalGestureHandler oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.terminalController != oldWidget.terminalController ||
-        (_pasteCell != null && widget.readOnly)) {
-      _touchSelectionBuffer = null;
-      _pasteCell = null;
+        (_touchMenu?.pasteAnchor != null && widget.readOnly)) {
+      _touchMenu = null;
     }
   }
 
-  void _showTouchSelection() {
-    if (_usesTouchToolbar &&
-        widget.terminalController.selection?.isCollapsed == false) {
-      setState(() {
-        _pasteCell = null;
-        _touchSelectionBuffer = terminalView.widget.terminal.buffer;
-      });
+  void _showTouchSelection({CellOffset? pasteAnchor}) {
+    if (!_usesTouchToolbar) return;
+    if (pasteAnchor == null &&
+        widget.terminalController.selection?.isCollapsed != false) {
+      return;
     }
+    final buffer = terminalView.widget.terminal.buffer;
+    setState(() {
+      _touchMenu = (
+        buffer: buffer,
+        cursor: CellOffset(buffer.cursorX, buffer.absoluteCursorY),
+        pasteAnchor: pasteAnchor,
+      );
+    });
   }
 
   void _hideTouchSelection() {
-    if (_touchSelectionBuffer != null) {
-      setState(() {
-        _touchSelectionBuffer = null;
-        _pasteCell = null;
-      });
+    if (_touchMenu != null) {
+      setState(() => _touchMenu = null);
     }
   }
 
@@ -117,8 +119,8 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
       onTapDown: onTapDown,
       onSecondaryTapDown: onSecondaryTapDown,
       onSecondaryTapUp: onSecondaryTapUp,
-      onTertiaryTapDown: onSecondaryTapDown,
-      onTertiaryTapUp: onSecondaryTapUp,
+      onTertiaryTapDown: onTertiaryTapDown,
+      onTertiaryTapUp: onTertiaryTapUp,
       onLongPressStart: onLongPressStart,
       onLongPressMoveUpdate: onLongPressMoveUpdate,
       onLongPressUp: _showTouchSelection,
@@ -132,17 +134,18 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
       fit: StackFit.passthrough,
       children: [
         detector,
-        if (_touchSelectionBuffer case final buffer?
-            when buffer == terminalView.widget.terminal.buffer)
+        if (_touchMenu case final menu?
+            when menu.buffer == terminalView.widget.terminal.buffer)
           Positioned.fill(
             child: _TerminalTouchSelectionControls(
-              key: ObjectKey(buffer),
+              key: ObjectKey(menu.buffer),
               terminal: terminalView.widget.terminal,
               scrollController: widget.scrollController,
-              buffer: buffer,
+              buffer: menu.buffer,
               view: terminalView,
               controller: widget.terminalController,
-              pasteCell: _pasteCell,
+              pasteCursor: menu.cursor,
+              pasteAnchor: menu.pasteAnchor,
               onDismiss: _hideTouchSelection,
             ),
           ),
@@ -154,7 +157,7 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
       !widget.readOnly &&
       widget.terminalController.shouldSendPointerInput(PointerInput.tap);
 
-  void _tapDown(
+  bool _tapDown(
     GestureTapDownCallback? callback,
     TapDownDetails details,
     TerminalMouseButton button, {
@@ -173,9 +176,10 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
     if (!handled || forceCallback) {
       callback?.call(details);
     }
+    return handled;
   }
 
-  void _tapUp(
+  bool _tapUp(
     GestureTapUpCallback? callback,
     TapUpDetails details,
     TerminalMouseButton button, {
@@ -194,6 +198,7 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
     if (!handled || forceCallback) {
       callback?.call(details);
     }
+    return handled;
   }
 
   void onTapDown(TapDownDetails details) {
@@ -219,12 +224,57 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
     );
   }
 
+  bool get _canHandleRightClick =>
+      !_usesTouchToolbar &&
+      !widget.readOnly &&
+      widget.onSecondaryTapDown == null &&
+      widget.onSecondaryTapUp == null;
+
   void onSecondaryTapDown(TapDownDetails details) {
-    _tapDown(widget.onSecondaryTapDown, details, TerminalMouseButton.right);
+    // X10 reports only the press. An unhandled release alone doesn't mean
+    // the right click belongs to the local terminal.
+    final handled = _tapDown(
+      widget.onSecondaryTapDown,
+      details,
+      TerminalMouseButton.right,
+    );
+    _secondaryPasteTarget =
+        !handled && _canHandleRightClick ? terminalView.widget.terminal : null;
   }
 
-  void onSecondaryTapUp(TapUpDetails details) {
-    _tapUp(widget.onSecondaryTapUp, details, TerminalMouseButton.right);
+  void onSecondaryTapUp(TapUpDetails details) async {
+    final target = _secondaryPasteTarget;
+    _secondaryPasteTarget = null;
+    final handled = _tapUp(
+      widget.onSecondaryTapUp,
+      details,
+      TerminalMouseButton.right,
+    );
+    if (handled ||
+        !_canHandleRightClick ||
+        target != terminalView.widget.terminal) {
+      return;
+    }
+    final chooseAction = terminalView.widget.onLocalSecondaryTap;
+    Intent action = const PasteTextIntent(SelectionChangedCause.tap);
+    if (chooseAction != null) {
+      final controller = widget.terminalController;
+      final selected = await chooseAction(
+        details,
+        renderTerminal.getCellOffset(details.localPosition),
+      );
+      // A menu can outlive the pane or its connection.
+      if (selected == null ||
+          !mounted ||
+          !_canHandleRightClick ||
+          target != terminalView.widget.terminal ||
+          controller != widget.terminalController) {
+        return;
+      }
+      action = selected;
+    }
+    terminalView.requestKeyboard();
+    Actions.invoke(context, action);
   }
 
   void onTertiaryTapDown(TapDownDetails details) {
@@ -232,7 +282,7 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
   }
 
   void onTertiaryTapUp(TapUpDetails details) {
-    _tapUp(widget.onTertiaryTapUp, details, TerminalMouseButton.right);
+    _tapUp(widget.onTertiaryTapUp, details, TerminalMouseButton.middle);
   }
 
   void onDoubleTapDown(TapDownDetails details) {
@@ -242,30 +292,28 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
 
   void onLongPressStart(LongPressStartDetails details) {
     _lastLongPressStartDetails = details;
+    _hideTouchSelection();
+    if (!_usesTouchToolbar) {
+      renderTerminal.selectWord(details.localPosition);
+      return;
+    }
+    widget.terminalController.clearSelection();
     final terminal = terminalView.widget.terminal;
     final buffer = terminal.buffer;
     final cell = renderTerminal.getCellOffset(details.localPosition);
-    // The blank space after a prompt is an easier touch target than one cell.
-    if (_usesTouchToolbar &&
-        !widget.readOnly &&
-        terminal.cursorVisibleMode &&
-        cell.y == buffer.absoluteCursorY &&
-        (cell.x == buffer.cursorX ||
-            (cell.x > buffer.cursorX &&
-                buffer.cursorX >= buffer.currentLine.getTrimmedLength()))) {
-      widget.terminalController.clearSelection();
-      setState(() {
-        _pasteCell = CellOffset(buffer.cursorX, buffer.absoluteCursorY);
-        _touchSelectionBuffer = buffer;
-      });
-      return;
+    final onCursor = terminal.cursorVisibleMode &&
+        cell == CellOffset(buffer.cursorX, buffer.absoluteCursorY);
+    if (widget.readOnly || !onCursor) {
+      renderTerminal.selectWord(details.localPosition);
     }
-    _hideTouchSelection();
-    renderTerminal.selectWord(details.localPosition);
+    // Blank rows remain usable even when the program hides its cursor.
+    if (!widget.readOnly && widget.terminalController.selection == null) {
+      _showTouchSelection(pasteAnchor: cell);
+    }
   }
 
   void onLongPressMoveUpdate(LongPressMoveUpdateDetails details) {
-    if (_pasteCell != null) {
+    if (_touchMenu?.pasteAnchor != null) {
       if (details.offsetFromOrigin.distance <= kTouchSlop) return;
       _hideTouchSelection();
     }

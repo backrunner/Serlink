@@ -8,7 +8,8 @@ class _TerminalTouchSelectionControls extends StatefulWidget {
     required this.scrollController,
     required this.view,
     required this.controller,
-    required this.pasteCell,
+    required this.pasteCursor,
+    required this.pasteAnchor,
     required this.onDismiss,
   });
 
@@ -17,7 +18,8 @@ class _TerminalTouchSelectionControls extends StatefulWidget {
   final ScrollController scrollController;
   final TerminalViewState view;
   final TerminalController controller;
-  final CellOffset? pasteCell;
+  final CellOffset pasteCursor;
+  final CellOffset? pasteAnchor;
   final VoidCallback onDismiss;
 
   @override
@@ -43,7 +45,7 @@ class _TerminalTouchSelectionControlsState
 
   void _onOutput() {
     if (widget.terminal.buffer != widget.buffer ||
-        (widget.pasteCell != null
+        (widget.pasteAnchor != null
             ? !_canPaste
             : widget.controller.selection == null)) {
       widget.onDismiss();
@@ -55,9 +57,21 @@ class _TerminalTouchSelectionControlsState
   bool get _canPaste =>
       !widget.view.widget.readOnly &&
       widget.terminal.buffer == widget.buffer &&
-      widget.terminal.cursorVisibleMode &&
-      widget.pasteCell ==
+      widget.pasteCursor ==
           CellOffset(widget.buffer.cursorX, widget.buffer.absoluteCursorY);
+
+  ContextMenuButtonItem _pasteButton(BuildContext context) {
+    return ContextMenuButtonItem(
+      type: ContextMenuButtonType.paste,
+      onPressed: () {
+        if (_canPaste) {
+          Actions.invoke(
+              context, const PasteTextIntent(SelectionChangedCause.toolbar));
+        }
+        widget.onDismiss();
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -69,7 +83,7 @@ class _TerminalTouchSelectionControlsState
           final render = widget.view.renderTerminal;
           final lineHeight = render.lineHeight;
           final height = constraints.maxHeight;
-          if (widget.pasteCell case final cell?) {
+          if (widget.pasteAnchor case final cell?) {
             final position = render.getOffset(cell);
             if (!_canPaste ||
                 position.dy + lineHeight <= 0 ||
@@ -81,18 +95,7 @@ class _TerminalTouchSelectionControlsState
                 primaryAnchor: position - const Offset(0, 8),
                 secondaryAnchor: position + Offset(0, lineHeight + 8),
               ),
-              buttonItems: [
-                ContextMenuButtonItem(
-                  type: ContextMenuButtonType.paste,
-                  onPressed: () {
-                    if (_canPaste) {
-                      Actions.invoke(context,
-                          const PasteTextIntent(SelectionChangedCause.toolbar));
-                    }
-                    widget.onDismiss();
-                  },
-                ),
-              ],
+              buttonItems: [_pasteButton(context)],
             );
           }
           final range = widget.controller.selection?.normalized;
@@ -129,6 +132,7 @@ class _TerminalTouchSelectionControlsState
                       widget.onDismiss();
                     },
                   ),
+                  if (_canPaste) _pasteButton(context),
                 ],
               ),
           ]);

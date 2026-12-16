@@ -45,8 +45,14 @@ Current patches:
   long press or double tap on iOS. Selection gestures leave keyboard input and
   terminal mouse reporting to single taps. Word selection and handle dragging
   keep both cells of double-width glyphs together.
-- Long-press the visible cursor or the blank part of its line on a touch device
-  to offer Paste. Choosing it invokes the same paste action as the keyboard.
+- On touch devices, long-press a prompt or blank space to offer Paste even
+  when the program hides its cursor. Selections also offer Copy. Paste targets
+  the shell input and is hidden if the cursor moves.
+- On desktop, only offer a local right-click action if the remote application
+  and secondary tap callbacks consume neither press nor release. A client can
+  replace direct paste with a menu, cancel the click, or disable the keyboard
+  paste shortcut independently. Menu actions are dropped if the terminal or
+  selection controller changes. All paste gestures share the same action.
 - Encode mouse wheel buttons using standard VT/SGR IDs (64–67) without the
   Shift bit, fix normal-mode row coordinates, honor the last selected mouse protocol
   and encoding, ignore resets of inactive modes, and only attach alternate-buffer `InfiniteScrollView`

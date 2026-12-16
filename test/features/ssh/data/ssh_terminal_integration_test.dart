@@ -215,7 +215,7 @@ void main() {
       });
 
       test(
-        'OpenSSH PTY executes commands and receives window changes',
+        'OpenSSH PTY receives window changes and paste during a silent read',
         () async {
           final settings = jsonDecode(
             await File('$root/openssh.json').readAsString(),
@@ -257,6 +257,17 @@ void main() {
           await Future<void>.delayed(const Duration(milliseconds: 150));
           terminal.textInput('stty size\r');
           await _waitFor(terminal, '43 132');
+          // Split the markers so the echoed command cannot satisfy the checks.
+          terminal.textInput(
+            "stty -echo; printf 'Pass%s: ' word; IFS= read -r input; "
+            r'''stty echo; [ "$input" = ' test ''value ' ] && printf 'PASTE_%s\n' OK'''
+            '\r',
+          );
+          await _waitFor(terminal, 'Password: ');
+          await adapter.paste(' test value ');
+          terminal.keyInput(TerminalKey.enter);
+          await _waitFor(terminal, 'PASTE_OK');
+          expect(terminal.buffer.getText(), isNot(contains(' test value ')));
           terminal.textInput('exit\r');
           await shell.done.timeout(const Duration(seconds: 5));
         },

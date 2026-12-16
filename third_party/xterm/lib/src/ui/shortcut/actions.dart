@@ -10,6 +10,7 @@ class TerminalActions extends StatefulWidget {
     required this.terminal,
     required this.controller,
     this.onPaste,
+    this.enablePasteShortcut = true,
     required this.child,
   });
 
@@ -18,6 +19,7 @@ class TerminalActions extends StatefulWidget {
   final TerminalController controller;
 
   final Future<void> Function()? onPaste;
+  final bool enablePasteShortcut;
 
   final Widget child;
 
@@ -28,8 +30,10 @@ class TerminalActions extends StatefulWidget {
 class _TerminalActionsState extends State<TerminalActions> {
   var _pasteInFlight = false;
 
-  Future<void> _handlePaste() async {
-    if (_pasteInFlight) {
+  Future<void> _handlePaste(PasteTextIntent intent) async {
+    if (_pasteInFlight ||
+        (!widget.enablePasteShortcut &&
+            intent.cause == SelectionChangedCause.keyboard)) {
       return;
     }
     _pasteInFlight = true;
@@ -56,7 +60,7 @@ class _TerminalActionsState extends State<TerminalActions> {
     return Actions(
       actions: {
         PasteTextIntent: CallbackAction<PasteTextIntent>(
-          onInvoke: (intent) => _handlePaste(),
+          onInvoke: _handlePaste,
         ),
         CopySelectionTextIntent: CallbackAction<CopySelectionTextIntent>(
           onInvoke: (intent) async {

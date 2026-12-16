@@ -49,36 +49,39 @@ class _WorkspaceTabsState extends ConsumerState<_WorkspaceTabs> {
             child: Row(
               children: [
                 Expanded(
-                  child: ListView.separated(
-                    key: const ValueKey('workspace-tab-strip'),
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 7,
+                  child: SerlinkScrollFade(
+                    child: ListView.separated(
+                      key: const ValueKey('workspace-tab-strip'),
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 7,
+                      ),
+                      itemBuilder: (context, index) {
+                        if (!mobile && index == state.tabs.length) {
+                          return _NewTabButton(onPressed: openNewConnection);
+                        }
+                        final tab = state.tabs[index];
+                        return Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            _TabPill(
+                              tab: tab,
+                              selected: tab.id == active.id,
+                              dragEnabled: tabDragEnabled,
+                              onTap: () => controller.setActiveTab(tab.id),
+                              onDragEnter: () =>
+                                  controller.setActiveTab(tab.id),
+                              onClose: () => controller.closeTab(tab.id),
+                            ),
+                            const SizedBox(width: 6),
+                          ],
+                        );
+                      },
+                      separatorBuilder: (context, index) =>
+                          const SizedBox.shrink(),
+                      itemCount: state.tabs.length + (mobile ? 0 : 1),
                     ),
-                    itemBuilder: (context, index) {
-                      if (!mobile && index == state.tabs.length) {
-                        return _NewTabButton(onPressed: openNewConnection);
-                      }
-                      final tab = state.tabs[index];
-                      return Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          _TabPill(
-                            tab: tab,
-                            selected: tab.id == active.id,
-                            dragEnabled: tabDragEnabled,
-                            onTap: () => controller.setActiveTab(tab.id),
-                            onDragEnter: () => controller.setActiveTab(tab.id),
-                            onClose: () => controller.closeTab(tab.id),
-                          ),
-                          const SizedBox(width: 6),
-                        ],
-                      );
-                    },
-                    separatorBuilder: (context, index) =>
-                        const SizedBox.shrink(),
-                    itemCount: state.tabs.length + (mobile ? 0 : 1),
                   ),
                 ),
                 if (toolbar != null) ...[
@@ -544,9 +547,8 @@ class _RecoverableFailureBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final textStyle = compact
-        ? Theme.of(
-            context,
-          ).textTheme.bodySmall?.copyWith(color: t.textPrimary, height: 1.2)
+        ? Theme.of(context).textTheme.bodySmall
+              ?.copyWith(color: t.textPrimary, height: 1.2)
         : TextStyle(color: t.textPrimary);
     final buttonSize = compact ? SerlinkButtonSize.xs : SerlinkButtonSize.lg;
     return DecoratedBox(

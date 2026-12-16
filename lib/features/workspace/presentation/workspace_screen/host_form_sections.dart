@@ -1900,15 +1900,17 @@ class _SavedCredentialFieldsState extends State<_SavedCredentialFields> {
                         child: ScrollConfiguration(
                           behavior: ScrollConfiguration.of(context)
                               .copyWith(scrollbars: false),
-                          child: ListView.separated(
-                            key: const ValueKey('credential-results'),
-                            controller: _scroll,
-                            shrinkWrap: true,
-                            padding: const EdgeInsetsDirectional.only(end: 8),
-                            itemCount: remaining.length,
-                            itemBuilder: (_, index) => row(remaining[index]),
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(height: 6),
+                          child: SerlinkScrollFade(
+                            child: ListView.separated(
+                              key: const ValueKey('credential-results'),
+                              controller: _scroll,
+                              shrinkWrap: true,
+                              padding: const EdgeInsetsDirectional.only(end: 8),
+                              itemCount: remaining.length,
+                              itemBuilder: (_, index) => row(remaining[index]),
+                              separatorBuilder: (_, _) =>
+                                  const SizedBox(height: 6),
+                            ),
                           ),
                         ),
                       ),

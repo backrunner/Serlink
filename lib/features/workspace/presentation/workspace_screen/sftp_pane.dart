@@ -373,56 +373,58 @@ class _SftpPaneState extends ConsumerState<_SftpPane> {
             ),
           );
         }
-        return ListView.separated(
-          key: const ValueKey('sftp-entry-list'),
-          // The workspace shell already handles the device safe areas.
-          padding: EdgeInsets.zero,
-          itemCount: _showParentEntry ? entries.length + 1 : entries.length,
-          separatorBuilder: (context, index) =>
-              const SizedBox(height: SerlinkSpacing.xs),
-          itemBuilder: (context, index) {
-            if (_showParentEntry && index == 0) {
+        return SerlinkScrollFade(
+          child: ListView.separated(
+            key: const ValueKey('sftp-entry-list'),
+            // The workspace shell already handles the device safe areas.
+            padding: EdgeInsets.zero,
+            itemCount: _showParentEntry ? entries.length + 1 : entries.length,
+            separatorBuilder: (context, index) =>
+                const SizedBox(height: SerlinkSpacing.xs),
+            itemBuilder: (context, index) {
+              if (_showParentEntry && index == 0) {
+                return _SftpEntryRow(
+                  name: '..',
+                  typeLabel: l10n.sftpDirectoryLabel,
+                  icon: Icons.drive_folder_upload_outlined,
+                  sizeLabel: '',
+                  permissionsLabel: '',
+                  metadataLabel: '',
+                  onTap: () => _openDirectory(_parentPath(widget.path)),
+                  onRename: null,
+                  onMove: null,
+                  onChmod: null,
+                  onDelete: null,
+                  onDownload: null,
+                );
+              }
+              final entry = entries[_showParentEntry ? index - 1 : index];
+              final isDirectory = entry.type == SftpEntryType.directory;
               return _SftpEntryRow(
-                name: '..',
-                typeLabel: l10n.sftpDirectoryLabel,
-                icon: Icons.drive_folder_upload_outlined,
-                sizeLabel: '',
-                permissionsLabel: '',
-                metadataLabel: '',
-                onTap: () => _openDirectory(_parentPath(widget.path)),
-                onRename: null,
-                onMove: null,
-                onChmod: null,
-                onDelete: null,
-                onDownload: null,
+                name: entry.name,
+                typeLabel: _entryTypeLabel(l10n, entry.type),
+                icon: isDirectory
+                    ? Icons.folder_outlined
+                    : Icons.description_outlined,
+                sizeLabel: isDirectory ? '' : _formatBytes(entry.size),
+                permissionsLabel: entry.permissions?.symbolic ?? '',
+                metadataLabel: _sftpEntryMetadataLabel(l10n, entry),
+                onTap: isDirectory
+                    ? () => _openDirectory(entry.path)
+                    : () => _previewFile(entry),
+                onRename: () => _renameEntry(entry),
+                onMove: () => _moveEntry(entry),
+                onChmod: () => _chmodEntry(entry),
+                onDelete: () => _deleteEntry(entry),
+                onDownload:
+                    entry.type == SftpEntryType.file ||
+                        (entry.type == SftpEntryType.directory &&
+                            canTransferDirectories)
+                    ? () => _enqueueDownload(entry)
+                    : null,
               );
-            }
-            final entry = entries[_showParentEntry ? index - 1 : index];
-            final isDirectory = entry.type == SftpEntryType.directory;
-            return _SftpEntryRow(
-              name: entry.name,
-              typeLabel: _entryTypeLabel(l10n, entry.type),
-              icon: isDirectory
-                  ? Icons.folder_outlined
-                  : Icons.description_outlined,
-              sizeLabel: isDirectory ? '' : _formatBytes(entry.size),
-              permissionsLabel: entry.permissions?.symbolic ?? '',
-              metadataLabel: _sftpEntryMetadataLabel(l10n, entry),
-              onTap: isDirectory
-                  ? () => _openDirectory(entry.path)
-                  : () => _previewFile(entry),
-              onRename: () => _renameEntry(entry),
-              onMove: () => _moveEntry(entry),
-              onChmod: () => _chmodEntry(entry),
-              onDelete: () => _deleteEntry(entry),
-              onDownload:
-                  entry.type == SftpEntryType.file ||
-                      (entry.type == SftpEntryType.directory &&
-                          canTransferDirectories)
-                  ? () => _enqueueDownload(entry)
-                  : null,
-            );
-          },
+            },
+          ),
         );
       },
     );

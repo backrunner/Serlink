@@ -105,60 +105,62 @@ class _McpActivityDialogState extends ConsumerState<_McpActivityDialog> {
               height: math.min(420.0, MediaQuery.sizeOf(context).height * 0.6),
               child: _loading
                   ? const Center(child: CircularProgressIndicator())
-                  : ListView.builder(
-                      key: ValueKey(_cursors.lastOrNull),
-                      primary: false,
-                      itemCount: _items.length + 1,
-                      itemBuilder: (context, index) {
-                        if (index > 0) {
-                          return Padding(
-                            padding: const EdgeInsets.only(top: 8),
-                            child: _receipt(_items[index - 1], names),
-                          );
-                        }
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(l10n.agentActivityNotice),
-                            if (_incomplete)
-                              SerlinkAlert.warning(
-                                message: l10n.agentActivityIncomplete,
-                              ),
-                            if (_items.isEmpty && !_incomplete)
-                              Text(l10n.agentActivityEmpty),
-                            Wrap(
-                              spacing: 8,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                SerlinkIconButton(
-                                  icon: const Icon(Icons.refresh),
-                                  tooltip: l10n.sftpRefreshTooltip,
-                                  onPressed: () {
-                                    _cursors.clear();
-                                    unawaited(_load());
-                                  },
+                  : SerlinkScrollFade(
+                      child: ListView.builder(
+                        key: ValueKey(_cursors.lastOrNull),
+                        primary: false,
+                        itemCount: _items.length + 1,
+                        itemBuilder: (context, index) {
+                          if (index > 0) {
+                            return Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: _receipt(_items[index - 1], names),
+                            );
+                          }
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(l10n.agentActivityNotice),
+                              if (_incomplete)
+                                SerlinkAlert.warning(
+                                  message: l10n.agentActivityIncomplete,
                                 ),
-                                if (_cursors.isNotEmpty)
-                                  _SettingsTextButton(
+                              if (_items.isEmpty && !_incomplete)
+                                Text(l10n.agentActivityEmpty),
+                              Wrap(
+                                spacing: 8,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  SerlinkIconButton(
+                                    icon: const Icon(Icons.refresh),
+                                    tooltip: l10n.sftpRefreshTooltip,
                                     onPressed: () {
-                                      _cursors.removeLast();
+                                      _cursors.clear();
                                       unawaited(_load());
                                     },
-                                    child: Text(l10n.agentActivityNewer),
                                   ),
-                                if (_next case final cursor?)
-                                  _SettingsTextButton(
-                                    onPressed: () {
-                                      _cursors.add(cursor);
-                                      unawaited(_load());
-                                    },
-                                    child: Text(l10n.agentActivityOlder),
-                                  ),
-                              ],
-                            ),
-                          ],
-                        );
-                      },
+                                  if (_cursors.isNotEmpty)
+                                    _SettingsTextButton(
+                                      onPressed: () {
+                                        _cursors.removeLast();
+                                        unawaited(_load());
+                                      },
+                                      child: Text(l10n.agentActivityNewer),
+                                    ),
+                                  if (_next case final cursor?)
+                                    _SettingsTextButton(
+                                      onPressed: () {
+                                        _cursors.add(cursor);
+                                        unawaited(_load());
+                                      },
+                                      child: Text(l10n.agentActivityOlder),
+                                    ),
+                                ],
+                              ),
+                            ],
+                          );
+                        },
+                      ),
                     ),
             ),
       actions: [

@@ -6,6 +6,68 @@ import 'package:material_ui/material_ui.dart';
 import 'package:serlink/design_system/design_system.dart';
 
 void main() {
+  testWidgets(
+    'lazy list fades update after filtering and exclude the scrollbar',
+    (tester) async {
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      final count = ValueNotifier(1);
+      addTearDown(count.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData(platform: TargetPlatform.macOS),
+          home: Center(
+            child: RepaintBoundary(
+              key: const ValueKey('capture'),
+              child: ColoredBox(
+                color: Colors.white,
+                child: SizedBox.square(
+                  dimension: 100,
+                  child: ValueListenableBuilder<int>(
+                    valueListenable: count,
+                    builder: (context, items, _) => SerlinkScrollFade(
+                      child: ListView.builder(
+                        controller: controller,
+                        itemCount: items,
+                        itemExtent: 100,
+                        itemBuilder: (_, _) =>
+                            const ColoredBox(color: Color(0xffff0000)),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(Scrollbar), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(Scrollbar),
+          matching: find.byType(ShaderMask),
+        ),
+        findsOneWidget,
+      );
+      expect(await _greenAt(tester, 50, 98), 0);
+
+      count.value = 10;
+      await tester.pumpAndSettle();
+      expect(await _greenAt(tester, 50, 1), 0);
+      expect(await _greenAt(tester, 50, 98), greaterThan(200));
+      controller.jumpTo(150);
+      await tester.pumpAndSettle();
+      expect(await _greenAt(tester, 50, 1), greaterThan(200));
+      expect(await _greenAt(tester, 50, 98), greaterThan(200));
+
+      count.value = 1;
+      await tester.pumpAndSettle();
+      expect(await _greenAt(tester, 50, 1), 0);
+      expect(await _greenAt(tester, 50, 98), 0);
+    },
+  );
+
   testWidgets('mask follows both edges and clears after viewport resize', (
     tester,
   ) async {

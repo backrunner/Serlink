@@ -1237,44 +1237,47 @@ Future<void> _editAgentHosts(WidgetRef ref, AgentGrant grant) async {
                                   MediaQuery.sizeOf(context).height * .36,
                                 ),
                               ),
-                              child: ListView.builder(
-                                key: ValueKey('mcp-scope-list-$query'),
-                                primary: false,
-                                shrinkWrap: true,
-                                padding: EdgeInsets.zero,
-                                itemCount: matches.length,
-                                itemBuilder: (context, index) {
-                                  final host = matches[index];
-                                  final address = host.username.isEmpty
-                                      ? '${host.hostname}:${host.port}'
-                                      : '${host.username}@${host.hostname}:${host.port}';
-                                  return SerlinkCheckboxListTile(
-                                    key: ValueKey(
-                                      'mcp-scope-host-${host.id.value}',
-                                    ),
-                                    contentPadding: const EdgeInsets.symmetric(
-                                      vertical: 6,
-                                    ),
-                                    value: selected.contains(host.id),
-                                    onChanged: (value) => update(() {
-                                      if (value == true) {
-                                        selected.add(host.id);
-                                      } else {
-                                        selected.remove(host.id);
-                                      }
-                                    }),
-                                    title: Text(
-                                      host.displayName,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                    subtitle: Text(
-                                      address,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  );
-                                },
+                              child: SerlinkScrollFade(
+                                child: ListView.builder(
+                                  key: ValueKey('mcp-scope-list-$query'),
+                                  primary: false,
+                                  shrinkWrap: true,
+                                  padding: EdgeInsets.zero,
+                                  itemCount: matches.length,
+                                  itemBuilder: (context, index) {
+                                    final host = matches[index];
+                                    final address = host.username.isEmpty
+                                        ? '${host.hostname}:${host.port}'
+                                        : '${host.username}@${host.hostname}:${host.port}';
+                                    return SerlinkCheckboxListTile(
+                                      key: ValueKey(
+                                        'mcp-scope-host-${host.id.value}',
+                                      ),
+                                      contentPadding:
+                                          const EdgeInsets.symmetric(
+                                            vertical: 6,
+                                          ),
+                                      value: selected.contains(host.id),
+                                      onChanged: (value) => update(() {
+                                        if (value == true) {
+                                          selected.add(host.id);
+                                        } else {
+                                          selected.remove(host.id);
+                                        }
+                                      }),
+                                      title: Text(
+                                        host.displayName,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      subtitle: Text(
+                                        address,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    );
+                                  },
+                                ),
                               ),
                             ),
                         ],

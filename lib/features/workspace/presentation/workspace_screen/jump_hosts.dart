@@ -271,34 +271,38 @@ class _JumpHostPickerState extends State<_JumpHostPicker> {
                   : Scrollbar(
                       controller: _scroll,
                       thumbVisibility: !touch,
-                      child: ListView.builder(
-                        key: const ValueKey('jump-host-results'),
-                        shrinkWrap: shortList,
-                        controller: _scroll,
-                        padding: const EdgeInsetsDirectional.only(end: 8),
-                        itemCount: _results.length,
-                        itemBuilder: (context, index) {
-                          final host = _results[index];
-                          return SerlinkPressable(
-                            key: ValueKey('jump-host-option-${host.id.value}'),
-                            borderRadius: SerlinkRadii.control,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 9,
-                            ),
-                            onTap: () => Navigator.pop(context, host.id),
-                            child: Row(
-                              children: [
-                                Expanded(child: _JumpHostLabel(host)),
-                                Icon(
-                                  Icons.add,
-                                  color: context.tokens.textMuted,
-                                  size: 18,
-                                ),
-                              ],
-                            ),
-                          );
-                        },
+                      child: SerlinkScrollFade(
+                        child: ListView.builder(
+                          key: const ValueKey('jump-host-results'),
+                          shrinkWrap: shortList,
+                          controller: _scroll,
+                          padding: const EdgeInsetsDirectional.only(end: 8),
+                          itemCount: _results.length,
+                          itemBuilder: (context, index) {
+                            final host = _results[index];
+                            return SerlinkPressable(
+                              key: ValueKey(
+                                'jump-host-option-${host.id.value}',
+                              ),
+                              borderRadius: SerlinkRadii.control,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 9,
+                              ),
+                              onTap: () => Navigator.pop(context, host.id),
+                              child: Row(
+                                children: [
+                                  Expanded(child: _JumpHostLabel(host)),
+                                  Icon(
+                                    Icons.add,
+                                    color: context.tokens.textMuted,
+                                    size: 18,
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
                       ),
                     ),
             ),

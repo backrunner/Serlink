@@ -534,18 +534,20 @@ class _HostListState extends ConsumerState<_HostList>
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedList(
-      key: _listKey,
-      controller: _scrollController,
-      padding: widget.mobile
-          ? _mobileSurfaceListPadding
-          : SerlinkSizes.listPadding,
-      initialItemCount: _displayedEntries.length,
-      itemBuilder: (context, index, animation) => _buildAnimatedEntry(
-        context,
-        _displayedEntries[index],
-        index,
-        animation,
+    return SerlinkScrollFade(
+      child: AnimatedList(
+        key: _listKey,
+        controller: _scrollController,
+        padding: widget.mobile
+            ? _mobileSurfaceListPadding
+            : SerlinkSizes.listPadding,
+        initialItemCount: _displayedEntries.length,
+        itemBuilder: (context, index, animation) => _buildAnimatedEntry(
+          context,
+          _displayedEntries[index],
+          index,
+          animation,
+        ),
       ),
     );
   }

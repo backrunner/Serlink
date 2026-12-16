@@ -66,36 +66,40 @@ class _SnippetsSurface extends ConsumerWidget {
                           title: l10n.hostsNoMatchesTitle,
                           body: l10n.snippetsNoMatchesBody,
                         )
-                      : ListView.separated(
-                          key: const PageStorageKey('snippets-list'),
-                          padding: mobile
-                              ? _mobileSurfaceListPadding
-                              : SerlinkSizes.listPadding,
-                          itemCount: filteredItems.length,
-                          separatorBuilder: (context, index) =>
-                              const SizedBox(height: 8),
-                          itemBuilder: (context, index) {
-                            final snippet = filteredItems[index];
-                            return _SnippetRow(
-                              snippet: snippet,
-                              onInsert: () => _insertSnippet(
-                                context,
-                                ref,
-                                snippet,
-                                submit: false,
-                              ),
-                              onRun: () => _insertSnippet(
-                                context,
-                                ref,
-                                snippet,
-                                submit: true,
-                              ),
-                              onEdit: () =>
-                                  _showSnippetDialog(context, snippet: snippet),
-                              onDelete: () =>
-                                  _deleteSnippet(context, ref, snippet),
-                            );
-                          },
+                      : SerlinkScrollFade(
+                          child: ListView.separated(
+                            key: const PageStorageKey('snippets-list'),
+                            padding: mobile
+                                ? _mobileSurfaceListPadding
+                                : SerlinkSizes.listPadding,
+                            itemCount: filteredItems.length,
+                            separatorBuilder: (context, index) =>
+                                const SizedBox(height: 8),
+                            itemBuilder: (context, index) {
+                              final snippet = filteredItems[index];
+                              return _SnippetRow(
+                                snippet: snippet,
+                                onInsert: () => _insertSnippet(
+                                  context,
+                                  ref,
+                                  snippet,
+                                  submit: false,
+                                ),
+                                onRun: () => _insertSnippet(
+                                  context,
+                                  ref,
+                                  snippet,
+                                  submit: true,
+                                ),
+                                onEdit: () => _showSnippetDialog(
+                                  context,
+                                  snippet: snippet,
+                                ),
+                                onDelete: () =>
+                                    _deleteSnippet(context, ref, snippet),
+                              );
+                            },
+                          ),
                         ),
                 ),
               ],

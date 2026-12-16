@@ -120,31 +120,35 @@ class _TransferTaskList extends ConsumerWidget {
         (capabilities) => capabilities.prefersMobileWorkspaceShell,
       ),
     );
-    return ListView.builder(
-      key: const PageStorageKey('transfers-list'),
-      padding: compact ? _mobileSurfaceListPadding : SerlinkSizes.listPadding,
-      scrollCacheExtent: const ScrollCacheExtent.pixels(960),
-      itemCount: tasks.length,
-      addAutomaticKeepAlives: false,
-      addSemanticIndexes: false,
-      findChildIndexCallback: (key) {
-        if (key is! ValueKey<String>) {
-          return null;
-        }
-        final position = tasks.indexWhere((task) => task.id.value == key.value);
-        if (position == -1) {
-          return null;
-        }
-        return tasks.length - 1 - position;
-      },
-      itemBuilder: (context, index) {
-        final task = tasks[tasks.length - 1 - index];
-        return Padding(
-          key: ValueKey(task.id.value),
-          padding: EdgeInsets.only(bottom: index == tasks.length - 1 ? 0 : 8),
-          child: RepaintBoundary(child: _TransferTaskRow(task: task)),
-        );
-      },
+    return SerlinkScrollFade(
+      child: ListView.builder(
+        key: const PageStorageKey('transfers-list'),
+        padding: compact ? _mobileSurfaceListPadding : SerlinkSizes.listPadding,
+        scrollCacheExtent: const ScrollCacheExtent.pixels(960),
+        itemCount: tasks.length,
+        addAutomaticKeepAlives: false,
+        addSemanticIndexes: false,
+        findChildIndexCallback: (key) {
+          if (key is! ValueKey<String>) {
+            return null;
+          }
+          final position = tasks.indexWhere(
+            (task) => task.id.value == key.value,
+          );
+          if (position == -1) {
+            return null;
+          }
+          return tasks.length - 1 - position;
+        },
+        itemBuilder: (context, index) {
+          final task = tasks[tasks.length - 1 - index];
+          return Padding(
+            key: ValueKey(task.id.value),
+            padding: EdgeInsets.only(bottom: index == tasks.length - 1 ? 0 : 8),
+            child: RepaintBoundary(child: _TransferTaskRow(task: task)),
+          );
+        },
+      ),
     );
   }
 }

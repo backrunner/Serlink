@@ -287,6 +287,19 @@ void _hostGroupTests() {
       await _submitVaultPassphrase(tester, 'correct horse battery staple');
       await tester.pumpAndSettle();
       final list = find.byType(AnimatedList);
+      final fade = find.ancestor(
+        of: list,
+        matching: find.byType(SerlinkScrollFade),
+      );
+      expect(fade, findsOneWidget);
+      expect(tester.getRect(fade), tester.getRect(list));
+      expect(
+        find.descendant(
+          of: fade,
+          matching: find.byKey(const ValueKey('workspace-search-field')),
+        ),
+        findsNothing,
+      );
       final viewport = tester.getRect(list);
       final position = tester
           .state<ScrollableState>(

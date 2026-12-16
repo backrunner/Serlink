@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:material_ui/material_ui.dart' show GlobalMaterialLocalizations;
 import 'package:intl/intl.dart' as intl;
 
 import 'app_localizations_en.dart';
@@ -79,8 +79,7 @@ abstract class AppLocalizations {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
-  /// and GlobalWidgetsLocalizations.delegate.
+  /// GlobalMaterialLocalizations.delegates.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
@@ -88,9 +87,7 @@ abstract class AppLocalizations {
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
         delegate,
-        GlobalMaterialLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
+        ...GlobalMaterialLocalizations.delegates,
       ];
 
   /// A list of this localizations delegate's supported locales.
@@ -2554,23 +2551,17 @@ abstract class AppLocalizations {
   /// **'Other credentials'**
   String get hostOtherCredentialsTitle;
 
-  /// No description provided for @hostCredentialPage.
+  /// No description provided for @hostCredentialSearchHint.
   ///
   /// In en, this message translates to:
-  /// **'{page} / {total}'**
-  String hostCredentialPage(int page, int total);
+  /// **'Search name, username or type'**
+  String get hostCredentialSearchHint;
 
-  /// No description provided for @hostCredentialPreviousPage.
+  /// No description provided for @hostCredentialMatchesSelected.
   ///
   /// In en, this message translates to:
-  /// **'Previous credentials'**
-  String get hostCredentialPreviousPage;
-
-  /// No description provided for @hostCredentialNextPage.
-  ///
-  /// In en, this message translates to:
-  /// **'Next credentials'**
-  String get hostCredentialNextPage;
+  /// **'All matching credentials are selected'**
+  String get hostCredentialMatchesSelected;
 
   /// No description provided for @hostCredentialOptionalNote.
   ///
@@ -2583,6 +2574,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Jump hosts'**
   String get hostJumpHostsHeading;
+
+  /// No description provided for @hostDirectConnection.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct connection'**
+  String get hostDirectConnection;
+
+  /// No description provided for @hostAddJumpHost.
+  ///
+  /// In en, this message translates to:
+  /// **'Add jump host'**
+  String get hostAddJumpHost;
+
+  /// No description provided for @hostMoveJumpUp.
+  ///
+  /// In en, this message translates to:
+  /// **'Move up'**
+  String get hostMoveJumpUp;
+
+  /// No description provided for @hostMoveJumpDown.
+  ///
+  /// In en, this message translates to:
+  /// **'Move down'**
+  String get hostMoveJumpDown;
 
   /// No description provided for @hostPortNumberError.
   ///
@@ -2737,7 +2752,7 @@ abstract class AppLocalizations {
   /// No description provided for @snippetEditorKeysHint.
   ///
   /// In en, this message translates to:
-  /// **'Tab / Shift+Tab indent · Esc next field'**
+  /// **'Tab and Shift+Tab adjust indentation. Esc moves to the next field.'**
   String get snippetEditorKeysHint;
 
   /// No description provided for @snippetCursorPosition.
@@ -5869,7 +5884,7 @@ abstract class AppLocalizations {
   /// No description provided for @mcpApprovalNotificationsEnabled.
   ///
   /// In en, this message translates to:
-  /// **'Enabled · approve from system notifications'**
+  /// **'You can approve from system notifications.'**
   String get mcpApprovalNotificationsEnabled;
 
   /// No description provided for @mcpApprovalNotificationsNotAsked.
@@ -5881,7 +5896,7 @@ abstract class AppLocalizations {
   /// No description provided for @mcpApprovalNotificationsDenied.
   ///
   /// In en, this message translates to:
-  /// **'Notifications are off · approve inside Serlink'**
+  /// **'Notifications are off. Approve in Serlink.'**
   String get mcpApprovalNotificationsDenied;
 
   /// No description provided for @mcpApprovalNotificationsUnavailable.
@@ -6079,7 +6094,7 @@ abstract class AppLocalizations {
   /// No description provided for @securityAgentCommandJobContext.
   ///
   /// In en, this message translates to:
-  /// **'Separate sh process · Working directory: {directory}'**
+  /// **'Runs in a separate sh process in {directory}'**
   String securityAgentCommandJobContext(String directory);
 
   /// No description provided for @agentContinueUpload.
@@ -6427,7 +6442,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsMcpRememberedClient.
   ///
   /// In en, this message translates to:
-  /// **'All hosts and connections · Remembered on this device'**
+  /// **'Access to all hosts and connections is saved on this device.'**
   String get settingsMcpRememberedClient;
 
   /// No description provided for @settingsMcpAuthorizationUnavailable.

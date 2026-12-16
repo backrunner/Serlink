@@ -2,15 +2,15 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:drift/native.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:serlink/app/app_dependencies.dart';
 import 'package:serlink/app/serlink_app.dart';
@@ -59,8 +59,11 @@ import 'package:serlink/platform/document_gateway.dart';
 import 'package:serlink/platform/platform_capabilities.dart';
 import 'package:xterm/xterm.dart';
 
+import 'fixtures/memory_ssh_config_import_settings_repository.dart';
+
 part 'workspace_smoke_test_fakes.dart';
 part 'workspace_smoke_test_host_groups.dart';
+part 'workspace_smoke_test_jump_hosts.dart';
 part 'workspace_smoke_test_credentials.dart';
 part 'workspace_smoke_test_terminal_fonts.dart';
 part 'workspace_smoke_test_sftp_mobile.dart';
@@ -70,7 +73,8 @@ part 'workspace_smoke_test_transfer_menu.dart';
 
 void main() {
   _hostGroupTests();
-  _credentialPaginationTests();
+  _jumpHostTests();
+  _credentialSelectionTests();
   _terminalFontTests();
   _sftpMobileTests();
   _agentControlTests();
@@ -576,15 +580,21 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('add-host-button')));
     await tester.pumpAndSettle();
-    expect(find.text('Jump hosts'), findsOneWidget);
-    final jumpHostChip = find.widgetWithText(
-      SerlinkChoiceChip,
-      'Renamed Bastion',
+    expect(find.text('Direct connection'), findsOneWidget);
+    final addJumpHost = find.byKey(const ValueKey('jump-host-add'));
+    await tester.ensureVisible(addJumpHost);
+    await tester.pumpAndSettle();
+    await tester.tap(addJumpHost);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('jump-host-results')),
+        matching: find.text('Renamed Bastion'),
+      ),
     );
-    await tester.ensureVisible(jumpHostChip);
     await tester.pumpAndSettle();
-    await tester.tap(jumpHostChip);
-    await tester.pumpAndSettle();
+    expect(find.text('Jump hosts'), findsOneWidget);
+    expect(addJumpHost, findsNothing);
     await tester.tap(find.widgetWithText(SerlinkTextButton, 'Cancel'));
     await tester.pumpAndSettle();
 
@@ -1583,6 +1593,16 @@ void main() {
       tester.getRect(find.text('Language')).left,
     );
 
+    final autoImport = tester.widget<SerlinkSwitch>(
+      find.descendant(
+        of: find.byKey(
+          const ValueKey('settings-ssh-config-auto-import-switch'),
+        ),
+        matching: find.byType(SerlinkSwitch),
+      ),
+    );
+    expect(autoImport.onChanged, isNotNull);
+    expect(autoImport.value, isFalse);
     await _expectMacOsGolden('goldens/settings_desktop.png');
 
     final syncDevicesViewButton = find.byKey(
@@ -3773,6 +3793,9 @@ Future<_LockedVaultHarness> _pumpLockedVaultApp(
         transferQueueControllerProvider.overrideWithValue(transferQueue),
         secretStoreProvider.overrideWithValue(secretStore),
         appPrivacySettingsRepositoryProvider.overrideWithValue(privacySettings),
+        sshConfigImportSettingsRepositoryProvider.overrideWithValue(
+          MemorySshConfigImportSettingsRepository(),
+        ),
         macOsSshConfigStartupProvider.overrideWith(
           _NoopMacOsSshConfigStartupController.new,
         ),

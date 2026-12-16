@@ -1,6 +1,6 @@
 # Serlink official website
 
-A custom product website and usage guide built with **svedocs 0.3.0**, SvelteKit 3 and Svelte 5.
+A custom product website and usage guide built with **svedocs 0.5.0**, SvelteKit 3 and Svelte 5.
 The canonical domain is **https://serlink.alkinum.com**. Support uses
 the OnFire support form. The domain and support integration are configuration;
 a local build does not establish live hosting, ticket creation or reply delivery.
@@ -13,12 +13,14 @@ for hosts, terminals, SFTP, vault recovery, sync and macOS MCP access.
 ## Develop and validate
 
 Use Node 24 LTS or newer and the package manager pinned in `package.json`.
-TypeScript is constrained to 6.x. The svedocs and SvelteKit versions were checked
-against the registry on 2026-11-02; use the checked-in lockfile for reproducible installs.
+Keep svedocs and svedocs-cli on the same version. SvelteKit 3.5.3 and
+svelte-check 4.8.0 support TypeScript 6.x and 7.1+, so keep 6.x until the
+7.1 line is available. Use the checked-in lockfile for reproducible installs.
 
 ```sh
 cd website
 pnpm install --frozen-lockfile
+pnpm audit
 pnpm dev
 pnpm check
 pnpm check:docs
@@ -121,9 +123,10 @@ public reachability before submitting those fields. Real ticket creation,
 Turnstile verification and reply delivery remain independent from website
 deployment.
 
-Do not add an App Store badge or installer URL until the corresponding public
-release exists. Change the availability copy and platform status together across
-all three translations when release gates have actually been completed.
+Verify the public App Store listing and GitHub Releases before updating the
+homepage links, download pages and getting-started guides in all three languages.
+The App Store version may differ from `pubspec.yaml`. Only link to standalone
+packages after they are published.
 
 ## 中文说明
 

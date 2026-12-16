@@ -69,7 +69,7 @@ Website availability, ticket creation and reply delivery are verified separately
 
 Requirements:
 
-- Flutter SDK compatible with Dart `^3.13.0` (Flutter 3.47.5 or later)
+- Flutter SDK compatible with Dart `^3.14.0` (Flutter 3.50.3 or later)
 - Desktop Flutter toolchain for the target OS
 - Xcode command line tools for Apple platforms
 - Visual Studio C++ desktop workload for Windows

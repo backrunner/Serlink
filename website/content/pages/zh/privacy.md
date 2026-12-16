@@ -47,7 +47,9 @@ Serlink 在本机加密保存代理活动详情，不参与同步。每个保险
 
 TypeSafe 可能处理并留存命令内容、账号标识及请求使用信息，用于提供服务、安全防护、用量计费和服务遥测。请求会关联你的 TypeSafe 账号。零留存不受保证，具体取决于账号适用协议。TypeSafe 声明不会使用客户请求或响应训练 Jev。其处理和删除条款请参阅 TypeSafe 隐私政策与数据留存说明。Serlink 开发者不会收到这些命令或你的 API Key。
 
-[TypeSafe 隐私政策](https://typesafe.ai/legal/privacy-policy) · [数据留存说明](https://help.typesafe.ai/articles/5974925716-how-is-submitted-data-used-or-retained)
+[TypeSafe 隐私政策](https://typesafe.ai/legal/privacy-policy)
+
+[数据留存说明](https://help.typesafe.ai/articles/5974925716-how-is-submitted-data-used-or-retained)
 
 Mac App Store 版的 MCP 下载先保存在应用私有存储中；你可以在传输列表中选择“导出”，通过系统保存面板保存已完成的文件。直接分发版的 MCP 下载保存在 Downloads 下的新文件夹中。下载文件不受保险库加密保护；仅删除传输记录不会删除对应的下载文件。
 

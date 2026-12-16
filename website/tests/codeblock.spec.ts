@@ -88,6 +88,9 @@ for (const locale of locales) {
     const context = await browser.newContext({ javaScriptEnabled: false, viewport: info.project.use.viewport });
     const page = await context.newPage();
     await page.goto(`http://127.0.0.1:4189${locale.docs}/agents/`);
+    await expect(page.locator('.sd-code-copy')).toBeHidden();
+    await expect(page.locator('.sd-search-trigger')).toBeHidden();
+    await expect(page.locator('.sd-scope-trigger')).toBeHidden();
     const lines = page.locator('.sd-code .line');
     await expect(lines).toHaveCount(9);
     const first = await lines.nth(0).boundingBox();

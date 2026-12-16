@@ -618,7 +618,7 @@ class _TerminalFontPickerState extends State<_TerminalFontPicker> {
               SerlinkSelectItem(
                 value: font.family,
                 label: font.isBuiltIn && font.isNerdFont
-                    ? '${l10n.terminalBundledFont}  ·  ${font.family}'
+                    ? '${font.family} (${l10n.terminalBundledFont})'
                     : font.label,
                 icon: _terminalFontIcon(font),
               ),

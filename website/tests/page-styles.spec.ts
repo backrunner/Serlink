@@ -18,6 +18,7 @@ for (const path of paths) {
       await expect(page.locator('main')).toHaveCount(1);
       await expect(page.locator('h1')).toBeVisible();
       await expect(page.locator('.sl-header')).toBeVisible();
+      await expect(page.locator('.sd-search-trigger')).toBeVisible();
 
       const layout = await page.evaluate(() => {
         const header = document.querySelector('.sl-header')!.getBoundingClientRect();

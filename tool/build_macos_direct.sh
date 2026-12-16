@@ -38,7 +38,8 @@ if [[ ! -d "$APP_PATH" ]]; then
   exit 1
 fi
 
-dart compile exe "$ROOT_DIR/cli/serlink_mcp.dart" -o "$HELPER_PATH"
+VERSION=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP_PATH/Contents/Info.plist")
+dart compile exe "-DSERLINK_APP_VERSION=$VERSION" "$ROOT_DIR/cli/serlink_mcp.dart" -o "$HELPER_PATH"
 
 # Sign the helper like the main app: Developer ID, hardened runtime, and a
 # secure timestamp so the notarized DMG passes Gatekeeper. The Dart AOT binary
@@ -63,7 +64,6 @@ codesign \
   --entitlements "$ROOT_DIR/macos/Runner/Direct.entitlements" \
   "$APP_PATH"
 
-VERSION=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP_PATH/Contents/Info.plist")
 BUILD_NUMBER=$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' "$APP_PATH/Contents/Info.plist")
 DMG_PATH="${SERLINK_DMG_PATH:-$ROOT_DIR/build/Serlink-$VERSION+$BUILD_NUMBER.dmg}"
 "$ROOT_DIR/tool/package_macos_dmg.sh" "$APP_PATH" "$DMG_PATH"

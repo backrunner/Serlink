@@ -827,13 +827,13 @@ class _IdentityManagerDialog extends ConsumerWidget {
               _DialogListItem(
                 icon: Icons.badge_outlined,
                 title: identity.displayName,
-                subtitle: [
+                subtitle: l10n.joinMetadata([
                   _identityKindLabel(l10n, identity.kind),
                   if (identity.usernameHint case final username?)
                     l10n.identityUserLabel(username),
                   if (identity.certificatePrincipal case final principal?)
                     l10n.identityPrincipalLabel(principal),
-                ].join(' · '),
+                ]),
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -996,7 +996,7 @@ class _KnownHostsDialog extends ConsumerWidget {
                   _DialogListItem(
                     icon: Icons.verified_user_outlined,
                     title: '${record.hostname}:${record.port}',
-                    subtitle: '${record.algorithm} · ${record.fingerprint}',
+                    subtitle: '${record.algorithm} ${record.fingerprint}',
                     trailing: SerlinkIconButton(
                       tooltip: l10n.knownHostDeleteTooltip,
                       onPressed: () => _deleteKnownHost(context, ref, record),

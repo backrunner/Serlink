@@ -1,9 +1,8 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:forui/forui.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:serlink/app/app_theme.dart';
 import 'package:serlink/core/ids/entity_id.dart';
 import 'package:serlink/features/security/application/security_modal_service.dart';
@@ -838,7 +837,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(
-        find.text('Separate sh process · Working directory: /srv/jobs'),
+        find.text('Runs in a separate sh process in /srv/jobs'),
         findsOneWidget,
       );
       SelectableText code() => tester.widget<SelectableText>(
@@ -977,11 +976,8 @@ class _TestApp extends StatelessWidget {
       navigatorKey: navigatorKey,
       theme: SerlinkTheme.dark(),
       localizationsDelegates: const [
-        AppLocalizations.delegate,
-        ...FLocalizations.localizationsDelegates,
-        GlobalMaterialLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
+        ...AppLocalizations.localizationsDelegates,
+        FLocalizations.delegate,
       ],
       supportedLocales: AppLocalizations.supportedLocales,
       builder: (context, child) => FTheme(

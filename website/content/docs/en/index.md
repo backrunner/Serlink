@@ -28,4 +28,4 @@ Use **SFTP** on the same host to [browse its files](/docs/sftp). To understand e
 
 ## Check the platform
 
-The macOS App Store and direct builds have different local capabilities. Public distribution is being prepared. See [availability](/download) before looking for an installer.
+See [downloads](/download) for the App Store link, system requirements and desktop build instructions. On macOS, use the direct build if you need local shells or the system SSH agent.

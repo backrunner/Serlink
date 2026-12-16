@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Fades only the edges hiding more content. Wrap the scroll viewport itself,
 /// keeping headers, actions and scrollbars outside this mask.

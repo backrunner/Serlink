@@ -282,15 +282,15 @@ class _McpCommandGuardDialogState
                 items: [
                   const SerlinkSelectItem(
                     value: CommandDecisionProvider.typesafe,
-                    label: 'TypeSafe · Jev',
+                    label: 'TypeSafe Jev',
                   ),
                   const SerlinkSelectItem(
                     value: CommandDecisionProvider.gemini,
-                    label: 'Google · Gemini Decision',
+                    label: 'Google Gemini Decision',
                   ),
                   const SerlinkSelectItem(
                     value: CommandDecisionProvider.cloudflare,
-                    label: 'Cloudflare · Clef',
+                    label: 'Cloudflare Clef',
                   ),
                   SerlinkSelectItem(
                     value: CommandDecisionProvider.local,

@@ -1435,15 +1435,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get hostOtherCredentialsTitle => 'Other credentials';
 
   @override
-  String hostCredentialPage(int page, int total) {
-    return '$page / $total';
-  }
+  String get hostCredentialSearchHint => 'Search name, username or type';
 
   @override
-  String get hostCredentialPreviousPage => 'Previous credentials';
-
-  @override
-  String get hostCredentialNextPage => 'Next credentials';
+  String get hostCredentialMatchesSelected =>
+      'All matching credentials are selected';
 
   @override
   String get hostCredentialOptionalNote =>
@@ -1451,6 +1447,18 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get hostJumpHostsHeading => 'Jump hosts';
+
+  @override
+  String get hostDirectConnection => 'Direct connection';
+
+  @override
+  String get hostAddJumpHost => 'Add jump host';
+
+  @override
+  String get hostMoveJumpUp => 'Move up';
+
+  @override
+  String get hostMoveJumpDown => 'Move down';
 
   @override
   String get hostPortNumberError => 'Port must be a number.';
@@ -1534,7 +1542,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get snippetCollapseEditorTooltip => 'Show snippet details';
 
   @override
-  String get snippetEditorKeysHint => 'Tab / Shift+Tab indent · Esc next field';
+  String get snippetEditorKeysHint =>
+      'Tab and Shift+Tab adjust indentation. Esc moves to the next field.';
 
   @override
   String snippetCursorPosition(int line, int column) {
@@ -3387,7 +3396,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mcpApprovalNotificationsEnabled =>
-      'Enabled · approve from system notifications';
+      'You can approve from system notifications.';
 
   @override
   String get mcpApprovalNotificationsNotAsked =>
@@ -3395,7 +3404,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mcpApprovalNotificationsDenied =>
-      'Notifications are off · approve inside Serlink';
+      'Notifications are off. Approve in Serlink.';
 
   @override
   String get mcpApprovalNotificationsUnavailable => 'Approve inside Serlink';
@@ -3516,7 +3525,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String securityAgentCommandJobContext(String directory) {
-    return 'Separate sh process · Working directory: $directory';
+    return 'Runs in a separate sh process in $directory';
   }
 
   @override
@@ -3709,7 +3718,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsMcpRememberedClient =>
-      'All hosts and connections · Remembered on this device';
+      'Access to all hosts and connections is saved on this device.';
 
   @override
   String get settingsMcpAuthorizationUnavailable =>

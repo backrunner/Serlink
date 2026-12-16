@@ -1,38 +1,40 @@
 ---
 title: "发行与下载"
-description: "发行状态、渠道差异与源码构建。"
+description: "从 App Store 获取 Serlink，查看系统要求或从源码构建桌面版。"
 ---
 
-## 公开发行准备中
+## App Store
 
-Serlink 正在积极开发，目前尚无可在此提供的公开安装包或 App Store 页面。Release 编译与本地检查通过，不代表已经通过 Apple 审核。
+[在美区 App Store 查看 Serlink](https://apps.apple.com/us/app/serlink-ssh-sftp-terminal/id6780579821)。能否下载取决于 Apple 账户所在的国家或地区。
 
-可关注 [GitHub Releases](https://github.com/backrunner/Serlink/releases) 获取已发布安装包，也可以[查看源码](https://github.com/backrunner/Serlink)，或先阅读[使用指南](/docs)。
+iPhone 和 iPad 版 **1.0.1** 改进了终端文字的选择与复制，调整了会话标签页、工具栏和设置。首次使用时，可按[入门指南](/docs)连接第一台主机。
 
-## 平台状态
+## 系统要求
 
-| 平台 | 当前状态 |
+| 平台 | 系统要求 |
 | --- | --- |
-| macOS 12 及以上 | 主力桌面平台，准备 App Store、TestFlight 与直接发行。 |
-| iOS | 准备 App Store 与 TestFlight 发布；支持 iOS/iPadOS 15 起的 iPhone 与 iPad。 |
-| Windows | 已有桌面项目，安装包与实机验收待完成。 |
-| Linux | 已有桌面项目，打包与发行版验证待完成。 |
+| iPhone 和 iPad | iOS 15 或 iPadOS 15 及以上 |
+| Mac | macOS 14 及以上 |
+| Windows | Windows 10 1809 及以上，x64 |
+| Linux | x64 或 arm64，需要 glibc 2.34 及以上、GTK 3.24 和 libsecret |
 
-## macOS 发行渠道
+macOS 独立 DMG、Windows 安装包和便携 ZIP、Linux 的 `.deb` 和 `.tar.gz` 包将通过 [GitHub Releases](https://github.com/backrunner/Serlink/releases) 发布。首次发布前，可从源码构建这些版本。
 
-**App Store 版**使用 macOS 沙盒，包含远程 SSH/SFTP 与 HTTP MCP，不包含本地 Shell、SSH Agent 认证、OpenSSH 配置集成和 stdio 辅助程序。
+## macOS 版本区别
 
-**直接发行版**提供这些本地桌面能力。公开安装包需要 Developer ID 签名和公证，完成发布后才会显示安装入口。
+**Mac App Store 版**在 macOS 沙盒中运行，支持远程 SSH、SFTP 和 [HTTP 方式的 MCP 访问](/docs/agents)。
 
-## 从源码运行
+如需本地终端标签页、系统 SSH Agent 认证、导入 OpenSSH 配置或使用 MCP stdio 辅助程序，请选择**直接发行版**。
 
-安装 Flutter **3.47.5** / Dart **3.13.4**、Xcode 与 macOS 桌面工具链，克隆仓库后执行：
+## 从源码构建
+
+在 macOS 上，安装 Xcode 和 `.fvmrc` 指定的 Flutter SDK。
 
 ```sh
 git clone https://github.com/backrunner/Serlink.git
 cd Serlink
-flutter pub get
+flutter pub get --enforce-lockfile
 flutter run -d macos
 ```
 
-这会运行开发构建，并非 App Store 安装包。发行操作文档位于仓库 `docs/` 目录，再发行前请阅读[许可](/licenses)。
+打包步骤见 [macOS](https://github.com/backrunner/Serlink/blob/main/docs/macos_release.md)、[Windows](https://github.com/backrunner/Serlink/blob/main/docs/windows_release.md) 和 [Linux](https://github.com/backrunner/Serlink/blob/main/docs/linux_release.md) 构建指南。再发行前请阅读[许可说明](/licenses)。

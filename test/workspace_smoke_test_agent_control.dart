@@ -57,7 +57,7 @@ void _agentControlTests() {
         final handle = await attaching;
         expect(handle.kind, AgentSessionKind.sftp);
         expect(find.byKey(const ValueKey('sftp-agent-badge')), findsOneWidget);
-        expect(find.text('Agent · test-client'), findsOneWidget);
+        expect(find.text('Agent (test-client)'), findsOneWidget);
         await tester.tap(
           find.byKey(const ValueKey('sftp-agent-badge-release')),
         );

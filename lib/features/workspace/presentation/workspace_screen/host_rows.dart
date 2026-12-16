@@ -69,7 +69,7 @@ class _HostRow extends StatelessWidget {
                 final hasMetadata =
                     host.tags.isNotEmpty ||
                     host.trustState == HostTrustState.changed;
-                final tags = host.tags.toList()..sort();
+                final tags = l10n.joinMetadata(host.tags.toList()..sort());
                 final metadata = Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
@@ -87,9 +87,9 @@ class _HostRow extends StatelessWidget {
                     ],
                     if (tags.isNotEmpty)
                       SerlinkTooltip(
-                        message: tags.join(' · '),
+                        message: tags,
                         child: Text(
-                          tags.join(' · '),
+                          tags,
                           key: ValueKey('host-tags-${host.id.value}'),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,

@@ -1,6 +1,7 @@
 import Cocoa
 import FlutterMacOS
 import Security
+import os
 
 class MainFlutterWindow: NSWindow {
   private static let minimumWindowSize = NSSize(width: 960, height: 600)
@@ -149,8 +150,8 @@ class MainFlutterWindow: NSWindow {
       case "displayName":
         result(Host.current().localizedName ?? ProcessInfo.processInfo.hostName)
       case "sshAgentLocations":
-        let running = NSWorkspace.shared.runningApplications.compactMap(\.bundleURL)
         DispatchQueue.global(qos: .utility).async {
+          let running = NSWorkspace.shared.runningApplications.compactMap(\.bundleURL)
           let locations = Self.sshAgentLocations(running: running)
           DispatchQueue.main.async { result(locations) }
         }
@@ -163,7 +164,7 @@ class MainFlutterWindow: NSWindow {
 
   // Only public application/signing metadata is read. No provider database,
   // keychain, credentials, private keys or vendor API is consulted.
-  private static func sshAgentLocations(running: [URL]) -> [String: Any] {
+  private nonisolated static func sshAgentLocations(running: [URL]) -> [String: Any] {
     let manager = FileManager.default
     let home = manager.homeDirectoryForCurrentUser
     var applications = Set(running)
@@ -171,32 +172,48 @@ class MainFlutterWindow: NSWindow {
       let contents = (try? manager.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
       applications.formUnion(contents.filter { $0.pathExtension == "app" })
     }
-    var roots: [[String: String]] = []
-    var seen = Set<String>()
-    func add(_ url: URL, name: String) {
-      if seen.insert(url.path).inserted { roots.append(["path": url.path, "name": name]) }
-    }
-    for application in applications.sorted(by: { $0.path < $1.path }).prefix(256) {
+    let apps = applications.sorted(by: { $0.path < $1.path }).prefix(256)
+    @Sendable func locations(_ application: URL) -> [(String, String)] {
+      var entries = [(String, String)]()
       guard let bundle = Bundle(url: application), let identifier = bundle.bundleIdentifier,
-        !identifier.contains("/"), !identifier.contains("..") else { continue }
+        !identifier.contains("/"), !identifier.contains("..") else { return entries }
       let name = (bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String)
         ?? (bundle.object(forInfoDictionaryKey: "CFBundleName") as? String)
         ?? application.deletingPathExtension().lastPathComponent
       let data = home.appendingPathComponent("Library/Containers/\(identifier)/Data")
-      add(data, name: name)
+      entries.append((data.path, name))
       var code: SecStaticCode?
       guard SecStaticCodeCreateWithPath(application as CFURL, [], &code) == errSecSuccess,
-        let code else { continue }
+        let code else { return entries }
       var information: CFDictionary?
       guard SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &information) == errSecSuccess,
         let values = information as? [String: Any],
         let entitlements = values[kSecCodeInfoEntitlementsDict as String] as? [String: Any],
-        let groups = entitlements["com.apple.security.application-groups"] as? [String] else { continue }
+        let groups = entitlements["com.apple.security.application-groups"] as? [String] else { return entries }
       for group in groups where !group.contains("/") && !group.contains("..") {
         let root = home.appendingPathComponent("Library/Group Containers/\(group)")
-        add(root.appendingPathComponent("t"), name: name)
-        add(root, name: name)
+        entries.append((root.appendingPathComponent("t").path, name))
+        entries.append((root.path, name))
       }
+      return entries
+    }
+    // Read independent bundles in parallel, then merge in path order so
+    // shared groups retain the same display name and discovery priority.
+    let collected = OSAllocatedUnfairLock(
+      initialState: Array(repeating: [(String, String)](), count: apps.count)
+    )
+    let workers = min(4, apps.count)
+    DispatchQueue.concurrentPerform(iterations: workers) { worker in
+      for index in stride(from: worker, to: apps.count, by: workers) {
+        let entries = locations(apps[index])
+        collected.withLock { $0[index] = entries }
+      }
+    }
+    let ordered = collected.withLock { $0 }
+    var seen = Set<String>()
+    var roots: [[String: String]] = []
+    for (path, name) in ordered.joined() where seen.insert(path).inserted {
+      roots.append(["path": path, "name": name])
     }
     return ["home": home.path, "roots": roots]
   }

@@ -34,7 +34,7 @@ Screenshots do not verify a distribution-signed app, CloudKit Production, native
 file pickers, or VoiceOver. Review all assets against the final distribution build
 before upload. No user vault, real credentials, or private host data are used.
 
-Regenerate on macOS with the selected Flutter 3.47.5 SDK (the capture temporarily adds and restores the integration-test dependency):
+Regenerate on macOS with the selected Flutter 3.50.3 SDK (the capture temporarily adds and restores the integration-test dependency):
 
 ```sh
 python3 tool/capture_native_macos_store_screenshots.py --flutter /path/to/flutter

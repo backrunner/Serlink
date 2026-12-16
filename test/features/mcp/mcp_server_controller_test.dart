@@ -39,6 +39,28 @@ void main() {
     expect(attempt({'remotePath': '/c', 'localPath': '/a'}), 3);
   });
   group('McpServerController', () {
+    test('reports the resolved app version on the first connection', () async {
+      final container = _container();
+      addTearDown(container.dispose);
+      await container.read(mcpServerControllerProvider.notifier).start();
+      final state = container.read(mcpServerControllerProvider);
+      final client = await _connectClient(state.port!, state.token!);
+      addTearDown(client.close);
+      expect(client.getServerVersion()?.version, '1.2.3');
+    });
+
+    test('still accepts clients when package info fails', () async {
+      final container = _container(
+        packageInfo: () async => throw StateError('No package metadata'),
+      );
+      addTearDown(container.dispose);
+      await container.read(mcpServerControllerProvider.notifier).start();
+      final state = container.read(mcpServerControllerProvider);
+      final client = await _connectClient(state.port!, state.token!);
+      addTearDown(client.close);
+      expect(client.getServerVersion()?.version, 'unknown');
+    });
+
     test(
       'startup discovers agents and installs or updates global skills',
       () async {
@@ -671,6 +693,7 @@ McpServerTransportFactory _recordingFactory(List<_FakeTransport> transports) {
 }
 
 ProviderContainer _container({
+  Future<PackageInfo> Function()? packageInfo,
   McpServerTransportFactory? transportFactory,
   Future<File> Function()? discoveryFile,
   _Harness? harness,
@@ -707,6 +730,7 @@ ProviderContainer _container({
         ),
       ),
       appPackageInfoProvider.overrideWith((ref) async {
+        if (packageInfo != null) return packageInfo();
         return PackageInfo(
           appName: 'Serlink',
           packageName: 'com.alkinum.serlink',

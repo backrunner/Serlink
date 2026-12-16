@@ -8,7 +8,7 @@ order: 2
 
 Save the hostname, SSH port and username in a host profile. A display name and tags help you find the right machine. Passwords, private keys and OpenSSH certificates belong to reusable identities in the vault.
 
-Choose a jump host when the target is only reachable through a bastion. Confirm that each hop has valid credentials and that the target can be reached from the previous hop.
+If the target requires a bastion, open **Routing → Add jump host**. Search by name, address or tag, then select a host. Repeat for additional hops and use the arrows to adjust their order before saving. Confirm that each hop has valid credentials and that the target can be reached from the previous hop.
 
 ## Trust a server
 

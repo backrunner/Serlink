@@ -49,7 +49,7 @@ workflow artifact without publishing anything.
 
 ## Building locally on Windows
 
-Install Flutter 3.47.5 (see `.fvmrc`), Visual Studio 2022 with the "Desktop
+Install Flutter 3.50.3 (see `.fvmrc`), Visual Studio 2022 with the "Desktop
 development with C++" workload, and [Inno Setup 6](https://jrsoftware.org/isinfo.php).
 
 ```powershell

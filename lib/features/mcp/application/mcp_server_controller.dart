@@ -182,8 +182,19 @@ class McpServerController extends Notifier<McpServerState> {
     if (!capabilities.mcpServer) {
       return;
     }
+    // On cold start the platform channel may still be loading package info.
+    // A missing or stalled plugin must not prevent the server from starting.
+    var version = 'unknown';
+    try {
+      final info = await ref
+          .read(appPackageInfoProvider.future)
+          .timeout(const Duration(seconds: 1));
+      if (info.version.isNotEmpty) version = info.version;
+    } on Object {
+      // Leave the version unspecified instead of advertising a stale release.
+    }
+    if (!ref.mounted || !_wantRunning) return;
     final token = _uuid.v4();
-    final version = ref.read(appPackageInfoProvider).value?.version ?? '1.0.0';
     final bridge = ref.read(agentSessionBridgeProvider);
     final retries = McpApprovalRetries();
     final transport = _transportFactory(

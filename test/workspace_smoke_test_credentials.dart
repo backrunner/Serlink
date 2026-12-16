@@ -1,6 +1,6 @@
 part of 'workspace_smoke_test.dart';
 
-void _credentialPaginationTests() {
+void _credentialSelectionTests() {
   for (final mobile in [false, true]) {
     testWidgets(
       'credential password visibility preserves editing and resets on reopen (mobile: $mobile)',
@@ -89,6 +89,78 @@ void _credentialPaginationTests() {
       },
     );
   }
+
+  testWidgets(
+    'agent picker opens immediately and ignores cancelled discovery',
+    (tester) async {
+      final pending = Completer<List<DiscoveredSshAgent>>();
+      var requests = 0;
+      var metadataReads = 0;
+      const channel = MethodChannel('serlink/platform');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method != 'sshAgentLocations') return null;
+        metadataReads++;
+        return {'roots': <Object>[]};
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await _pumpLockedVaultApp(
+        tester,
+        agentEndpointLoader: () async {
+          requests++;
+          if (requests == 1) return pending.future;
+          if (requests == 2) throw StateError('Discovery unavailable');
+          return const [
+            DiscoveredSshAgent(socketPath: '/new.sock', identities: []),
+          ];
+        },
+      );
+      await _submitVaultPassphrase(tester, 'correct horse battery staple');
+      await _tapAddHost(tester);
+      await tester.ensureVisible(find.text('Agent'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Agent'));
+      await tester.pumpAndSettle();
+      expect(requests, 0);
+      expect(metadataReads, Platform.isMacOS ? 1 : 0);
+
+      final button = find.byKey(
+        const ValueKey('agent-discover-endpoint-button'),
+      );
+      final refresh = find.byKey(
+        const ValueKey('agent-refresh-providers-button'),
+      );
+      await tester.ensureVisible(button);
+      await tester.pumpAndSettle();
+      await tester.tap(button);
+      await tester.pump();
+      expect(requests, 1);
+      expect(find.byType(SerlinkLoadingIndicator), findsOneWidget);
+      expect(tester.widget<SerlinkTextButton>(refresh).onPressed, isNull);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.widgetWithText(SerlinkTextButton, 'Cancel').last);
+      await tester.pumpAndSettle();
+
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(find.text('SSH agent is not available.'), findsOneWidget);
+      expect(metadataReads, Platform.isMacOS ? 1 : 0);
+      await tester.tap(refresh);
+      await tester.pumpAndSettle();
+      expect(metadataReads, Platform.isMacOS ? 2 : 0);
+      expect(requests, 3);
+      pending.complete(const [
+        DiscoveredSshAgent(socketPath: '/stale.sock', identities: []),
+      ]);
+      await tester.pumpAndSettle();
+      expect(find.text('/stale.sock'), findsNothing);
+      expect(find.text('/new.sock'), findsOneWidget);
+      await tester.tap(find.text('/new.sock'));
+      await tester.pumpAndSettle();
+      expect(find.text('/new.sock'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   for (final count in [0, 1, 2]) {
     testWidgets(
@@ -544,7 +616,7 @@ void _credentialPaginationTests() {
   testWidgets(
     'cancelling a host authentication switch preserves its saved credentials',
     (tester) async {
-      final identities = _credentialPaginationIdentities();
+      final identities = _savedCredentialIdentities();
       final hosts = _MemoryHostRepository();
       final original = HostConfig.fromJson({
         ..._hostConfig(
@@ -1004,10 +1076,10 @@ void _credentialPaginationTests() {
     );
   }
 
-  testWidgets('host credentials stay pinned across pages, deletion and save', (
+  testWidgets('host credentials stay pinned across search, deletion and save', (
     tester,
   ) async {
-    final identities = _credentialPaginationIdentities();
+    final identities = _savedCredentialIdentities(count: 100);
     final hosts = _MemoryHostRepository();
     await hosts.save(
       HostConfig.fromJson({
@@ -1039,37 +1111,28 @@ void _credentialPaginationTests() {
       tester.getTopLeft(find.text('Credential 07')).dy,
       lessThan(tester.getTopLeft(find.text('Credential 00')).dy),
     );
-    expect(find.text('Credential 03'), findsNothing);
-    expect(find.text('1 / 3'), findsOneWidget);
-    expect(
-      tester
-          .widget<SerlinkIconButton>(
-            find.byKey(const ValueKey('credential-previous-page')),
-          )
-          .onPressed,
-      isNull,
-    );
-
-    await _changeCredentialPage(tester, next: true);
+    expect(find.text('Credential 98'), findsNothing);
+    final results = find.byKey(const ValueKey('credential-results'));
+    await tester.ensureVisible(results);
+    await tester.pumpAndSettle();
+    await tester.drag(results, const Offset(0, -400));
+    await tester.pumpAndSettle();
+    expect(tester.widget<ListView>(results).controller!.offset, greaterThan(0));
+    await _searchCredentials(tester, 'deploy');
+    expect(tester.widget<ListView>(results).controller!.offset, 0);
+    await _searchCredentials(tester, ' DEPLOY  password 98 ');
+    expect(find.text('Credential 98'), findsOneWidget);
     expect(find.text('Credential 00'), findsNothing);
     expect(find.text('Credential 09'), findsOneWidget);
     expect(find.text('Credential 07'), findsOneWidget);
-    expect(find.text('Credential 04'), findsOneWidget);
+    await _searchCredentials(tester, 'credential 04');
     await tester.ensureVisible(find.text('Credential 04'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Credential 04'));
     await tester.pumpAndSettle();
-    expect(
-      tester.getTopLeft(find.text('Credential 04')).dy,
-      lessThan(tester.getTopLeft(find.text('Credential 03')).dy),
-    );
-
-    await _changeCredentialPage(tester, next: false);
     expect(find.text('Credential 04'), findsOneWidget);
-    expect(find.text('Credential 00'), findsOneWidget);
-    await _changeCredentialPage(tester, next: true);
-    await _changeCredentialPage(tester, next: true);
-    expect(find.text('3 / 3'), findsOneWidget);
+    expect(find.text('All matching credentials are selected'), findsOneWidget);
+    await _searchCredentials(tester, '08');
     await tester.ensureVisible(find.text('Credential 08'));
     await tester.pumpAndSettle();
     await tester.tap(
@@ -1082,29 +1145,17 @@ void _credentialPaginationTests() {
     await tester.tap(find.widgetWithText(SerlinkFilledButton, 'Delete'));
     await tester.pumpAndSettle();
     expect(await identities.read(IdentityId('credential-08')), isNull);
-    expect(find.text('2 / 2'), findsOneWidget);
-    expect(
-      tester
-          .widget<SerlinkIconButton>(
-            find.byKey(const ValueKey('credential-next-page')),
-          )
-          .onPressed,
-      isNull,
-    );
+    expect(find.text('No Matches'), findsOneWidget);
+    final clear = find.byKey(const ValueKey('credential-search-clear'));
+    await tester.ensureVisible(clear);
+    await tester.pumpAndSettle();
+    await tester.tap(clear);
+    await tester.pumpAndSettle();
     expect(find.text('Credential 09'), findsOneWidget);
     expect(find.text('Credential 07'), findsOneWidget);
     expect(find.text('Credential 04'), findsOneWidget);
-
-    // Multiple pointer taps can arrive before the next frame rebuilds the
-    // disabled state. Keep the page within bounds during that interval.
-    final previousPage = find.byKey(const ValueKey('credential-previous-page'));
-    await tester.ensureVisible(previousPage);
-    await tester.pumpAndSettle();
-    await tester.tap(previousPage);
-    await tester.tap(previousPage);
-    await tester.tap(previousPage);
-    await tester.pumpAndSettle();
-    expect(find.text('1 / 2'), findsOneWidget);
+    expect(find.text('Credential 00'), findsOneWidget);
+    expect(find.text('No Matches'), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('host-save-button')));
     await tester.pumpAndSettle();
@@ -1117,7 +1168,7 @@ void _credentialPaginationTests() {
   });
 
   testWidgets(
-    'mobile credential pages fit enlarged text and retain selections',
+    'mobile credential results fit enlarged text and retain selections',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(390, 844);
@@ -1126,7 +1177,7 @@ void _credentialPaginationTests() {
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       await _pumpLockedVaultApp(
         tester,
-        identityRepository: _credentialPaginationIdentities(),
+        identityRepository: _savedCredentialIdentities(count: 100),
         capabilities: const PlatformCapabilities(
           operatingSystem: 'ios',
           targetPlatform: TargetPlatform.iOS,
@@ -1139,12 +1190,12 @@ void _credentialPaginationTests() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Saved'));
       await tester.pumpAndSettle();
-      await _changeCredentialPage(tester, next: true);
+      await _searchCredentials(tester, '03');
       await tester.ensureVisible(find.text('Credential 03'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Credential 03'));
       await tester.pumpAndSettle();
-      await _changeCredentialPage(tester, next: false);
+      await _searchCredentials(tester, '');
       expect(find.text('Credential 03'), findsOneWidget);
       expect(
         tester.getTopLeft(find.text('Credential 03')).dy,
@@ -1155,9 +1206,9 @@ void _credentialPaginationTests() {
   );
 }
 
-_MemoryIdentityRepository _credentialPaginationIdentities() =>
+_MemoryIdentityRepository _savedCredentialIdentities({int count = 10}) =>
     _MemoryIdentityRepository([
-      for (var index = 0; index < 10; index += 1)
+      for (var index = 0; index < count; index += 1)
         IdentityConfig(
           id: IdentityId('credential-${index.toString().padLeft(2, '0')}'),
           displayName: 'Credential ${index.toString().padLeft(2, '0')}',
@@ -1168,16 +1219,11 @@ _MemoryIdentityRepository _credentialPaginationIdentities() =>
         ),
     ]);
 
-Future<void> _changeCredentialPage(
-  WidgetTester tester, {
-  required bool next,
-}) async {
-  final button = find.byKey(
-    ValueKey(next ? 'credential-next-page' : 'credential-previous-page'),
-  );
-  await tester.ensureVisible(button);
+Future<void> _searchCredentials(WidgetTester tester, String query) async {
+  final field = find.byKey(const ValueKey('credential-search'));
+  await tester.ensureVisible(field);
   await tester.pumpAndSettle();
-  await tester.tap(button);
+  await tester.enterText(field, query);
   await tester.pumpAndSettle();
 }
 

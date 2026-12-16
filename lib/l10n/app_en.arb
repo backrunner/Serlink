@@ -710,21 +710,14 @@
   "hostCredentialsHeading": "Credentials",
   "hostEditCredentialTooltip": "Edit credential",
   "hostOtherCredentialsTitle": "Other credentials",
-  "hostCredentialPage": "{page} / {total}",
-  "@hostCredentialPage": {
-    "placeholders": {
-      "page": {
-        "type": "int"
-      },
-      "total": {
-        "type": "int"
-      }
-    }
-  },
-  "hostCredentialPreviousPage": "Previous credentials",
-  "hostCredentialNextPage": "Next credentials",
+  "hostCredentialSearchHint": "Search name, username or type",
+  "hostCredentialMatchesSelected": "All matching credentials are selected",
   "hostCredentialOptionalNote": "You can save the host without credentials and add one later.",
   "hostJumpHostsHeading": "Jump hosts",
+  "hostDirectConnection": "Direct connection",
+  "hostAddJumpHost": "Add jump host",
+  "hostMoveJumpUp": "Move up",
+  "hostMoveJumpDown": "Move down",
   "hostPortNumberError": "Port must be a number.",
   "hostSaveFailed": "Host could not be saved.",
   "hostConfigurationLoadFailed": "Host configuration could not be loaded.",
@@ -764,7 +757,7 @@
   "snippetTagsLabel": "Tags",
   "snippetConfirmBeforeRun": "Confirm before run",
   "snippetCollapseEditorTooltip": "Show snippet details",
-  "snippetEditorKeysHint": "Tab / Shift+Tab indent · Esc next field",
+  "snippetEditorKeysHint": "Tab and Shift+Tab adjust indentation. Esc moves to the next field.",
   "snippetCursorPosition": "Ln {line}, Col {column}",
   "snippetDiscardTitle": "Discard changes?",
   "snippetDiscardBody": "Your changes to this snippet have not been saved.",
@@ -1706,9 +1699,9 @@
   "mcpApprovalReviewDetails": "Open Serlink to review the complete command.",
   "mcpApprovalDetailsAction": "View details",
   "mcpApprovalNotificationsTitle": "Approval notifications",
-  "mcpApprovalNotificationsEnabled": "Enabled · approve from system notifications",
+  "mcpApprovalNotificationsEnabled": "You can approve from system notifications.",
   "mcpApprovalNotificationsNotAsked": "Allow notifications to approve requests without switching apps",
-  "mcpApprovalNotificationsDenied": "Notifications are off · approve inside Serlink",
+  "mcpApprovalNotificationsDenied": "Notifications are off. Approve in Serlink.",
   "mcpApprovalNotificationsUnavailable": "Approve inside Serlink",
   "mcpApprovalEnableAction": "Enable",
   "mcpApprovalSystemSettingsAction": "System settings",
@@ -1766,7 +1759,7 @@
   "securityAgentAllowTaskAction": "Allow Project Task",
   "securityAgentTaskScope": "For this connection and session, allow recognized queries and file creation or replacement in {directory}. Deletion, hidden paths and arbitrary scripts still require review. Use only with trusted projects: remote symbolic links may point outside this directory.",
   "@securityAgentTaskScope": {"placeholders": {"directory": {"type": "String"}}},
-  "securityAgentCommandJobContext": "Separate sh process · Working directory: {directory}",
+  "securityAgentCommandJobContext": "Runs in a separate sh process in {directory}",
   "@securityAgentCommandJobContext": {"placeholders": {"directory": {"type": "String"}}},
   "agentContinueUpload": "Check existing remote bytes against this file and append only the missing bytes. The transfer stops if the prefix differs.",
   "agentActivityTitle": "Agent activity",
@@ -1849,7 +1842,7 @@
   "securityAgentClientAccessScope": "This grants access to discover hosts under the current privacy setting, open terminal and SFTP sessions, and control existing connections, including their terminal history, on all hosts. Command and upload approvals still apply.",
   "securityAgentClientAccessRemember": "Access is remembered across app restarts for clients using this name on this device. Revoke it anytime in Settings → Agent access.",
   "securityAgentRememberAction": "Allow and remember",
-  "settingsMcpRememberedClient": "All hosts and connections · Remembered on this device",
+  "settingsMcpRememberedClient": "Access to all hosts and connections is saved on this device.",
   "settingsMcpAuthorizationUnavailable": "Could not save agent access. Please try again.",
   "agentSftpReleaseTooltip": "Release agent control and keep this SFTP connection open",
   "@securityAgentClientAccessBody": {

@@ -268,7 +268,10 @@ class _SftpEntryRow extends StatelessWidget {
           leading: Icon(icon),
           title: Text(name, overflow: TextOverflow.ellipsis),
           subtitle: Text(
-            metadataLabel.isEmpty ? typeLabel : '$typeLabel · $metadataLabel',
+            l10n.joinMetadata([
+              typeLabel,
+              if (metadataLabel.isNotEmpty) metadataLabel,
+            ]),
             overflow: TextOverflow.ellipsis,
           ),
           trailing: Row(
@@ -376,12 +379,19 @@ class _CompactSftpEntryRow extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 4),
-                Text(
-                  metadataParts.join(' · '),
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: t.textSecondary,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 2,
+                  children: [
+                    for (final part in metadataParts)
+                      Text(
+                        part,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: t.textSecondary,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                  ],
                 ),
               ],
             ),

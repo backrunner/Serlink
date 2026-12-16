@@ -45,9 +45,6 @@ Environment:
   SERLINK_APP_PATH         App name or path for `open -a` (default: Serlink).
 ''';
 
-/// Version reported by `--version`.
-const serlinkMcpVersion = '1.0.0';
-
 void _log(String message) => stderr.writeln(message);
 
 Future<void> main(List<String> args) async {

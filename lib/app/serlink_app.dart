@@ -1,9 +1,8 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:forui/forui.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../features/settings/application/app_language_settings.dart';
 import '../features/workspace/application/workspace_tab_controller.dart';
@@ -63,11 +62,8 @@ class SerlinkApp extends ConsumerWidget {
       themeMode: ThemeMode.system,
       locale: language.locale,
       localizationsDelegates: const [
-        AppLocalizations.delegate,
-        ...FLocalizations.localizationsDelegates,
-        GlobalMaterialLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
+        ...AppLocalizations.localizationsDelegates,
+        FLocalizations.delegate,
       ],
       supportedLocales: AppLocalizations.supportedLocales,
       routerConfig: router,

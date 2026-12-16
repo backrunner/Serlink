@@ -1,38 +1,40 @@
 ---
 title: "ダウンロード"
-description: "公開状況、配布方式、ソースからの実行。"
+description: "App Store からの入手方法、システム要件、デスクトップ版のビルド手順を確認できます。"
 ---
 
-## 公開リリースを準備中
+## App Store
 
-Serlink は開発中です。現在、このページで案内できる公開インストーラーや App Store ページはありません。Release のビルドとローカル確認は Apple 審査の完了を意味しません。
+[App Store で Serlink を見る](https://apps.apple.com/jp/app/serlink-ssh接続とsftp転送/id6780579821)。配信状況は国や地域によって異なります。
 
-公開パッケージは [GitHub Releases](https://github.com/backrunner/Serlink/releases) をご確認ください。[ソース](https://github.com/backrunner/Serlink)や[使い方](/docs)も読めます。
+iPhone と iPad 向けの **1.0.1** では、ターミナルでのテキスト選択とコピーを改善し、セッションタブ、ツールバー、設定を使いやすくしました。初めて接続する場合は[入門ガイド](/docs)をご覧ください。
 
-## プラットフォームの状況
+## システム要件
 
-| プラットフォーム | 現在の状況 |
+| プラットフォーム | 要件 |
 | --- | --- |
-| macOS 12 以降 | 主なデスクトップ対象。App Store、TestFlight、直接配布を準備中。 |
-| iOS | App Store・TestFlight の公開準備中。iOS/iPadOS 15 以降の iPhone・iPad に対応。 |
-| Windows | デスクトッププロジェクトあり。インストーラーと実機確認は未完了。 |
-| Linux | デスクトッププロジェクトあり。パッケージとディストリビューション検証は未完了。 |
+| iPhone と iPad | iOS 15 または iPadOS 15 以降 |
+| Mac | macOS 14 以降 |
+| Windows | Windows 10 バージョン 1809 以降、x64 |
+| Linux | x64 または arm64、glibc 2.34 以降、GTK 3.24、libsecret |
 
-## macOS の配布方式
+macOS 用の直接配布版 DMG、Windows 用のインストーラーとポータブル版 ZIP、Linux 用の `.deb` と `.tar.gz` は [GitHub Releases](https://github.com/backrunner/Serlink/releases) で公開する予定です。公開まではソースからビルドできます。
 
-**App Store 版**は macOS のサンドボックスを使用し、リモート SSH/SFTP と HTTP MCP を提供します。ローカル Shell、SSH Agent、OpenSSH 設定統合、stdio ヘルパーは含みません。
+## macOS 版の違い
 
-**直接配布版**はこれらのローカル機能を提供します。公開インストーラーは Developer ID 署名と公証が必要で、公開後にリンクを案内します。
+**Mac App Store 版**は macOS のサンドボックスで動作し、リモート SSH、SFTP、[HTTP 経由の MCP アクセス](/docs/agents)に対応しています。
 
-## ソースから実行する
+ローカルターミナルのタブ、システムの SSH エージェントによる認証、OpenSSH 設定の読み込み、MCP の stdio ヘルパーが必要な場合は、**直接配布版**を選んでください。
 
-Flutter **3.47.5** / Dart **3.13.4**、Xcode、macOS デスクトップのツールを準備します。
+## ソースからビルドする
+
+macOS では、Xcode と `.fvmrc` で指定された Flutter SDK をインストールします。
 
 ```sh
 git clone https://github.com/backrunner/Serlink.git
 cd Serlink
-flutter pub get
+flutter pub get --enforce-lockfile
 flutter run -d macos
 ```
 
-これは開発ビルドであり、App Store インストーラーではありません。配布の手順はリポジトリの `docs/` にあります。再配布前に[ライセンス](/licenses)を確認してください。
+パッケージの作成手順は [macOS](https://github.com/backrunner/Serlink/blob/main/docs/macos_release.md)、[Windows](https://github.com/backrunner/Serlink/blob/main/docs/windows_release.md)、[Linux](https://github.com/backrunner/Serlink/blob/main/docs/linux_release.md) のビルドガイドをご覧ください。再配布の前に[ライセンス](/licenses)をご確認ください。

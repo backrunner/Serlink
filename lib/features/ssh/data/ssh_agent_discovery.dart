@@ -112,7 +112,37 @@ class SshAgentDiscovery {
     final locations = _operatingSystem == 'macos'
         ? await _macLocations()
         : const SshAgentLocations();
-    Future<void> add(String? path, {bool system = false, String? name}) async {
+    Future<String?> canonicalSocket(String path) async {
+      if (!p.isAbsolute(path) || path.contains('\u0000')) return null;
+      try {
+        if (await FileSystemEntity.type(path) ==
+            FileSystemEntityType.unixDomainSock) {
+          return await File(path).resolveSymbolicLinks();
+        }
+      } on FileSystemException {
+        // Unavailable sandbox/container directories are normal.
+      }
+      return null;
+    }
+
+    void remember(
+      String path,
+      String? canonical, {
+      bool system = false,
+      String? name,
+    }) {
+      if (canonical == null || candidates.length >= 32) return;
+      final existing = canonicalPaths[canonical];
+      if (existing == null) {
+        canonicalPaths[canonical] = path;
+        candidates[path] = system;
+        if (name != null) names[path] = name;
+      } else if (name != null) {
+        names[existing] = name;
+      }
+    }
+
+    Future<void> add(String? path, {bool system = false}) async {
       if (path == null || path.trim().isEmpty || candidates.length >= 32) {
         return;
       }
@@ -125,24 +155,7 @@ class SshAgentDiscovery {
         }
         return;
       }
-      if (!p.isAbsolute(path)) return;
-      try {
-        if (await FileSystemEntity.type(path) !=
-            FileSystemEntityType.unixDomainSock) {
-          return;
-        }
-        final canonical = await File(path).resolveSymbolicLinks();
-        final existing = canonicalPaths[canonical];
-        if (existing == null) {
-          canonicalPaths[canonical] = path;
-          candidates[path] = system;
-          if (name != null) names[path] = name;
-        } else if (name != null) {
-          names[existing] = name;
-        }
-      } on FileSystemException {
-        // Unavailable sandbox/container directories are normal.
-      }
+      remember(path, await canonicalSocket(path), system: system);
     }
 
     final configured = _environment['SSH_AUTH_SOCK']?.trim();
@@ -156,14 +169,25 @@ class SshAgentDiscovery {
       final home = locations.home ?? _environment['HOME'];
       // Public application metadata supplies direct IPC locations when a GUI
       // app cannot enumerate a container parent. No provider IDs are hardcoded.
-      for (final root in locations.roots.take(512)) {
-        for (final file in [
-          'agent.sock',
-          'ssh-agent.sock',
-          'socket.ssh',
-          '.${root.name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9_-]'), '-')}-ssh-agent.sock',
-        ]) {
-          await add(p.join(root.path, file), name: root.name);
+      // Check metadata concurrently but apply results in the original order.
+      // Only the later protocol probes open sockets.
+      final roots = locations.roots.take(512).toList();
+      for (var i = 0; i < roots.length && candidates.length < 32; i += 8) {
+        final batch = [
+          for (final root in roots.skip(i).take(8))
+            for (final file in [
+              'agent.sock',
+              'ssh-agent.sock',
+              'socket.ssh',
+              '.${root.name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9_-]'), '-')}-ssh-agent.sock',
+            ])
+              (p.join(root.path, file), root.name),
+        ];
+        final paths = await Future.wait([
+          for (final (path, _) in batch) canonicalSocket(path),
+        ]);
+        for (final (index, (path, name)) in batch.indexed) {
+          remember(path, paths[index], name: name);
         }
       }
       var remainingEntries = 2400;

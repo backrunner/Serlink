@@ -35,6 +35,8 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 .sl-desktop-nav a { font-size: 13px; font-weight: 550; color: var(--sl-muted); padding: 10px 0; }
 .sl-desktop-nav a:hover, .sl-desktop-nav .sl-active { color: var(--sl-accent); }
 .sl-header-tools { display: flex; align-items: center; gap: 7px; margin-left: auto; }
+/* Reserve space, but only expose JS-only buttons once svedocs has mounted. */
+html:not([data-svedocs-route]) :is(.sl-header-tools, .sl-menu-toggle, .sd-code-copy) { visibility: hidden; }
 .sl-icon-button { display: grid; place-items: center; width: 34px; height: 34px; border: 0; background: transparent; border-radius: 7px; color: var(--sl-muted); }
 .sl-icon-button:hover { background: var(--sl-soft); color: var(--sl-ink); }
 .sl-header-cta { display: flex; align-items: center; gap: 13px; border: 1px solid var(--sl-line); border-radius: 7px; padding: 9px 13px; font-size: 12px; font-weight: 600; white-space: nowrap; }
@@ -67,7 +69,8 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
 :root[data-theme='dark'] .sl-primary { color: #102b24; }
 .sl-primary:hover { background: var(--sl-hover); }
 .sl-secondary:hover { background: var(--sl-soft); border-color: var(--sl-accent); }
-.sl-availability { display: inline-block; font-size: 12px; color: var(--sl-muted); margin-top: 17px; }
+.sl-availability { display: inline-block; font-size: 13px; color: var(--sl-accent); margin-top: 12px; padding-block: 5px; }
+.sl-availability:hover { text-decoration: underline; text-underline-offset: 3px; }
 .sl-showcase-bar { display: flex; justify-content: space-between; align-items: center; margin: 0 1px 17px; gap: 10px; }
 .sl-preview-switcher { padding: 4px; display: flex; align-items: center; gap: 2px; border: 1px solid var(--sl-line); border-radius: 9px; background: var(--sl-soft); }
 .sl-preview-switcher button { background: transparent; border: 0; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 7px 12px; border-radius: 6px; font-size: 11px; color: var(--sl-muted); }
@@ -227,7 +230,7 @@ button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visibl
   .sl-header .sd-scope-trigger { padding: 6px; }.sl-header .sl-icon-button { width: 30px; }.sl-header .sd-search-trigger svg { width: 17px; height: 17px; }
   .sl-hero { padding: 29px 0 35px; gap: 23px; }.sl-hero h1 { font-size: clamp(34px, 9.5vw, 46px); letter-spacing: -.035em; }.sl-hero-copy > p { font-size: 14px; line-height: 1.85; }
   .sl-label, .sl-availability { font-size: 12px; }.sl-button { font-size: 12px; gap: 15px; }
-  .sl-showcase-bar { align-items: start; gap: 10px; flex-direction: column; }.sl-showcase-bar > .sl-label { display: none; }.sl-preview-switcher { width: 100%; }.sl-preview-switcher button { flex: 1; padding: 8px 5px; font-size: 11px; }
+  .sl-showcase-bar { align-items: start; gap: 10px; flex-direction: column; }.sl-showcase-bar > .sl-label { display: none; }.sl-preview-switcher { width: 100%; }.sl-preview-switcher button { flex: 1 1 auto; padding: 8px 5px; font-size: 11px; }
   .sl-image-caption { font-size: 11px; line-height: 1.6; }
   .sl-section { padding: 42px 0; }.sl-section-heading { display: block; margin-bottom: 25px; }.sl-section-heading > a { margin-top: 15px; }
   .sl-section-heading h2, .sl-private h2 { font-size: 26px; letter-spacing: -.3px; }.sl-private { padding: 32px 0; gap: 26px; }

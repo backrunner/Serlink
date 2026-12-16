@@ -3,8 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/native.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:serlink/features/mcp/domain/command_decision.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -228,7 +228,7 @@ void main() {
     await tester.tap(button);
     await tester.pumpAndSettle();
     expect(
-      find.text('Enabled · approve from system notifications'),
+      find.text('You can approve from system notifications.'),
       findsOneWidget,
     );
     expect(
@@ -521,7 +521,7 @@ void main() {
         find.byKey(const ValueKey('settings-mcp-guard-provider')),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Google · Gemini Decision').last);
+      await tester.tap(find.text('Google Gemini Decision').last);
       await tester.pumpAndSettle();
       expect(
         tester

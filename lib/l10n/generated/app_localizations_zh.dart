@@ -1332,21 +1332,28 @@ class AppLocalizationsZh extends AppLocalizations {
   String get hostOtherCredentialsTitle => '其他凭据';
 
   @override
-  String hostCredentialPage(int page, int total) {
-    return '第 $page / $total 页';
-  }
+  String get hostCredentialSearchHint => '搜索名称、用户名或类型';
 
   @override
-  String get hostCredentialPreviousPage => '上一页凭据';
-
-  @override
-  String get hostCredentialNextPage => '下一页凭据';
+  String get hostCredentialMatchesSelected => '匹配的凭据均已选中';
 
   @override
   String get hostCredentialOptionalNote => '你可以先保存不带凭据的主机，稍后再添加。';
 
   @override
   String get hostJumpHostsHeading => '跳板主机';
+
+  @override
+  String get hostDirectConnection => '直接连接';
+
+  @override
+  String get hostAddJumpHost => '添加跳板主机';
+
+  @override
+  String get hostMoveJumpUp => '上移';
+
+  @override
+  String get hostMoveJumpDown => '下移';
 
   @override
   String get hostPortNumberError => '端口必须是数字。';
@@ -1428,7 +1435,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get snippetCollapseEditorTooltip => '显示片段信息';
 
   @override
-  String get snippetEditorKeysHint => 'Tab / Shift+Tab 缩进 · Esc 跳到下一项';
+  String get snippetEditorKeysHint => '用 Tab 和 Shift+Tab 调整缩进，按 Esc 跳到下一项';
 
   @override
   String snippetCursorPosition(int line, int column) {
@@ -3158,13 +3165,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get mcpApprovalNotificationsTitle => '审批通知';
 
   @override
-  String get mcpApprovalNotificationsEnabled => '已启用 · 可通过系统通知审批';
+  String get mcpApprovalNotificationsEnabled => '可直接在系统通知中审批';
 
   @override
   String get mcpApprovalNotificationsNotAsked => '允许通知后，无需切换应用即可审批请求';
 
   @override
-  String get mcpApprovalNotificationsDenied => '通知已关闭 · 请在 Serlink 内审批';
+  String get mcpApprovalNotificationsDenied => '通知已关闭，请在 Serlink 内审批';
 
   @override
   String get mcpApprovalNotificationsUnavailable => '请在 Serlink 内审批';
@@ -3278,7 +3285,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String securityAgentCommandJobContext(String directory) {
-    return '独立 sh 进程 · 工作目录：$directory';
+    return '在 $directory 下使用独立的 sh 进程运行';
   }
 
   @override
@@ -3465,7 +3472,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get securityAgentRememberAction => '允许并记住';
 
   @override
-  String get settingsMcpRememberedClient => '所有主机和连接 · 已在本机记住';
+  String get settingsMcpRememberedClient => '已在本机记住对所有主机和连接的授权';
 
   @override
   String get settingsMcpAuthorizationUnavailable => '无法保存代理访问权限，请重试。';

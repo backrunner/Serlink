@@ -190,7 +190,7 @@
               {#each sessions as session (session.id)}
                 {@const sessionHost = hosts.find((host) => host.id === session.hostId)!}
                 <div class="demo-tab" class:active={session.id === activeSession}>
-                  <button type="button" class="demo-tab-select" aria-pressed={session.id === activeSession} on:click={() => selectSession(session)} title={`${sessionHost.name} · ${t(`demo.${session.kind === 'sftp' ? 'files' : 'terminal'}`)}`}>
+                  <button type="button" class="demo-tab-select" aria-pressed={session.id === activeSession} on:click={() => selectSession(session)} title={`${sessionHost.name} (${t(`demo.${session.kind === 'sftp' ? 'files' : 'terminal'}`)})`}>
                     <Icon name={session.kind === 'sftp' ? 'folder' : 'terminal'} size={15} /><span>{sessionHost.name}{session.kind === 'sftp' ? ' /' : ''}</span>
                   </button>
                   <button type="button" class="demo-close-tab" aria-label={`${t('demo.closeSession')}: ${sessionHost.name} ${t(`demo.${session.kind === 'sftp' ? 'files' : 'terminal'}`)}`} on:click={() => closeSession(session.id)}><Icon name="close" size={13} /></button>
@@ -258,7 +258,7 @@
               {#each matchingFiles as file}
                 <div class="demo-file-row">
                   <button type="button" class="demo-file-open" bind:this={fileButtons[file.name]} on:click={() => openFile(file)}>
-                    <Icon name={file.directory ? 'folder' : 'file'} size={20} /><span><strong>{file.name}</strong><small>{t(file.directory ? 'demo.folder' : 'demo.file')} · deploy:ops</small></span>
+                    <Icon name={file.directory ? 'folder' : 'file'} size={20} /><span><strong>{file.name}</strong><small>{t(file.directory ? 'demo.folder' : 'demo.file')} <span>deploy:ops</span></small></span>
                   </button>
                   <span class="demo-file-size">{file.size}</span><code class="demo-permissions">{file.directory ? 'rwxr-xr-x' : 'rw-r-----'}</code>
                   {#if !file.directory}<button type="button" class="demo-icon" aria-label={`${t('demo.download')}: ${file.name}`} title={t('demo.download')} on:click={() => download(file)}><Icon name="down" size={17} /></button>{:else}<span class="demo-folder-spacer"></span>{/if}
@@ -271,7 +271,7 @@
           <div class="demo-content">
             {#if transfers.length}
               {#each transfers as transfer (transfer.id)}
-                <div class="demo-transfer-row"><Icon name="check" size={20} /><div><strong>{transfer.name}</strong><span>{transfer.host} · {transfer.size}</span><small>{transfer.path}</small></div><span class="demo-complete">{t('demo.complete')}</span></div>
+                <div class="demo-transfer-row"><Icon name="check" size={20} /><div><strong>{transfer.name}</strong><span>{transfer.host} <bdi>{transfer.size}</bdi></span><small>{transfer.path}</small></div><span class="demo-complete">{t('demo.complete')}</span></div>
               {/each}
             {:else}
               <div class="demo-empty"><Icon name="transfer" size={30} /><h4>{t('demo.emptyTransfers')}</h4><p>{t('demo.transferHint')}</p><button type="button" class="demo-button" on:click={() => setView('sftp')}>{t('demo.browseFiles')}<Icon name="arrow" size={16} /></button></div>
@@ -356,6 +356,7 @@
   .demo-file-toolbar { display: flex; align-items: center; gap: 8px; padding: 12px 14px; }
   .demo-file-toolbar > code { font: 12px var(--font-mono); min-width: 0; overflow-wrap: anywhere; }
   .demo-file-toolbar .demo-search { margin-left: auto; width: 180px; }
+  .demo-file-open small span, .demo-transfer-row bdi { margin-inline-start: 8px; }
   .demo-file-list { padding-top: 0; }
   .demo-file-row { display: flex; align-items: center; gap: 14px; min-height: 60px; border-radius: 7px; }
   .demo-file-open { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; text-align: left; border: 0; background: transparent; border-radius: 6px; padding: 9px 5px; }

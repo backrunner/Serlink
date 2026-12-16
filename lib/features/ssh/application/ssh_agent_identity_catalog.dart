@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pointycastle/digests/sha256.dart';
 
 import '../../../app/app_dependencies.dart';
+import '../../../platform/ssh_agent_locations.dart';
 import '../data/ssh_agent_client.dart';
 import '../data/ssh_agent_discovery.dart';
 
@@ -29,15 +30,27 @@ typedef SshAgentIdentityLoader = Future<List<SshAgentIdentityChoice>> Function(
 );
 
 final sshAgentIdentityLoaderProvider = Provider<SshAgentIdentityLoader>(
-  (ref) => loadSshAgentIdentities,
+  (ref) =>
+      (path) => loadSshAgentIdentities(
+        path,
+        discover: ref.read(sshAgentEndpointLoaderProvider),
+      ),
 );
+
+// Share only public application metadata while the picker fields are mounted.
+// Each open still verifies sockets and reads live identities.
+final sshAgentPickerLocationsProvider =
+    FutureProvider.autoDispose<SshAgentLocations>(
+      (ref) => loadMacSshAgentLocations(),
+    );
 
 typedef SshAgentEndpointLoader = Future<List<DiscoveredSshAgent>> Function();
 final sshAgentEndpointLoaderProvider = Provider<SshAgentEndpointLoader>(
   (ref) =>
-      () =>
-          SshAgentDiscovery(logger: ref.read(offlineDiagnosticLoggerProvider))
-              .discover(),
+      () => SshAgentDiscovery(
+        logger: ref.read(offlineDiagnosticLoggerProvider),
+        macLocations: () => ref.read(sshAgentPickerLocationsProvider.future),
+      ).discover(),
 );
 
 /// Derive the display fingerprint locally, including when reopening a saved
@@ -57,11 +70,12 @@ String? sshAgentPublicKeyFingerprint(String publicKey) {
 /// Public identities stay inside the application. The picker exposes labels
 /// and fingerprints; it never requests signatures or exports private keys.
 Future<List<SshAgentIdentityChoice>> loadSshAgentIdentities(
-  String? socketPath,
-) async {
+  String? socketPath, {
+  SshAgentEndpointLoader? discover,
+}) async {
   final explicit = socketPath?.trim();
   final endpoints = explicit == null || explicit.isEmpty
-      ? await SshAgentDiscovery().discover()
+      ? await (discover ?? SshAgentDiscovery().discover)()
       : [
           DiscoveredSshAgent(
             socketPath: SshAgentSocketPathResolver.resolve(

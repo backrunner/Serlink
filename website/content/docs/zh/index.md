@@ -28,4 +28,4 @@ pwd
 
 ## 确认平台与发行方式
 
-macOS App Store 版和直接发行版的本地功能有所不同。目前正在准备公开发行，请先查看[发行状态](/download)。
+[下载页](/download)提供 App Store 链接、系统要求和桌面版构建说明。在 macOS 上，如果需要本地终端或系统 SSH Agent，请使用直接发行版。

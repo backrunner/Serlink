@@ -305,8 +305,11 @@ class _TransferTaskRow extends ConsumerWidget {
                   if (task.bytesPerSecond != null) ...[
                     const SizedBox(height: 2),
                     Text(
-                      '${_formatBytes(task.bytesPerSecond!.round())}/s'
-                      '${task.eta == null ? '' : ' · ${l10n.transferEtaLeft(_formatDuration(task.eta!))}'}',
+                      l10n.joinMetadata([
+                        '${_formatBytes(task.bytesPerSecond!.round())}/s',
+                        if (task.eta case final eta?)
+                          l10n.transferEtaLeft(_formatDuration(eta)),
+                      ]),
                       style: Theme.of(context).textTheme.bodySmall
                           ?.copyWith(color: t.textMuted),
                     ),
@@ -645,14 +648,14 @@ String _sftpEmptyBody(
   return l10n.sftpNoVisible;
 }
 
-String _sftpEntryMetadataLabel(SftpEntry entry) {
+String _sftpEntryMetadataLabel(AppLocalizations l10n, SftpEntry entry) {
   final ownerGroup = _ownerGroupLabel(entry);
   final parts = [
     if (entry.modifiedAt case final modifiedAt?)
       _shortLocalDateTime(modifiedAt).replaceFirst('T', ' '),
     ?ownerGroup,
   ];
-  return parts.join(' · ');
+  return l10n.joinMetadata(parts);
 }
 
 String? _ownerGroupLabel(SftpEntry entry) {

@@ -88,6 +88,44 @@ void main() {
       expect(agent.requests, [11]);
     });
 
+    test(
+      'batched metadata checks preserve alias order and candidate limits',
+      () async {
+        final root = await Directory('/tmp').createTemp('sl-batch-');
+        addTearDown(() => root.delete(recursive: true));
+        final roots = <SshAgentLocation>[];
+        final paths = <String>[];
+        for (var i = 0; i < 34; i++) {
+          final path = '${root.path}/$i';
+          final agent = await _agent('$path/agent.sock', []);
+          addTearDown(agent.close);
+          roots.add(SshAgentLocation(path: path, name: 'Provider $i'));
+          paths.add(agent.path);
+        }
+        // An alias straddles the batch boundary. Keep the first socket path
+        // and use the later app name, just as in serial discovery.
+        final alias = await Directory('${root.path}/alias').create();
+        await Link('${alias.path}/agent.sock').create(paths[7]);
+        roots.insert(8, SshAgentLocation(path: alias.path, name: 'Alias'));
+        final probes = <String>[];
+        final agents = await SshAgentDiscovery(
+          environment: const {},
+          operatingSystem: 'macos',
+          systemEndpoint: () async => null,
+          macLocations: () async => SshAgentLocations(roots: roots),
+          query: (path) async {
+            probes.add(path);
+            return [];
+          },
+        ).discover();
+        expect(probes, unorderedEquals(paths.take(32)));
+        expect(
+          agents.singleWhere((a) => a.socketPath == paths[7]).providerName,
+          'Alias',
+        );
+      },
+    );
+
     test('discovers generic app-container and home sockets, deduplicates links, ignores files', () async {
       final root = await Directory('/tmp').createTemp('sl-agent-');
       addTearDown(() => root.delete(recursive: true));

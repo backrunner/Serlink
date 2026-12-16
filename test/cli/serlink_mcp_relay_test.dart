@@ -227,6 +227,7 @@ void _relayTests() {
         );
 
         expect(harness.client.getServerVersion()?.name, 'serlink');
+        expect(harness.client.getServerVersion()?.version, serlinkMcpVersion);
         expect(harness.client.getServerCapabilities()?.tools, isNotNull);
         expect(harness.client.getInstructions(), serlinkMcpInstructions);
         final tools = await harness.client.listTools();

@@ -1169,7 +1169,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get credentialPrivateKeyLoaded => '秘密鍵を読み込みました';
 
   @override
-  String get credentialPastePrivateKeyAction => '手入力・貼り付け';
+  String get credentialPastePrivateKeyAction => '手入力または貼り付け';
 
   @override
   String get credentialHidePrivateKeyInputAction => '秘密鍵の入力欄を閉じる';
@@ -1348,21 +1348,28 @@ class AppLocalizationsJa extends AppLocalizations {
   String get hostOtherCredentialsTitle => '他の認証情報';
 
   @override
-  String hostCredentialPage(int page, int total) {
-    return '$page / $total ページ';
-  }
+  String get hostCredentialSearchHint => '名前、ユーザー名、種類で検索';
 
   @override
-  String get hostCredentialPreviousPage => '前の認証情報';
-
-  @override
-  String get hostCredentialNextPage => '次の認証情報';
+  String get hostCredentialMatchesSelected => '一致する認証情報はすべて選択済みです';
 
   @override
   String get hostCredentialOptionalNote => '認証情報なしでホストを保存し、後で追加できます。';
 
   @override
   String get hostJumpHostsHeading => '踏み台ホスト';
+
+  @override
+  String get hostDirectConnection => '直接接続';
+
+  @override
+  String get hostAddJumpHost => '踏み台ホストを追加';
+
+  @override
+  String get hostMoveJumpUp => '上へ移動';
+
+  @override
+  String get hostMoveJumpDown => '下へ移動';
 
   @override
   String get hostPortNumberError => 'ポートは数字で入力してください。';
@@ -1444,7 +1451,8 @@ class AppLocalizationsJa extends AppLocalizations {
   String get snippetCollapseEditorTooltip => 'スニペット情報を表示';
 
   @override
-  String get snippetEditorKeysHint => 'Tab / Shift+Tab インデント · Esc 次の項目';
+  String get snippetEditorKeysHint =>
+      'Tab と Shift+Tab でインデントを調整し、Esc で次の項目に移動します';
 
   @override
   String snippetCursorPosition(int line, int column) {
@@ -1916,7 +1924,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get sshAgentSignTimedOutMessage =>
-      '承認前に SSH Agent が署名リクエストを閉じました。パスワードマネージャーまたは SSH Agent のロック解除・承認後に再試行してください。';
+      '承認前に SSH Agent が署名リクエストを閉じました。パスワードマネージャーまたは SSH Agent のロックを解除し、承認してからに再試行してください。';
 
   @override
   String get sshAgentSignCancelledMessage => 'SSH Agent の署名がキャンセルされました。';
@@ -3203,13 +3211,13 @@ class AppLocalizationsJa extends AppLocalizations {
   String get mcpApprovalNotificationsTitle => '承認通知';
 
   @override
-  String get mcpApprovalNotificationsEnabled => '有効 · システム通知から承認できます';
+  String get mcpApprovalNotificationsEnabled => 'システム通知から承認できます';
 
   @override
   String get mcpApprovalNotificationsNotAsked => '通知を許可するとアプリを切り替えずに承認できます';
 
   @override
-  String get mcpApprovalNotificationsDenied => '通知は無効 · Serlink 内で承認してください';
+  String get mcpApprovalNotificationsDenied => '通知がオフのため、Serlink 内で承認してください';
 
   @override
   String get mcpApprovalNotificationsUnavailable => 'Serlink 内で承認してください';
@@ -3320,12 +3328,12 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String securityAgentTaskScope(String directory) {
-    return 'この接続とセッションで、$directory 内の認識可能な照会、ファイルの作成・上書きを許可します。削除、隠しパス、任意のスクリプトは引き続き確認が必要です。信頼できるプロジェクトでのみ使用してください。リモートのシンボリックリンクはこのディレクトリの外を指す場合があります。';
+    return 'この接続とセッションで、$directory 内の認識可能な照会、ファイルの作成と上書きを許可します。削除、隠しパス、任意のスクリプトは引き続き確認が必要です。信頼できるプロジェクトでのみ使用してください。リモートのシンボリックリンクはこのディレクトリの外を指す場合があります。';
   }
 
   @override
   String securityAgentCommandJobContext(String directory) {
-    return '独立した sh プロセス · 作業ディレクトリ：$directory';
+    return '$directory を作業ディレクトリとして独立した sh プロセスで実行します';
   }
 
   @override
@@ -3474,7 +3482,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get settingsMcpGlobalSkillsHint =>
-      'MCP 起動時に Serlink スキルをグローバルにインストール・更新します。カスタマイズ済みの内容は保持し、手動で置き換える前にバックアップします。表示されない場合はエージェントを再起動してください。';
+      'MCP 起動時に Serlink スキルをグローバルにインストールまたは更新します。カスタマイズ済みの内容は保持し、手動で置き換える前にバックアップします。表示されない場合はエージェントを再起動してください。';
 
   @override
   String get settingsMcpSkillNotInstalled => '未インストール';
@@ -3506,7 +3514,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get securityAgentClientAccessScope =>
-      '現在のプライバシー設定でのホスト検出、端末・SFTP セッションの開始、すべてのホストの既存接続の操作と端末履歴の読み取りを許可します。コマンドとアップロードの承認は引き続き適用されます。';
+      '現在のプライバシー設定でのホスト検出、端末と SFTP セッションの開始、すべてのホストの既存接続の操作と端末履歴の読み取りを許可します。コマンドとアップロードの承認は引き続き適用されます。';
 
   @override
   String get securityAgentClientAccessRemember =>
@@ -3516,7 +3524,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get securityAgentRememberAction => '許可して記憶';
 
   @override
-  String get settingsMcpRememberedClient => 'すべてのホストと接続 · このデバイスに記憶';
+  String get settingsMcpRememberedClient => 'すべてのホストと接続へのアクセス許可をこのデバイスに保存しました';
 
   @override
   String get settingsMcpAuthorizationUnavailable =>

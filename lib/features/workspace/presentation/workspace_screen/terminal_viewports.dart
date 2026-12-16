@@ -207,7 +207,7 @@ class _AgentPaneBadge extends ConsumerWidget {
               constraints: const BoxConstraints(maxWidth: 180),
               child: Text(
                 sftp
-                    ? '${l10n.hostAuthAgentSegment} · ${handle.clientName}'
+                    ? '${l10n.hostAuthAgentSegment} (${handle.clientName})'
                     : l10n.hostAuthAgentSegment,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -871,7 +871,7 @@ class _TerminalPaneHeader extends StatelessWidget {
         children: [
           Expanded(
             child: Text(
-              status == null ? label : '$label · $status',
+              status == null ? label : '$label ($status)',
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.bodySmall?.copyWith(

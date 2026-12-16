@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Semantic color tokens for Serlink, exposed as a [ThemeExtension] so feature
 /// code reads named roles (`surfaceRaised`, `textSecondary`, `accentPrimary`,

@@ -7,7 +7,9 @@ export function codeCopy(node: HTMLElement, translate: SvedocsTranslate) {
     const button = (event.target as Element | null)?.closest<HTMLButtonElement>('button.sd-code-copy');
     if (!button || !node.contains(button)) return;
     const block = button.closest<HTMLElement>('.sd-code');
-    const text = block?.dataset.copy ?? block?.querySelector('code')?.textContent ?? '';
+    // svedocs includes the line break before the closing fence. Pasting that
+    // break into a terminal could submit the last command immediately.
+    const text = block?.dataset.copy?.replace(/\r?\n$/, '') ?? block?.querySelector('code')?.textContent ?? '';
     void copyCodeToClipboard(button, text, t('code.copied'), t('code.copy'));
   };
   node.addEventListener('click', copy);

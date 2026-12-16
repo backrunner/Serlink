@@ -1066,7 +1066,6 @@ class _AgentFields extends ConsumerStatefulWidget {
 
 class _AgentFieldsState extends ConsumerState<_AgentFields> {
   bool _importing = false;
-  bool _findingEndpoint = false;
   bool _customEndpoint = false;
   DiscoveredSshAgent? _chosenProvider;
   bool _manualPublicKey = false;
@@ -1074,95 +1073,18 @@ class _AgentFieldsState extends ConsumerState<_AgentFields> {
   String? _selectedFingerprint;
   String? _error;
 
-  Future<void> _findEndpoint() async {
+  Future<void> _findEndpoint({bool refresh = false}) async {
     if (_importing) return;
-    var refresh = false;
     setState(() {
       _importing = true;
-      _findingEndpoint = true;
       _error = null;
     });
     try {
-      final endpoints =
-          (await ref.read(sshAgentEndpointLoaderProvider)()).toList()..sort((
-            a,
-            b,
-          ) {
-            final byKeys = b.identities.length.compareTo(a.identities.length);
-            return byKeys == 0 ? a.socketPath.compareTo(b.socketPath) : byKeys;
-          });
-      if (!mounted) return;
-      setState(() => _findingEndpoint = false);
+      if (refresh) ref.invalidate(sshAgentPickerLocationsProvider);
+      final current = widget.socketController.text.trim();
       final selected = await showSerlinkDialog<DiscoveredSshAgent>(
         context: context,
-        builder: (dialogContext) => SerlinkDialog(
-          maxWidth: _adaptiveDialogWidth(dialogContext, _dialogWidthMedium),
-          title: Text(dialogContext.l10n.agentChooseEndpointTitle),
-          content: SizedBox(
-            width: 560,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 320),
-              child: SerlinkScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (endpoints.isEmpty)
-                      SerlinkAlert.info(
-                        message: dialogContext.l10n.agentDiscoveryEmptyMessage,
-                        compact: true,
-                      ),
-                    for (final endpoint in endpoints)
-                      ListRow(
-                        onTap: () => Navigator.of(dialogContext).pop(endpoint),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 12,
-                        ),
-                        selected:
-                            widget.socketController.text.trim() ==
-                            endpoint.socketPath,
-                        child: Row(
-                          children: [
-                            const Icon(Icons.hub_outlined, size: 20),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    '${endpoint.providerHint ?? (endpoint.isSystem ? dialogContext.l10n.agentSystemTitle : dialogContext.l10n.agentLocalTitle)} · ${dialogContext.l10n.agentDiscoveredKeysCount(endpoint.identities.length)}',
-                                  ),
-                                  const SizedBox(height: 4),
-                                  _endpointText(
-                                    dialogContext,
-                                    endpoint.socketPath,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          actions: [
-            SerlinkTextButton(
-              key: const ValueKey('agent-refresh-providers-button'),
-              onPressed: () {
-                refresh = true;
-                Navigator.of(dialogContext).pop();
-              },
-              child: Text(dialogContext.l10n.agentRefreshProvidersAction),
-            ),
-            SerlinkTextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(),
-              child: Text(dialogContext.l10n.cancelAction),
-            ),
-          ],
-        ),
+        builder: (_) => _AgentEndpointDialog(current: current),
       );
       if (mounted && selected != null) {
         final changed =
@@ -1179,19 +1101,9 @@ class _AgentFieldsState extends ConsumerState<_AgentFields> {
           }
         });
       }
-    } on Object {
-      if (mounted) {
-        setState(() => _error = context.l10n.agentDiscoveryEmptyMessage);
-      }
     } finally {
-      if (mounted) {
-        setState(() {
-          _importing = false;
-          _findingEndpoint = false;
-        });
-      }
+      if (mounted) setState(() => _importing = false);
     }
-    if (mounted && refresh) await _findEndpoint();
   }
 
   void _selectAgentKey(SshAgentIdentityChoice selected) {
@@ -1340,35 +1252,9 @@ class _AgentFieldsState extends ConsumerState<_AgentFields> {
     );
   }
 
-  Widget _endpointText(BuildContext context, String endpoint, {Key? textKey}) {
-    final style = Theme.of(context).textTheme.bodySmall
-        ?.copyWith(color: context.tokens.textSecondary);
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final text = Text(
-          endpoint,
-          key: textKey,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: style,
-        );
-        final painter = TextPainter(
-          text: TextSpan(text: endpoint, style: style),
-          maxLines: 1,
-          textDirection: Directionality.of(context),
-          textScaler: MediaQuery.textScalerOf(context),
-        )..layout(maxWidth: constraints.maxWidth);
-        final truncated = painter.didExceedMaxLines;
-        painter.dispose();
-        return truncated
-            ? SerlinkTooltip(message: endpoint, preferBelow: true, child: text)
-            : text;
-      },
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
+    if (Platform.isMacOS) ref.watch(sshAgentPickerLocationsProvider.future);
     final l10n = context.l10n;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1400,7 +1286,7 @@ class _AgentFieldsState extends ConsumerState<_AgentFields> {
                 SerlinkMenuAction(
                   label: l10n.agentRefreshProvidersAction,
                   icon: Icons.refresh,
-                  onPressed: _findEndpoint,
+                  onPressed: () => _findEndpoint(refresh: true),
                 ),
                 SerlinkMenuAction(
                   label: _customEndpoint
@@ -1438,7 +1324,7 @@ class _AgentFieldsState extends ConsumerState<_AgentFields> {
                     value: TextEditingValue(
                       text: provider == null
                           ? label
-                          : '$label · ${l10n.agentDiscoveredKeysCount(provider.identities.length)}',
+                          : '$label (${l10n.agentDiscoveredKeysCount(provider.identities.length)})',
                     ),
                     onChange: (_) {},
                   ),
@@ -1456,16 +1342,11 @@ class _AgentFieldsState extends ConsumerState<_AgentFields> {
                   ),
                   suffixBuilder: (context, _, _) => Padding(
                     padding: const EdgeInsetsDirectional.only(end: 12),
-                    child: _findingEndpoint
-                        ? const SizedBox.square(
-                            dimension: 18,
-                            child: SerlinkLoadingIndicator(),
-                          )
-                        : Icon(
-                            Icons.expand_more,
-                            size: 18,
-                            color: context.tokens.textSecondary,
-                          ),
+                    child: Icon(
+                      Icons.expand_more,
+                      size: 18,
+                      color: context.tokens.textSecondary,
+                    ),
                   ),
                 ),
                 if (endpoint.isNotEmpty) ...[
@@ -1528,6 +1409,153 @@ class _AgentFieldsState extends ConsumerState<_AgentFields> {
           SerlinkAlert.danger(message: _error!, compact: true),
         ],
       ],
+    );
+  }
+}
+
+Widget _endpointText(BuildContext context, String endpoint, {Key? textKey}) {
+  final style = Theme.of(context).textTheme.bodySmall
+      ?.copyWith(color: context.tokens.textSecondary);
+  return LayoutBuilder(
+    builder: (context, constraints) {
+      final text = Text(
+        endpoint,
+        key: textKey,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: style,
+      );
+      final painter = TextPainter(
+        text: TextSpan(text: endpoint, style: style),
+        maxLines: 1,
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout(maxWidth: constraints.maxWidth);
+      final truncated = painter.didExceedMaxLines;
+      painter.dispose();
+      return truncated
+          ? SerlinkTooltip(message: endpoint, preferBelow: true, child: text)
+          : text;
+    },
+  );
+}
+
+class _AgentEndpointDialog extends ConsumerStatefulWidget {
+  const _AgentEndpointDialog({required this.current});
+
+  final String current;
+
+  @override
+  ConsumerState<_AgentEndpointDialog> createState() =>
+      _AgentEndpointDialogState();
+}
+
+class _AgentEndpointDialogState extends ConsumerState<_AgentEndpointDialog> {
+  late Future<List<DiscoveredSshAgent>> _request = _discover();
+
+  Future<List<DiscoveredSshAgent>> _discover() async {
+    final endpoints = await ref.read(sshAgentEndpointLoaderProvider)();
+    return endpoints.toList()..sort((a, b) {
+      final byKeys = b.identities.length.compareTo(a.identities.length);
+      return byKeys == 0 ? a.socketPath.compareTo(b.socketPath) : byKeys;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return FutureBuilder<List<DiscoveredSshAgent>>(
+      future: _request,
+      builder: (context, snapshot) {
+        final loading = snapshot.connectionState != ConnectionState.done;
+        final endpoints = snapshot.data ?? const <DiscoveredSshAgent>[];
+        return SerlinkDialog(
+          maxWidth: _adaptiveDialogWidth(context, _dialogWidthMedium),
+          title: Text(l10n.agentChooseEndpointTitle),
+          content: SizedBox(
+            width: 560,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 320),
+              child: SerlinkScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (loading)
+                      SizedBox(
+                        height: 96,
+                        child: Center(
+                          child: SerlinkLoadingIndicator(
+                            semanticsLabel: l10n.loadingSemantics,
+                          ),
+                        ),
+                      )
+                    else if (snapshot.hasError)
+                      SerlinkAlert.danger(
+                        message: l10n.sshAuthAgentUnavailableMessage,
+                        compact: true,
+                      )
+                    else if (endpoints.isEmpty)
+                      SerlinkAlert.info(
+                        message: l10n.agentDiscoveryEmptyMessage,
+                        compact: true,
+                      )
+                    else
+                      for (final endpoint in endpoints) _row(endpoint),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          actions: [
+            SerlinkTextButton(
+              key: const ValueKey('agent-refresh-providers-button'),
+              onPressed: loading
+                  ? null
+                  : () {
+                      ref.invalidate(sshAgentPickerLocationsProvider);
+                      setState(() {
+                        _request = _discover();
+                      });
+                    },
+              child: Text(l10n.agentRefreshProvidersAction),
+            ),
+            SerlinkTextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text(l10n.cancelAction),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _row(DiscoveredSshAgent endpoint) {
+    final l10n = context.l10n;
+    final label =
+        endpoint.providerHint ??
+        (endpoint.isSystem ? l10n.agentSystemTitle : l10n.agentLocalTitle);
+    return ListRow(
+      onTap: () => Navigator.of(context).pop(endpoint),
+      padding: const EdgeInsets.all(12),
+      selected: widget.current == endpoint.socketPath,
+      child: Row(
+        children: [
+          const Icon(Icons.hub_outlined, size: 20),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '$label (${l10n.agentDiscoveredKeysCount(endpoint.identities.length)})',
+                ),
+                const SizedBox(height: 4),
+                _endpointText(context, endpoint.socketPath),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1729,16 +1757,20 @@ class _SavedCredentialFields extends StatefulWidget {
 }
 
 class _SavedCredentialFieldsState extends State<_SavedCredentialFields> {
-  static const _pageSize = 3;
-  int _page = 0;
+  static const _inlineLimit = 3;
+  final _search = TextEditingController();
+  final _scroll = ScrollController(keepScrollOffset: false);
 
   @override
-  void didUpdateWidget(covariant _SavedCredentialFields oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    final remaining = widget.identityOptions
-        .where((identity) => !widget.selectedIdentityIds.contains(identity.id))
-        .length;
-    _page = math.min(_page, math.max(0, (remaining - 1) ~/ _pageSize));
+  void dispose() {
+    _search.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _updateSearch() {
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    setState(() {});
   }
 
   @override
@@ -1750,17 +1782,32 @@ class _SavedCredentialFieldsState extends State<_SavedCredentialFields> {
     // Preserve the host's configured identity order; sorting is presentation
     // only and must not change the order in which SSH tries its credentials.
     final selected = [for (final id in widget.selectedIdentityIds) ?byId[id]];
-    final remaining = widget.identityOptions
-        .where((identity) => !widget.selectedIdentityIds.contains(identity.id))
+    final terms = _search.text
+        .toLowerCase()
+        .split(RegExp(r'\s+'))
+        .where((term) => term.isNotEmpty)
         .toList();
-    final pageCount = math.max(
-      1,
-      (remaining.length + _pageSize - 1) ~/ _pageSize,
-    );
-    final visible = remaining.skip(_page * _pageSize).take(_pageSize).toList();
-    final buttonSide = Theme.of(context).platform == TargetPlatform.iOS
-        ? 44.0
-        : 32.0;
+    bool matches(IdentityConfig identity) {
+      if (terms.isEmpty) return true;
+      final metadata = [
+        identity.displayName,
+        ?identity.usernameHint,
+        ?identity.certificatePrincipal,
+        _identityKindLabel(l10n, identity.kind),
+        identity.kind.name,
+      ].join(' ').toLowerCase();
+      return terms.every(metadata.contains);
+    }
+
+    final remaining = widget.identityOptions
+        .where(
+          (identity) =>
+              !widget.selectedIdentityIds.contains(identity.id) &&
+              matches(identity),
+        )
+        .toList();
+    final searchable =
+        widget.identityOptions.length > _inlineLimit || _search.text.isNotEmpty;
 
     Widget row(IdentityConfig identity) => _CredentialSelectionRow(
       key: ValueKey('credential-row-${identity.id.value}'),
@@ -1788,75 +1835,84 @@ class _SavedCredentialFieldsState extends State<_SavedCredentialFields> {
                   if (index > 0) const SizedBox(height: 8),
                   row(selected[index]),
                 ],
-                if (remaining.isNotEmpty &&
-                    (selected.isNotEmpty || pageCount > 1)) ...[
+                if (remaining.isNotEmpty || _search.text.isNotEmpty) ...[
                   if (selected.isNotEmpty) const SizedBox(height: 12),
-                  Wrap(
-                    key: const ValueKey('credential-pagination'),
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 12,
-                    runSpacing: 4,
-                    children: [
-                      Text(
-                        selected.isEmpty
-                            ? l10n.credentialsDialogTitle
-                            : l10n.hostOtherCredentialsTitle,
-                        style: Theme.of(context).textTheme.bodySmall
-                            ?.copyWith(color: context.tokens.textSecondary),
+                  if (searchable) ...[
+                    SerlinkTextField(
+                      key: const ValueKey('credential-search'),
+                      controller: _search,
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      textInputAction: TextInputAction.search,
+                      onChanged: (_) => _updateSearch(),
+                      decoration: InputDecoration(
+                        prefixIcon: const Icon(Icons.search, size: 18),
+                        hintText: l10n.hostCredentialSearchHint,
+                        suffixIcon: _search.text.isEmpty
+                            ? null
+                            : SerlinkIconButton(
+                                key: const ValueKey('credential-search-clear'),
+                                tooltip: l10n.clearSearchTooltip,
+                                onPressed: () {
+                                  _search.clear();
+                                  _updateSearch();
+                                },
+                                icon: const Icon(Icons.close, size: 16),
+                              ),
                       ),
-                      if (pageCount > 1)
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              l10n.hostCredentialPage(_page + 1, pageCount),
-                              key: const ValueKey('credential-page-label'),
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                            const SizedBox(width: 8),
-                            SerlinkIconButton(
-                              key: const ValueKey('credential-previous-page'),
-                              tooltip: l10n.hostCredentialPreviousPage,
-                              constraints: BoxConstraints.tightFor(
-                                width: buttonSide,
-                                height: buttonSide,
-                              ),
-                              onPressed: widget.loadingOptions || _page == 0
-                                  ? null
-                                  : () => setState(() {
-                                      _page = math.max(0, _page - 1);
-                                    }),
-                              icon: const Icon(Icons.chevron_left, size: 18),
-                            ),
-                            SerlinkIconButton(
-                              key: const ValueKey('credential-next-page'),
-                              tooltip: l10n.hostCredentialNextPage,
-                              constraints: BoxConstraints.tightFor(
-                                width: buttonSide,
-                                height: buttonSide,
-                              ),
-                              onPressed:
-                                  widget.loadingOptions ||
-                                      _page >= pageCount - 1
-                                  ? null
-                                  : () => setState(() {
-                                      _page = math.min(
-                                        pageCount - 1,
-                                        _page + 1,
-                                      );
-                                    }),
-                              icon: const Icon(Icons.chevron_right, size: 18),
-                            ),
-                          ],
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  if (remaining.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: Text(
+                        selected.any(matches)
+                            ? l10n.hostCredentialMatchesSelected
+                            : l10n.hostsNoMatchesTitle,
+                        textAlign: TextAlign.center,
+                      ),
+                    )
+                  else if (selected.isNotEmpty || searchable) ...[
+                    Text(
+                      '${selected.isEmpty ? l10n.credentialsDialogTitle : l10n.hostOtherCredentialsTitle} (${remaining.length})',
+                      style: Theme.of(context).textTheme.bodySmall
+                          ?.copyWith(color: context.tokens.textSecondary),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  if (remaining.length <= _inlineLimit)
+                    for (var index = 0; index < remaining.length; index++) ...[
+                      if (index > 0) const SizedBox(height: 6),
+                      row(remaining[index]),
+                    ]
+                  else
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: math.min(
+                          280,
+                          MediaQuery.sizeOf(context).height * 0.32,
                         ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                ],
-                for (var index = 0; index < visible.length; index += 1) ...[
-                  if (index > 0) const SizedBox(height: 8),
-                  row(visible[index]),
+                      ),
+                      child: Scrollbar(
+                        controller: _scroll,
+                        thumbVisibility: !context.usesTouchControls,
+                        child: ScrollConfiguration(
+                          behavior: ScrollConfiguration.of(context)
+                              .copyWith(scrollbars: false),
+                          child: ListView.separated(
+                            key: const ValueKey('credential-results'),
+                            controller: _scroll,
+                            shrinkWrap: true,
+                            padding: const EdgeInsetsDirectional.only(end: 8),
+                            itemCount: remaining.length,
+                            itemBuilder: (_, index) => row(remaining[index]),
+                            separatorBuilder: (_, _) =>
+                                const SizedBox(height: 6),
+                          ),
+                        ),
+                      ),
+                    ),
                 ],
               ],
             ),
@@ -1931,13 +1987,13 @@ class _CredentialSelectionRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final t = context.tokens;
-    final subtitle = [
+    final subtitle = l10n.joinMetadata([
       _identityKindLabel(l10n, identity.kind),
       if (identity.usernameHint case final username?)
         l10n.identityUserLabel(username),
       if (identity.certificatePrincipal case final principal?)
         l10n.identityPrincipalLabel(principal),
-    ].join(' · ');
+    ]);
     return SerlinkContextMenu(
       enabled: enabled,
       actions: [
@@ -1955,7 +2011,10 @@ class _CredentialSelectionRow extends StatelessWidget {
       child: ListRow(
         selected: selected,
         onTap: enabled ? () => onToggle(identity.id) : null,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        padding: EdgeInsets.symmetric(
+          horizontal: 12,
+          vertical: selected || context.usesTouchControls ? 10 : 6,
+        ),
         child: Row(
           children: [
             AnimatedContainer(
@@ -1977,25 +2036,28 @@ class _CredentialSelectionRow extends StatelessWidget {
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    identity.displayName,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      color: t.textPrimary,
-                      fontWeight: FontWeight.w700,
+              child: SerlinkTooltip(
+                message: '${identity.displayName}\n$subtitle',
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      identity.displayName,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        color: t.textPrimary,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodySmall
-                        ?.copyWith(color: t.textSecondary),
-                  ),
-                ],
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall
+                          ?.copyWith(color: t.textSecondary),
+                    ),
+                  ],
+                ),
               ),
             ),
             SerlinkTooltip(
@@ -2009,47 +2071,6 @@ class _CredentialSelectionRow extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-class _JumpHostSelectionSection extends StatelessWidget {
-  const _JumpHostSelectionSection({
-    required this.hosts,
-    required this.selectedHostIds,
-    required this.enabled,
-    required this.onToggle,
-  });
-
-  final List<HostSummary> hosts;
-  final Set<HostId> selectedHostIds;
-  final bool enabled;
-  final ValueChanged<HostId> onToggle;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          context.l10n.hostJumpHostsHeading,
-          style: Theme.of(context).textTheme.labelLarge,
-        ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final host in hosts)
-              SerlinkChoiceChip(
-                label: host.displayName,
-                selected: selectedHostIds.contains(host.id),
-                onSelected: enabled ? (_) => onToggle(host.id) : null,
-                enabled: enabled,
-              ),
-          ],
-        ),
-      ],
     );
   }
 }

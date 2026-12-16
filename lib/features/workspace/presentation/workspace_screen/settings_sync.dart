@@ -715,12 +715,12 @@ String _webDavSettingsSubtitle(
   final sync = settings.enabled
       ? _autoSyncStatusSubtitle(l10n, autoSync, vaultState)
       : null;
-  return [
+  return l10n.joinMetadata([
     state,
     security,
     '${settings.endpoint.host}${settings.basePath}',
     ?sync,
-  ].join(' · ');
+  ]);
 }
 
 String _autoSyncStatusSubtitle(
@@ -756,7 +756,7 @@ String _autoSyncFailureSubtitle(AppLocalizations l10n, AutoSyncStatus status) {
   if (message == null || message.isEmpty) {
     return failureStatus;
   }
-  return '$failureStatus · $message';
+  return '$failureStatus\n$message';
 }
 
 String _syncLastCompletedTime(DateTime value) {

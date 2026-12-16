@@ -47,7 +47,7 @@ Linux next to Windows; the same `v<version>` tag publishes all platforms (see
 
 ## Building locally on Linux
 
-Install Flutter 3.47.5 (see `.fvmrc`) and the desktop toolchain:
+Install Flutter 3.50.3 (see `.fvmrc`) and the desktop toolchain:
 
 ```sh
 sudo apt install clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev dpkg-dev

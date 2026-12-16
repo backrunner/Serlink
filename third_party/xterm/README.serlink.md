@@ -3,6 +3,9 @@ terminal compatibility patches.
 
 Current patches:
 
+- Use the same Material and Cupertino packages as the app so the terminal
+  selection toolbar uses the app's theme and localization delegates.
+
 - Pass each cell's code point to `TerminalStyle.toTextStyle` so Serlink can use
   the bundled Nerd Font for icons while measuring and painting ordinary text
   in the user's selected font. This also handles non-Nerd fonts with conflicting

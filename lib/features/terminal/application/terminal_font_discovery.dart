@@ -41,13 +41,13 @@ class TerminalFontCandidate {
 
   String get label {
     if (isNerdFont) {
-      return '$family  ·  Nerd Font';
+      return '$family (Nerd Font)';
     }
     if (isPowerline) {
-      return '$family  ·  Powerline';
+      return '$family (Powerline)';
     }
     if (isBuiltIn) {
-      return '$family  ·  System';
+      return '$family (System)';
     }
     return family;
   }

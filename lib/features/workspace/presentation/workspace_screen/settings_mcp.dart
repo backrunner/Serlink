@@ -595,9 +595,9 @@ class _McpManagerDialogState extends ConsumerState<_McpManagerDialog>
                         _McpListItem(
                           icon: Icons.menu_book_outlined,
                           title:
-                              '${targets[index].displayName} · ${l10n.settingsMcpGlobalSkillTitle}',
+                              '${targets[index].displayName} (${l10n.settingsMcpGlobalSkillTitle})',
                           subtitle:
-                              '${_skillStatusLabel(l10n, installations[index].status)} · ${_mcpShortPath(installations[index].path)}',
+                              '${_skillStatusLabel(l10n, installations[index].status)}\n${_mcpShortPath(installations[index].path)}',
                           action: _skillInstallAction(
                             l10n,
                             installations[index],
@@ -819,10 +819,13 @@ class _McpManagerDialogState extends ConsumerState<_McpManagerDialog>
                 _McpListItem(
                   icon: Icons.smart_toy_outlined,
                   title: sessions[index].clientName,
-                  subtitle:
-                      '${_mcpHostLabel(hostNames, sessions[index].hostId)} · '
-                      '${sessions[index].state.name} · '
-                      '${l10n.settingsMcpSessionOpenedAt(_mcpTimeLabel(sessions[index].openedAt))}',
+                  subtitle: l10n.joinMetadata([
+                    _mcpHostLabel(hostNames, sessions[index].hostId),
+                    sessions[index].state.name,
+                    l10n.settingsMcpSessionOpenedAt(
+                      _mcpTimeLabel(sessions[index].openedAt),
+                    ),
+                  ]),
                   action: _SettingsTextButton(
                     key: ValueKey(
                       'settings-mcp-session-close-${sessions[index].sessionId.value}',

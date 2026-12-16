@@ -94,7 +94,8 @@ echo "== stage $BUNDLE_NAME (keeping embedded provisioning profile) =="
 cp -R "$BUILT_APP" "$STAGED_APP"
 
 echo "== compile and sign serlink-mcp helper =="
-dart compile exe "$ROOT_DIR/cli/serlink_mcp.dart" \
+VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$STAGED_APP/Contents/Info.plist")
+dart compile exe "-DSERLINK_APP_VERSION=$VERSION" "$ROOT_DIR/cli/serlink_mcp.dart" \
   -o "$STAGED_APP/Contents/MacOS/serlink-mcp"
 codesign \
   --force \
@@ -115,7 +116,6 @@ codesign \
   "$STAGED_APP"
 codesign --verify --deep --strict "$STAGED_APP"
 
-VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$STAGED_APP/Contents/Info.plist")
 BUILD_NUMBER=$(/usr/libexec/PlistBuddy -c "Print CFBundleVersion" "$STAGED_APP/Contents/Info.plist")
 DMG_PATH="$ROOT_DIR/build/Serlink-$VERSION+$BUILD_NUMBER-$ARCH_SUFFIX-dev.dmg"
 

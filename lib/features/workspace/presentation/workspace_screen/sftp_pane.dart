@@ -407,7 +407,7 @@ class _SftpPaneState extends ConsumerState<_SftpPane> {
                   : Icons.description_outlined,
               sizeLabel: isDirectory ? '' : _formatBytes(entry.size),
               permissionsLabel: entry.permissions?.symbolic ?? '',
-              metadataLabel: _sftpEntryMetadataLabel(entry),
+              metadataLabel: _sftpEntryMetadataLabel(l10n, entry),
               onTap: isDirectory
                   ? () => _openDirectory(entry.path)
                   : () => _previewFile(entry),

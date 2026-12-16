@@ -47,7 +47,9 @@ Model command protection is off by default. Before enabling it, you must explici
 
 TypeSafe may process and retain command content, account identifiers and request usage information to provide and secure its service, bill usage and generate service telemetry. Requests are associated with your TypeSafe account. Zero data retention is not guaranteed and depends on the applicable account agreement. TypeSafe states that customer requests and responses are not used to train Jev. See TypeSafe's privacy policy and retention guidance for its processing and deletion terms. Serlink's developer does not receive these commands or your API key.
 
-[TypeSafe privacy policy](https://typesafe.ai/legal/privacy-policy) · [Request retention](https://help.typesafe.ai/articles/5974925716-how-is-submitted-data-used-or-retained)
+[TypeSafe privacy policy](https://typesafe.ai/legal/privacy-policy)
+
+[Request retention](https://help.typesafe.ai/articles/5974925716-how-is-submitted-data-used-or-retained)
 
 Mac App Store MCP downloads are first saved in the app's private storage. Use Export in Transfers to save a completed file through the native Save panel. Direct-edition MCP downloads use a fresh folder in Downloads. These downloaded files are not vault-encrypted; deleting a transfer-history entry alone does not delete its downloaded file.
 

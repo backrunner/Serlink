@@ -1,38 +1,40 @@
 ---
 title: "Downloads"
-description: "Availability, distribution channels and source builds."
+description: "Get Serlink on the App Store, check system requirements or build the desktop app from source."
 ---
 
-## Public release is being prepared
+## App Store
 
-Serlink is in active development. There is currently no public installer or App Store listing to link here. Release compilation and local checks do not mean the app has passed Apple review.
+[Get Serlink on the App Store](https://apps.apple.com/us/app/serlink-ssh-sftp-terminal/id6780579821). Availability depends on your country or region.
 
-Follow [GitHub releases](https://github.com/backrunner/Serlink/releases) for published packages. You can also [read the source](https://github.com/backrunner/Serlink) or begin with the [usage guide](/docs).
+On iPhone and iPad, **1.0.1** improves text selection and copying in the terminal and makes session tabs, toolbar actions and settings easier to use. Follow the [getting started guide](/docs) to connect your first host.
 
-## Platform status
+## System requirements
 
-| Platform | Current status |
+| Platform | Requirements |
 | --- | --- |
-| macOS 12 or later | Primary desktop target; App Store, TestFlight and direct release preparation. |
-| iOS | App Store and TestFlight release preparation; iPhone and iPad supported from iOS/iPadOS 15. |
-| Windows | Desktop project present; installer and real-device acceptance pending. |
-| Linux | Desktop project present; packaging and distribution testing pending. |
+| iPhone and iPad | iOS 15 or iPadOS 15 or later |
+| Mac | macOS 14 or later |
+| Windows | Windows 10 version 1809 or later, x64 |
+| Linux | x64 or arm64, glibc 2.34 or later, GTK 3.24 and libsecret |
 
-## macOS channels
+The standalone macOS DMG, Windows installer and portable ZIP, and Linux `.deb` and `.tar.gz` packages will appear on [GitHub Releases](https://github.com/backrunner/Serlink/releases). Until the first release, build these versions from source.
 
-The **App Store** build uses the macOS sandbox. It includes remote SSH/SFTP and HTTP MCP, but omits local terminal shells, SSH-agent authentication, OpenSSH config integration and the stdio helper.
+## macOS editions
 
-The **direct** build includes those local desktop capabilities. A published direct installer must be Developer ID signed and notarized. Availability of an installer is shown only after that release is published.
+The **Mac App Store** edition runs in the macOS sandbox. It supports remote SSH, SFTP and [MCP over HTTP](/docs/agents).
+
+Choose the **direct build** for local terminal tabs, system SSH agent authentication, OpenSSH configuration import and the MCP stdio helper.
 
 ## Build from source
 
-Install Flutter **3.47.5** / Dart **3.13.4**, Xcode and the macOS desktop toolchain. Clone the repository, then:
+For macOS, install Xcode and the Flutter SDK pinned in `.fvmrc`.
 
 ```sh
 git clone https://github.com/backrunner/Serlink.git
 cd Serlink
-flutter pub get
+flutter pub get --enforce-lockfile
 flutter run -d macos
 ```
 
-This launches a development build, not an App Store installer. Distribution runbooks are in the repository’s `docs/` directory. See [licenses](/licenses) before redistributing.
+For desktop packaging, follow the [macOS](https://github.com/backrunner/Serlink/blob/main/docs/macos_release.md), [Windows](https://github.com/backrunner/Serlink/blob/main/docs/windows_release.md) or [Linux](https://github.com/backrunner/Serlink/blob/main/docs/linux_release.md) build guide. Review the [licenses](/licenses) before redistributing.

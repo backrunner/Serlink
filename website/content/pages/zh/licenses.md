@@ -9,7 +9,7 @@ Serlink 源代码使用 **GNU Affero General Public License 3.0 或更新版本*
 
 ## 第三方软件
 
-发行材料中提供了 [Dart 依赖许可](https://github.com/backrunner/Serlink/blob/main/docs/release/macos/licenses/resolved-packages.txt)与 [macOS 原生依赖声明](https://github.com/backrunner/Serlink/blob/main/docs/release/macos/licenses/macos-pods-acknowledgements.plist)。Dart 清单也包括开发工具，最终发行版附带的声明以对应构建为准。
+发行材料包含 [Dart 依赖许可](https://github.com/backrunner/Serlink/blob/main/docs/release/macos/licenses/resolved-packages.txt)，以及 [iOS](https://github.com/backrunner/Serlink/blob/main/docs/release/ios/licenses/ios-pods-acknowledgements.plist) 和 [macOS](https://github.com/backrunner/Serlink/blob/main/docs/release/macos/licenses/macos-pods-acknowledgements.plist) 的原生依赖声明。Dart 清单也包括开发工具，具体版本请查阅应用随附的声明。
 
 ## 名称与产品素材
 

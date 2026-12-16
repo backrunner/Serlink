@@ -75,12 +75,12 @@ class _HostFormDialogState extends ConsumerState<_HostFormDialog> {
 
   _HostAuthInputMode _authMode = _HostAuthInputMode.password;
   List<IdentityConfig> _identityOptions = const [];
-  List<HostSummary> _jumpHostOptions = const [];
+  Map<HostId, HostSummary> _jumpHostOptions = const {};
   List<String> _groupOptions = const [];
   String? _selectedGroup;
   bool _creatingNewGroup = false;
   Set<IdentityId> _selectedIdentityIds = const {};
-  Set<HostId> _selectedJumpHostIds = const {};
+  List<HostId> _selectedJumpHostIds = const [];
   List<HostLocalPortForward> _localForwards = const [];
   List<HostRemotePortForward> _remoteForwards = const [];
   List<HostDynamicPortForward> _dynamicForwards = const [];
@@ -416,7 +416,8 @@ class _HostFormDialogState extends ConsumerState<_HostFormDialog> {
                 },
               ),
             ),
-            if (_jumpHostOptions.isNotEmpty) ...[
+            if (_jumpHostOptions.isNotEmpty ||
+                _selectedJumpHostIds.isNotEmpty) ...[
               SizedBox(height: layout.sectionGap),
               _HostCollapsibleSection(
                 title: l10n.hostSectionRouting,
@@ -431,8 +432,9 @@ class _HostFormDialogState extends ConsumerState<_HostFormDialog> {
                 child: _JumpHostSelectionSection(
                   hosts: _jumpHostOptions,
                   selectedHostIds: _selectedJumpHostIds,
-                  enabled: !_loadingOptions,
-                  onToggle: _toggleJumpHost,
+                  enabled: !_loadingOptions && !_saving,
+                  onChanged: (ids) =>
+                      setState(() => _selectedJumpHostIds = ids),
                 ),
               ),
             ],
@@ -779,15 +781,15 @@ class _HostFormDialogState extends ConsumerState<_HostFormDialog> {
           right.displayName.toLowerCase(),
         ),
       );
-      final jumpHosts = [
+      final jumpHosts = {
         for (final host
             in hostConfigs.map((host) => host.toSummary()).toList()..sort(
               (left, right) => left.displayName.toLowerCase().compareTo(
                 right.displayName.toLowerCase(),
               ),
             ))
-          if (host.id != excludedJumpHostId) host,
-      ];
+          if (host.id != excludedJumpHostId) host.id: host,
+      };
       setState(() {
         _identityOptions = List<IdentityConfig>.unmodifiable(
           identities.where(
@@ -795,7 +797,7 @@ class _HostFormDialogState extends ConsumerState<_HostFormDialog> {
                 _identitySupportedByCapabilities(identity, capabilities),
           ),
         );
-        _jumpHostOptions = List<HostSummary>.unmodifiable(jumpHosts);
+        _jumpHostOptions = jumpHosts;
         _groupOptions = List<String>.unmodifiable(
           {
               ...savedGroups,
@@ -809,7 +811,7 @@ class _HostFormDialogState extends ConsumerState<_HostFormDialog> {
         if (hostConfig != null) {
           _selectedGroup = hostConfig.groupId;
           _selectedIdentityIds = {...hostConfig.identityIds};
-          _selectedJumpHostIds = {...hostConfig.jumpHostIds};
+          _selectedJumpHostIds = hostConfig.jumpHostIds.toSet().toList();
           _startupCommandsController.text = hostConfig.startupCommands.join(
             '\n',
           );
@@ -875,16 +877,6 @@ class _HostFormDialogState extends ConsumerState<_HostFormDialog> {
     }
     setState(() {
       _selectedIdentityIds = next;
-    });
-  }
-
-  void _toggleJumpHost(HostId hostId) {
-    final next = {..._selectedJumpHostIds};
-    if (!next.add(hostId)) {
-      next.remove(hostId);
-    }
-    setState(() {
-      _selectedJumpHostIds = next;
     });
   }
 

@@ -9,7 +9,7 @@ Serlink source is licensed under **GNU Affero General Public License 3.0 or late
 
 ## Third-party software
 
-The release material pack includes [resolved Dart package licenses](https://github.com/backrunner/Serlink/blob/main/docs/release/macos/licenses/resolved-packages.txt) and [native macOS acknowledgements](https://github.com/backrunner/Serlink/blob/main/docs/release/macos/licenses/macos-pods-acknowledgements.plist). The Dart inventory also includes development tools; consult the final distributed build for its bundled notices.
+The release materials include [Dart package licenses](https://github.com/backrunner/Serlink/blob/main/docs/release/macos/licenses/resolved-packages.txt) and native acknowledgements for [iOS](https://github.com/backrunner/Serlink/blob/main/docs/release/ios/licenses/ios-pods-acknowledgements.plist) and [macOS](https://github.com/backrunner/Serlink/blob/main/docs/release/macos/licenses/macos-pods-acknowledgements.plist). The Dart inventory also includes development tools. For a specific release, consult the notices bundled with the app.
 
 ## Name and product assets
 

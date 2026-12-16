@@ -1,9 +1,9 @@
 import 'dart:io';
 
 import 'package:drift/native.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:serlink/app/app_dependencies.dart';
 import 'package:serlink/app/serlink_app.dart';
 import 'package:serlink/core/ids/entity_id.dart';
@@ -23,6 +23,8 @@ import 'package:serlink/features/vault/application/vault_service.dart';
 import 'package:serlink/platform/flutter_secure_storage_secret_store.dart';
 import 'package:serlink/platform/local_device_info.dart';
 import 'package:serlink/platform/platform_capabilities.dart';
+
+import '../../../fixtures/memory_ssh_config_import_settings_repository.dart';
 
 void main() {
   testWidgets(
@@ -177,7 +179,7 @@ Host bastion-new
   User admin
   Port 2202
 ''');
-      final settingsRepo = _MemorySshConfigImportSettingsRepository(
+      final settingsRepo = MemorySshConfigImportSettingsRepository(
         const SshConfigImportSettings(
           autoImport: false,
           initialScanCompleted: true,
@@ -221,7 +223,7 @@ Host bastion-skip
   HostName 10.20.30.99
   User admin
 ''');
-      final settingsRepo = _MemorySshConfigImportSettingsRepository(
+      final settingsRepo = MemorySshConfigImportSettingsRepository(
         const SshConfigImportSettings(
           autoImport: false,
           initialScanCompleted: true,
@@ -419,29 +421,6 @@ class _FakeSshConfigDocumentReader implements OpenSshConfigDocumentReader {
   @override
   Future<OpenSshConfigDocument?> read() async =>
       OpenSshConfigDocument(path: '/Users/ops/.ssh/config', contents: _contents);
-}
-
-class _MemorySshConfigImportSettingsRepository
-    implements SshConfigImportSettingsRepository {
-  _MemorySshConfigImportSettingsRepository(this._settings);
-
-  SshConfigImportSettings _settings;
-
-  @override
-  Future<SshConfigImportSettings> read() async => _settings;
-
-  @override
-  Future<void> save(SshConfigImportSettings settings) async {
-    _settings = settings;
-  }
-
-  @override
-  Future<SshConfigImportSettings> update(
-    SshConfigImportSettings Function(SshConfigImportSettings current) transform,
-  ) async {
-    _settings = transform(_settings);
-    return _settings;
-  }
 }
 
 class _FakeLocalDeviceInfo extends LocalDeviceInfo {

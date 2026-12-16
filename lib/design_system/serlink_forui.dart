@@ -1,12 +1,11 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/gestures.dart';
-import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:forui/forui.dart';
-import 'package:material_ui/material_ui.dart' as mui;
+import 'package:material_ui/material_ui.dart';
 
 import 'serlink_context.dart';
 import 'serlink_dimensions.dart';
@@ -1859,7 +1858,7 @@ FTextFieldStyleDelta _textFieldStyleDelta({
         ? null
         : EdgeInsetsGeometryDelta.value(contentPadding ?? EdgeInsets.zero),
     color: borderless ? _textFieldColorDelta(Colors.transparent) : null,
-    border: borderless ? _textFieldBorderDelta(mui.InputBorder.none) : null,
+    border: borderless ? _textFieldBorderDelta(InputBorder.none) : null,
     contentTextStyle: textStyle == null
         ? null
         : _textFieldTextStyleDelta(textStyle),
@@ -1882,9 +1881,9 @@ _textFieldColorDelta(Color color) {
 FVariantsValueDelta<
   FTextFieldVariantConstraint,
   FTextFieldVariant,
-  mui.InputBorder,
+  InputBorder,
   Delta
 >
-_textFieldBorderDelta(mui.InputBorder border) {
+_textFieldBorderDelta(InputBorder border) {
   return FVariantsValueDelta.delta([FVariantValueDeltaOperation.all(border)]);
 }

@@ -15,6 +15,9 @@
     { key: 'agents', href: '/docs/agents' }
   ];
   $: t = context.t;
+  $: appStore = context.localeCode === 'ja'
+    ? 'https://apps.apple.com/jp/app/serlink-ssh接続とsftp転送/id6780579821'
+    : 'https://apps.apple.com/us/app/serlink-ssh-sftp-terminal/id6780579821';
 </script>
 <div class="sl-landing">
   <section class="sl-hero" aria-labelledby="hero-title">
@@ -24,7 +27,7 @@
     <div class="sl-hero-copy">
       <p>{t('hero.description')}</p>
       <div class="sl-actions">
-        <a class="sl-button sl-primary" href={resolveLocalizedHref('/download', context)}>{t('site.get')}</a>
+        <a class="sl-button sl-primary" href={appStore}>{t('hero.appStore')}</a>
         <a class="sl-button sl-secondary" href={resolveLocalizedHref('/docs', context)}>{t('hero.guide')}</a>
       </div>
       <a class="sl-availability" href={resolveLocalizedHref('/download', context)}>{t('hero.availability')}</a>

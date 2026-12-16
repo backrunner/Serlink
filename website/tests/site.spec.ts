@@ -6,6 +6,28 @@ const locales = [
   { code: 'ja', prefix: '/ja', vault: 'ボールトと復旧', search: 'ボールト', lang: 'ja' },
 ];
 for (const locale of locales) {
+  test(`${locale.code}: App Store and desktop downloads agree across pages`, async ({ page, request }) => {
+    await page.goto(`${locale.prefix}/`);
+    const store = page.locator('.sl-hero .sl-primary');
+    const region = locale.code === 'ja' ? 'jp' : 'us';
+    await expect(store).toHaveAttribute('href', new RegExp(`^https://apps\\.apple\\.com/${region}/app/[^/]+/id6780579821$`));
+    const storeURL = await store.evaluate((link: HTMLAnchorElement) => link.href);
+    const download = `${locale.prefix}/download/`;
+    await page.locator('.sl-availability').click();
+    await expect(page).toHaveURL(new RegExp(`${locale.prefix}/download/?$`));
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `https://serlink.alkinum.com${download}`);
+    const article = page.locator('main article');
+    const listing = article.locator('a[href^="https://apps.apple.com/"]');
+    await expect(listing).toBeVisible();
+    expect(await listing.evaluate((link: HTMLAnchorElement) => link.href)).toBe(storeURL);
+    await expect(article.getByRole('link', { name: 'GitHub Releases' })).toHaveAttribute('href', 'https://github.com/backrunner/Serlink/releases');
+    await expect(article).toContainText('macOS 14');
+    await expect(article).toContainText('iPadOS 15');
+    const markdown = await request.get(`${download}index.md`);
+    expect(markdown.ok()).toBeTruthy();
+    expect(await markdown.text()).toContain('id6780579821');
+  });
+
   test(`${locale.code}: homepage, interactive preview, navigation and contact`, async ({ page }, info) => {
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
@@ -100,7 +122,6 @@ test('copy tools work in both docs and ordinary pages', async ({ page, context }
   await page.locator('.sd-code-copy').first().click();
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe('pwd');
   await page.goto('/download/');
-  await expect(page.locator('main')).toContainText('no public installer or App Store listing');
   await page.locator('.sd-code-copy').first().click();
   await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('git clone https://github.com/backrunner/Serlink.git');
 });

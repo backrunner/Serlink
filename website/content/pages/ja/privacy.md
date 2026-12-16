@@ -47,7 +47,9 @@ Serlink はエージェントの履歴の詳細をこの端末で暗号化して
 
 TypeSafe はサービス提供、安全確保、利用料金の計算、サービスのテレメトリーのため、コマンド内容、アカウント識別子、リクエスト利用情報を処理・保持する場合があります。リクエストは TypeSafe アカウントに関連付けられます。ゼロ保持は保証されず、適用されるアカウント契約によります。TypeSafe は顧客のリクエストと応答を Jev の学習には使用しないとしています。処理と削除条件は TypeSafe のプライバシーポリシーと保持に関する説明をご覧ください。Serlink の開発者はこれらのコマンドや API キーを受信しません。
 
-[TypeSafe プライバシーポリシー](https://typesafe.ai/legal/privacy-policy) · [データ保持について](https://help.typesafe.ai/articles/5974925716-how-is-submitted-data-used-or-retained)
+[TypeSafe プライバシーポリシー](https://typesafe.ai/legal/privacy-policy)
+
+[データ保持について](https://help.typesafe.ai/articles/5974925716-how-is-submitted-data-used-or-retained)
 
 Mac App Store 版の MCP ダウンロードはアプリの専用ストレージに保存します。完了したファイルは転送一覧の「書き出す」からシステムの保存パネルで保存できます。直接配布版では Downloads 内の新しいフォルダに保存します。ダウンロードファイルは保管庫では暗号化されません。転送履歴の削除だけではファイルは削除されません。
 

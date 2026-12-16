@@ -12,6 +12,7 @@ Open Font License 1.1. The original font notices and upstream Nerd Fonts license
 are in `assets/fonts/jetbrains_mono_nerd/` and included in the app's Flutter license
 registry. See that directory's README for pinned source URLs and file checksums.
 
-Flutter SDK subpackages flutter_localizations, flutter_test and flutter_web_plugins
-are covered by the Flutter repository license included under PACKAGE: flutter in
-resolved-packages.txt; they have no separate root license file.
+The Flutter SDK packages `flutter_driver`, `flutter_localizations`, `flutter_test`,
+`flutter_web_plugins`, `fuchsia_remote_debug_protocol` and `integration_test` have
+no separate root license file. See the Flutter repository license in the
+`flutter` section of `resolved-packages.txt`.

@@ -213,9 +213,7 @@ class _TerminalSettingsDialogState
     final workspaceController = ref.read(
       workspaceTabControllerProvider.notifier,
     );
-    final isIOS = ref.watch(
-      platformCapabilitiesProvider.select((capabilities) => capabilities.isIOS),
-    );
+    final capabilities = ref.watch(platformCapabilitiesProvider);
 
     void updateSettings(TerminalDisplaySettings next) {
       if (editingHostProfile) {
@@ -241,7 +239,7 @@ class _TerminalSettingsDialogState
               availableHeight * _settingsSheetHeightFactor,
             ),
           )
-        : isIOS
+        : capabilities.isIOS
         ? math.min(
             _settingsDialogMaxHeightIOS,
             math.max(
@@ -265,6 +263,7 @@ class _TerminalSettingsDialogState
         catalogLoading: fontCatalogAsync.isLoading,
         editingHostProfile: editingHostProfile,
         onChanged: updateSettings,
+        showPasteSettings: capabilities.isMacOS,
       ),
     );
 
@@ -405,6 +404,7 @@ class _TerminalSettingsContent extends StatelessWidget {
     required this.catalogLoading,
     required this.editingHostProfile,
     required this.onChanged,
+    required this.showPasteSettings,
   });
 
   final TerminalDisplaySettings settings;
@@ -412,6 +412,7 @@ class _TerminalSettingsContent extends StatelessWidget {
   final bool catalogLoading;
   final bool editingHostProfile;
   final ValueChanged<TerminalDisplaySettings> onChanged;
+  final bool showPasteSettings;
 
   @override
   Widget build(BuildContext context) {
@@ -543,7 +544,94 @@ class _TerminalSettingsContent extends StatelessWidget {
             ),
           ],
         ),
+        if (showPasteSettings) ...[
+          const SizedBox(height: 16),
+          const _TerminalPasteSection(inDialog: true),
+        ],
       ],
+    );
+  }
+}
+
+class _TerminalPasteSection extends ConsumerWidget {
+  const _TerminalPasteSection({this.inDialog = false});
+
+  final bool inDialog;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final preference = ref.watch(terminalPasteSettingsProvider);
+    final settings = preference.value ?? const TerminalPasteSettings();
+
+    Future<void> save({TerminalRightClick? rightClick, bool? shortcut}) async {
+      try {
+        await ref
+            .read(terminalPasteSettingsProvider.notifier)
+            .updatePreferences(rightClick: rightClick, shortcut: shortcut);
+      } on Object {
+        if (context.mounted) {
+          _showSnackBar(context, l10n.settingsTerminalPasteSaveFailed);
+        }
+      }
+    }
+
+    final rows = [
+      _SettingsActionRow(
+        icon: Icons.mouse_outlined,
+        title: l10n.settingsTerminalRightClick,
+        helpText: inDialog ? null : l10n.settingsTerminalRightClickHelp,
+        actionWidth: 220,
+        compactActionWidth: 164,
+        action: AbsorbPointer(
+          absorbing: preference.isLoading,
+          child: SerlinkSelect<TerminalRightClick>(
+            key: const ValueKey('terminal-right-click-select'),
+            value: settings.rightClick,
+            items: [
+              for (final mode in TerminalRightClick.values)
+                SerlinkSelectItem(
+                  value: mode,
+                  label: switch (mode) {
+                    TerminalRightClick.paste =>
+                      l10n.settingsTerminalPasteDirect,
+                    TerminalRightClick.menu => l10n.settingsTerminalPasteMenu,
+                    TerminalRightClick.disabled =>
+                      l10n.settingsTerminalPasteDisabled,
+                  },
+                ),
+            ],
+            compact: true,
+            size: FTextFieldSizeVariant.sm,
+            menuMinWidth: 220,
+            onChanged: (mode) => unawaited(save(rightClick: mode)),
+          ),
+        ),
+      ),
+      _SettingsActionRow(
+        icon: Icons.keyboard_outlined,
+        title: l10n.settingsTerminalPasteShortcut,
+        action: _SettingsSwitch(
+          key: const ValueKey('terminal-paste-shortcut-switch'),
+          semanticsLabel: l10n.settingsTerminalPasteShortcut,
+          value: settings.shortcut,
+          onChanged: preference.isLoading
+              ? null
+              : (value) => unawaited(save(shortcut: value)),
+        ),
+      ),
+    ];
+    if (inDialog) {
+      return _DialogSection(
+        title: l10n.settingsTerminalPasteSection,
+        subtitle: l10n.settingsTerminalRightClickHelp,
+        children: rows,
+      );
+    }
+    return _SettingsSection(
+      title: l10n.settingsTerminalPasteSection,
+      icon: Icons.content_paste_outlined,
+      children: rows,
     );
   }
 }

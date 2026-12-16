@@ -166,10 +166,6 @@ class _TerminalPaneState extends ConsumerState<_TerminalPane>
                         layout: widget.layout,
                         activePane: widget.activePane,
                         local: widget.local,
-                        detectSoftwareKeyboardDelete: capabilities
-                            .terminalSoftwareKeyboardDeleteDetection,
-                        deferKeyboardActivation: capabilities.prefersTouchUi,
-                        simulateScroll: !capabilities.prefersTouchUi,
                         onActivatePane: _setActivePane,
                         onClosePane: _closePane,
                         onReconnectPane: _reconnectPane,
@@ -190,10 +186,6 @@ class _TerminalPaneState extends ConsumerState<_TerminalPane>
                         pane: activePaneState,
                         local:
                             activePaneState.endpoint?.isLocal ?? widget.local,
-                        detectSoftwareKeyboardDelete: capabilities
-                            .terminalSoftwareKeyboardDeleteDetection,
-                        deferKeyboardActivation: capabilities.prefersTouchUi,
-                        simulateScroll: !capabilities.prefersTouchUi,
                         onReconnect: () => _reconnectPane(0),
                         onDropTabPane: (sourceTabId, placement) =>
                             _dropTabPane(sourceTabId, 0, placement),

@@ -263,7 +263,11 @@ class _SettingsSurface extends ConsumerWidget {
                   ],
                   LayoutBuilder(
                     builder: (context, constraints) {
-                      final preferences = [generalSection, securitySection];
+                      final preferences = [
+                        generalSection,
+                        if (capabilities.isMacOS) const _TerminalPasteSection(),
+                        securitySection,
+                      ];
                       final services = [
                         _SyncSettingsSection(vaultState: vaultState),
                         if (capabilities.mcpServer) const _McpSettingsSection(),

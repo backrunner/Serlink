@@ -81,6 +81,10 @@ void _terminalFontTests() {
           Finder pickerFor(String family, {bool hostProfile = false}) =>
               find.byKey(ValueKey('terminal-font-family-$family-$hostProfile'));
           await openSettings();
+          expect(
+            find.byKey(const ValueKey('terminal-right-click-select')),
+            mobile ? findsNothing : findsOneWidget,
+          );
           final picker = pickerFor(bundledTerminalFontFamily);
           await tester.ensureVisible(picker);
           await tester.pumpAndSettle();

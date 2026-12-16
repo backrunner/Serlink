@@ -170,6 +170,31 @@ class AppLocalizationsJa extends AppLocalizations {
   String get settingsGeneralSection => '一般';
 
   @override
+  String get settingsTerminalPasteSection => 'ターミナルのペースト';
+
+  @override
+  String get settingsTerminalRightClick => '右クリック';
+
+  @override
+  String get settingsTerminalRightClickHelp =>
+      '選択したテキストは右クリックでコピーできます。この設定はこの Mac のすべてのターミナルに適用されます。';
+
+  @override
+  String get settingsTerminalPasteDirect => '直接ペースト';
+
+  @override
+  String get settingsTerminalPasteMenu => 'メニューを表示';
+
+  @override
+  String get settingsTerminalPasteDisabled => 'オフ';
+
+  @override
+  String get settingsTerminalPasteShortcut => '⌘V でペースト';
+
+  @override
+  String get settingsTerminalPasteSaveFailed => 'ターミナルのペースト設定を保存できませんでした。';
+
+  @override
   String get settingsLanguageTitle => '言語';
 
   @override

@@ -38,14 +38,43 @@ abstract interface class AppPrivacySettingsRepository {
   Future<void> saveProtectBackground(bool enabled);
 }
 
+enum TerminalRightClick { paste, menu, disabled }
+
+class TerminalPasteSettings {
+  const TerminalPasteSettings({
+    this.rightClick = TerminalRightClick.paste,
+    this.shortcut = true,
+  });
+
+  final TerminalRightClick rightClick;
+  final bool shortcut;
+
+  TerminalPasteSettings copyWith({
+    TerminalRightClick? rightClick,
+    bool? shortcut,
+  }) => TerminalPasteSettings(
+    rightClick: rightClick ?? this.rightClick,
+    shortcut: shortcut ?? this.shortcut,
+  );
+}
+
+abstract interface class TerminalPasteSettingsRepository {
+  Future<TerminalPasteSettings> readTerminalPaste();
+  Future<void> saveTerminalPaste(TerminalPasteSettings settings);
+}
+
 class FileAppLanguageSettingsRepository
-    implements AppLanguageSettingsRepository, AppPrivacySettingsRepository {
+    implements
+        AppLanguageSettingsRepository,
+        AppPrivacySettingsRepository,
+        TerminalPasteSettingsRepository {
   const FileAppLanguageSettingsRepository({this.preferencesFile});
 
   final File? preferencesFile;
 
   static const _languageKey = 'language';
   static const _protectBackgroundKey = 'protectBackground';
+  static const _terminalPasteKey = 'terminalPaste';
   static Future<void> _pendingUpdate = Future<void>.value();
 
   @override
@@ -72,8 +101,29 @@ class FileAppLanguageSettingsRepository
     return _updatePreference(_protectBackgroundKey, enabled);
   }
 
+  @override
+  Future<TerminalPasteSettings> readTerminalPaste() async {
+    await _pendingUpdate;
+    final value = (await _readPreferences())[_terminalPasteKey];
+    if (value is! Map) return const TerminalPasteSettings();
+    return TerminalPasteSettings(
+      rightClick: TerminalRightClick.values.firstWhere(
+        (mode) => mode.name == value['rightClick'],
+        orElse: () => TerminalRightClick.paste,
+      ),
+      shortcut: value['shortcut'] != false,
+    );
+  }
+
+  @override
+  Future<void> saveTerminalPaste(TerminalPasteSettings settings) =>
+      _updatePreference(_terminalPasteKey, {
+        'rightClick': settings.rightClick.name,
+        'shortcut': settings.shortcut,
+      });
+
   Future<void> _updatePreference(String key, Object value) {
-    // Both repositories share this file, so serialize the entire read/update.
+    // These settings share a file, so serialize the entire read/update.
     final result = _pendingUpdate.then((_) async {
       final preferences = await _readPreferences();
       preferences[key] = value;

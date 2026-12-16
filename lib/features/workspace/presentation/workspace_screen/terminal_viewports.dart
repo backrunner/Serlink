@@ -7,6 +7,144 @@ const double _terminalPaneGap = 8;
 const double _terminalDividerHitSize = 8;
 const Duration _terminalDividerRevealDelay = Duration(milliseconds: 360);
 
+/// Single and split panes must route every paste to the same guarded action.
+class _WorkspaceTerminalView extends ConsumerWidget {
+  const _WorkspaceTerminalView({
+    required this.terminal,
+    required this.terminalViewKey,
+    required this.controller,
+    required this.focusNode,
+    required this.autofocus,
+    required this.settings,
+    required this.onKeyEvent,
+    required this.onInsertText,
+    required this.onPaste,
+  });
+
+  final Terminal terminal;
+  final GlobalKey<TerminalViewState> terminalViewKey;
+  final TerminalController controller;
+  final FocusNode focusNode;
+  final bool autofocus;
+  final TerminalDisplaySettings settings;
+  final FocusOnKeyEventCallback? onKeyEvent;
+  final TerminalInsertTextInterceptor? onInsertText;
+  final Future<void> Function()? onPaste;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final capabilities = ref.watch(platformCapabilitiesProvider);
+    final macOS = capabilities.isMacOS;
+    final paste = macOS ? ref.watch(terminalPasteSettingsProvider).value : null;
+    return TerminalView(
+      terminal,
+      key: terminalViewKey,
+      controller: controller,
+      focusNode: focusNode,
+      autofocus: autofocus,
+      padding: _terminalViewportPadding,
+      theme: settings.terminalThemeFor(Theme.of(context).brightness),
+      textStyle: settings.textStyle,
+      keyboardType: TextInputType.text,
+      deleteDetection: capabilities.terminalSoftwareKeyboardDeleteDetection,
+      deferKeyboardActivation: capabilities.prefersTouchUi,
+      simulateScroll: !capabilities.prefersTouchUi,
+      onKeyEvent: onKeyEvent,
+      onInsertText: onInsertText,
+      onPaste: onPaste,
+      // Never fall back to direct paste while the Mac preference is loading.
+      enablePasteShortcut: !macOS || paste?.shortcut == true,
+      onLocalSecondaryTap: !macOS
+          ? null
+          : (details, cell) => paste == null
+                ? null
+                : _rightClick(context, paste, details.globalPosition, cell),
+    );
+  }
+
+  FutureOr<Intent?> _rightClick(
+    BuildContext context,
+    TerminalPasteSettings paste,
+    Offset position,
+    CellOffset cell,
+  ) {
+    final selection = controller.selection?.normalized;
+    final canCopy = selection != null && !selection.isCollapsed;
+    // Selection endpoints are exclusive in the painted terminal.
+    final onSelection =
+        canCopy &&
+        selection.contains(cell) &&
+        (selection is BufferRangeBlock
+            ? cell.x < selection.end.x
+            : cell != selection.end);
+    final menu = paste.rightClick == TerminalRightClick.menu;
+    if (!menu && !onSelection) {
+      return paste.rightClick == TerminalRightClick.paste
+          ? const PasteTextIntent(SelectionChangedCause.tap)
+          : null;
+    }
+
+    final overlay =
+        Overlay.of(context).context.findRenderObject()! as RenderBox;
+    final l10n = context.l10n;
+    final t = context.tokens;
+    PopupMenuItem<Intent> item(
+      Intent intent,
+      IconData icon,
+      String title,
+      String? shortcut,
+    ) => PopupMenuItem(
+      value: intent,
+      height: 38,
+      child: Row(
+        children: [
+          Icon(icon, size: 16, color: t.textSecondary),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(title, style: Theme.of(context).textTheme.bodyMedium),
+          ),
+          if (shortcut != null)
+            Text(
+              shortcut,
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: t.textMuted),
+            ),
+        ],
+      ),
+    );
+    return showMenu<Intent>(
+      context: context,
+      position: RelativeRect.fromSize(
+        overlay.globalToLocal(position) & Size.zero,
+        overlay.size,
+      ),
+      color: t.surfaceRaised,
+      shape: RoundedRectangleBorder(
+        borderRadius: SerlinkRadii.control,
+        side: BorderSide(color: t.borderSubtle),
+      ),
+      constraints: const BoxConstraints.tightFor(width: 196),
+      menuPadding: const EdgeInsets.symmetric(vertical: 4),
+      items: [
+        if (canCopy)
+          item(
+            CopySelectionTextIntent.copy,
+            Icons.copy_outlined,
+            l10n.copyAction,
+            '⌘C',
+          ),
+        if (menu)
+          item(
+            const PasteTextIntent(SelectionChangedCause.toolbar),
+            Icons.content_paste,
+            l10n.pasteAction,
+            paste.shortcut ? '⌘V' : null,
+          ),
+      ],
+    );
+  }
+}
+
 class _SingleTerminalViewport extends StatefulWidget {
   const _SingleTerminalViewport({
     required this.tabId,
@@ -17,9 +155,6 @@ class _SingleTerminalViewport extends StatefulWidget {
     required this.settings,
     required this.pane,
     required this.local,
-    required this.detectSoftwareKeyboardDelete,
-    required this.deferKeyboardActivation,
-    required this.simulateScroll,
     required this.onReconnect,
     required this.onDropTabPane,
     this.onKeyEvent,
@@ -35,9 +170,6 @@ class _SingleTerminalViewport extends StatefulWidget {
   final TerminalDisplaySettings settings;
   final TerminalPaneState pane;
   final bool local;
-  final bool detectSoftwareKeyboardDelete;
-  final bool deferKeyboardActivation;
-  final bool simulateScroll;
   final VoidCallback onReconnect;
   final void Function(WorkspaceTabId sourceTabId, _TerminalPaneDropPlacement)
   onDropTabPane;
@@ -93,21 +225,13 @@ class _SingleTerminalViewportState extends State<_SingleTerminalViewport> {
         final dropActive = candidates.isNotEmpty;
         return Stack(
           children: [
-            TerminalView(
-              widget.terminal,
-              key: widget.terminalViewKey,
+            _WorkspaceTerminalView(
+              terminal: widget.terminal,
+              terminalViewKey: widget.terminalViewKey,
               controller: widget.controller,
               focusNode: widget.focusNode,
               autofocus: true,
-              padding: _terminalViewportPadding,
-              theme: widget.settings.terminalThemeFor(
-                Theme.of(context).brightness,
-              ),
-              textStyle: widget.settings.textStyle,
-              keyboardType: TextInputType.text,
-              deleteDetection: widget.detectSoftwareKeyboardDelete,
-              deferKeyboardActivation: widget.deferKeyboardActivation,
-              simulateScroll: widget.simulateScroll,
+              settings: widget.settings,
               onKeyEvent: widget.onKeyEvent,
               onInsertText: widget.onInsertText,
               onPaste: widget.onPaste,
@@ -329,9 +453,6 @@ class _SplitTerminalViewport extends StatelessWidget {
     required this.layout,
     required this.activePane,
     required this.local,
-    required this.detectSoftwareKeyboardDelete,
-    required this.deferKeyboardActivation,
-    required this.simulateScroll,
     required this.onActivatePane,
     required this.onClosePane,
     required this.onReconnectPane,
@@ -353,9 +474,6 @@ class _SplitTerminalViewport extends StatelessWidget {
   final TerminalPaneLayout layout;
   final int activePane;
   final bool local;
-  final bool detectSoftwareKeyboardDelete;
-  final bool deferKeyboardActivation;
-  final bool simulateScroll;
   final ValueChanged<int> onActivatePane;
   final ValueChanged<int> onClosePane;
   final ValueChanged<int> onReconnectPane;
@@ -440,9 +558,6 @@ class _SplitTerminalViewport extends StatelessWidget {
       local: paneLocal,
       pane: pane,
       canClose: panes.length > 1,
-      detectSoftwareKeyboardDelete: detectSoftwareKeyboardDelete,
-      deferKeyboardActivation: deferKeyboardActivation,
-      simulateScroll: simulateScroll,
       onKeyEvent: onKeyEvent,
       onInsertText: onInsertText,
       onPaste: () => onPaste(index),
@@ -649,9 +764,6 @@ class _TerminalViewportPane extends StatefulWidget {
     required this.local,
     required this.pane,
     required this.canClose,
-    required this.detectSoftwareKeyboardDelete,
-    required this.deferKeyboardActivation,
-    required this.simulateScroll,
     this.onKeyEvent,
     this.onInsertText,
     this.onPaste,
@@ -674,9 +786,6 @@ class _TerminalViewportPane extends StatefulWidget {
   final bool local;
   final TerminalPaneState pane;
   final bool canClose;
-  final bool detectSoftwareKeyboardDelete;
-  final bool deferKeyboardActivation;
-  final bool simulateScroll;
   final FocusOnKeyEventCallback? onKeyEvent;
   final TerminalInsertTextInterceptor? onInsertText;
   final Future<void> Function()? onPaste;
@@ -801,21 +910,13 @@ class _TerminalViewportPaneState extends State<_TerminalViewportPane> {
                 Expanded(
                   child: Stack(
                     children: [
-                      TerminalView(
-                        widget.terminal,
-                        key: widget.terminalViewKey,
+                      _WorkspaceTerminalView(
+                        terminal: widget.terminal,
+                        terminalViewKey: widget.terminalViewKey,
                         controller: widget.controller,
                         focusNode: widget.focusNode,
                         autofocus: widget.active,
-                        padding: _terminalViewportPadding,
-                        theme: widget.settings.terminalThemeFor(
-                          Theme.of(context).brightness,
-                        ),
-                        textStyle: widget.settings.textStyle,
-                        keyboardType: TextInputType.text,
-                        deleteDetection: widget.detectSoftwareKeyboardDelete,
-                        deferKeyboardActivation: widget.deferKeyboardActivation,
-                        simulateScroll: widget.simulateScroll,
+                        settings: widget.settings,
                         onKeyEvent: widget.onKeyEvent,
                         onInsertText: widget.onInsertText,
                         onPaste: widget.onPaste,

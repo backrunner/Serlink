@@ -7,28 +7,77 @@ import 'package:serlink/app/app_dependencies.dart';
 import 'package:serlink/features/settings/application/app_language_settings.dart';
 
 void main() {
+  test('concurrent app preference writes preserve each setting', () async {
+    final directory = await Directory.systemTemp.createTemp('serlink-prefs-');
+    addTearDown(() => directory.delete(recursive: true));
+    final file = File('${directory.path}/preferences.json');
+    await file.writeAsString(jsonEncode({'futurePreference': 'preserved'}));
+    final language = FileAppLanguageSettingsRepository(preferencesFile: file);
+    final privacy = FileAppLanguageSettingsRepository(preferencesFile: file);
+    final paste = FileAppLanguageSettingsRepository(preferencesFile: file);
+    final defaults = await paste.readTerminalPaste();
+    expect(defaults.rightClick, TerminalRightClick.paste);
+    expect(defaults.shortcut, isTrue);
+
+    await Future.wait([
+      language.save(AppLanguage.japanese),
+      privacy.saveProtectBackground(true),
+      paste.saveTerminalPaste(
+        const TerminalPasteSettings(
+          rightClick: TerminalRightClick.menu,
+          shortcut: false,
+        ),
+      ),
+    ]);
+
+    expect(await language.read(), AppLanguage.japanese);
+    expect(await privacy.readProtectBackground(), isTrue);
+    final restored = await FileAppLanguageSettingsRepository(
+      preferencesFile: file,
+    ).readTerminalPaste();
+    expect(restored.rightClick, TerminalRightClick.menu);
+    expect(restored.shortcut, isFalse);
+    expect(
+      jsonDecode(await file.readAsString())['futurePreference'],
+      'preserved',
+    );
+    expect(await File('${file.path}.tmp').exists(), isFalse);
+  });
+
   test(
-    'concurrent language and privacy writes preserve both settings',
+    'failed paste preference write restores the last saved combination',
     () async {
-      final directory = await Directory.systemTemp.createTemp('serlink-prefs-');
+      final directory = await Directory.systemTemp.createTemp('serlink-paste-');
       addTearDown(() => directory.delete(recursive: true));
       final file = File('${directory.path}/preferences.json');
-      await file.writeAsString(jsonEncode({'futurePreference': 'preserved'}));
-      final language = FileAppLanguageSettingsRepository(preferencesFile: file);
-      final privacy = FileAppLanguageSettingsRepository(preferencesFile: file);
-
-      await Future.wait([
-        language.save(AppLanguage.japanese),
-        privacy.saveProtectBackground(true),
-      ]);
-
-      expect(await language.read(), AppLanguage.japanese);
-      expect(await privacy.readProtectBackground(), isTrue);
-      expect(
-        jsonDecode(await file.readAsString())['futurePreference'],
-        'preserved',
+      final repository = FileAppLanguageSettingsRepository(
+        preferencesFile: file,
       );
-      expect(await File('${file.path}.tmp').exists(), isFalse);
+      final container = ProviderContainer(
+        overrides: [
+          terminalPasteSettingsRepositoryProvider.overrideWithValue(repository),
+        ],
+      );
+      addTearDown(container.dispose);
+      await container.read(terminalPasteSettingsProvider.future);
+      final controller = container.read(terminalPasteSettingsProvider.notifier);
+      await Future.wait([
+        controller.updatePreferences(rightClick: TerminalRightClick.disabled),
+        controller.updatePreferences(shortcut: false),
+      ]);
+      final saved = await repository.readTerminalPaste();
+      expect(saved.rightClick, TerminalRightClick.disabled);
+      expect(saved.shortcut, isFalse);
+      await Directory('${file.path}.tmp').create();
+      await expectLater(
+        controller.updatePreferences(shortcut: true),
+        throwsA(isA<FileSystemException>()),
+      );
+      final current = container
+          .read(terminalPasteSettingsProvider)
+          .requireValue;
+      expect(current.rightClick, TerminalRightClick.disabled);
+      expect(current.shortcut, isFalse);
     },
   );
 

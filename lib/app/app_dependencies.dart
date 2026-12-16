@@ -233,6 +233,55 @@ final appProtectBackgroundProvider =
       AppProtectBackgroundController.new,
     );
 
+final terminalPasteSettingsRepositoryProvider =
+    Provider<TerminalPasteSettingsRepository>((ref) {
+      return const FileAppLanguageSettingsRepository();
+    });
+
+final terminalPasteSettingsProvider =
+    AsyncNotifierProvider<
+      TerminalPasteSettingsController,
+      TerminalPasteSettings
+    >(TerminalPasteSettingsController.new);
+
+class TerminalPasteSettingsController
+    extends AsyncNotifier<TerminalPasteSettings> {
+  late TerminalPasteSettings _saved;
+
+  @override
+  Future<TerminalPasteSettings> build() async {
+    final repository = ref.watch(terminalPasteSettingsRepositoryProvider);
+    try {
+      return _saved = await repository.readTerminalPaste();
+    } on Object {
+      return _saved = const TerminalPasteSettings();
+    }
+  }
+
+  Future<void> updatePreferences({
+    TerminalRightClick? rightClick,
+    bool? shortcut,
+  }) async {
+    final next = state.requireValue.copyWith(
+      rightClick: rightClick,
+      shortcut: shortcut,
+    );
+    state = AsyncData(next);
+    try {
+      // Preference writes are serialized by the shared file repository.
+      await ref
+          .read(terminalPasteSettingsRepositoryProvider)
+          .saveTerminalPaste(next);
+      _saved = next;
+    } on Object {
+      if (ref.mounted && identical(state.value, next)) {
+        state = AsyncData(_saved);
+      }
+      rethrow;
+    }
+  }
+}
+
 final sshConfigImportSettingsRepositoryProvider =
     Provider<SshConfigImportSettingsRepository>((ref) {
       return const FileSshConfigImportSettingsRepository();

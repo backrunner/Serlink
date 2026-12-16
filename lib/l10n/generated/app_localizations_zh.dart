@@ -170,6 +170,31 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsGeneralSection => '通用';
 
   @override
+  String get settingsTerminalPasteSection => '终端粘贴';
+
+  @override
+  String get settingsTerminalRightClick => '右键操作';
+
+  @override
+  String get settingsTerminalRightClickHelp =>
+      '右键点击选中的文本可以复制。此处的设置适用于这台 Mac 上的所有终端。';
+
+  @override
+  String get settingsTerminalPasteDirect => '直接粘贴';
+
+  @override
+  String get settingsTerminalPasteMenu => '显示菜单';
+
+  @override
+  String get settingsTerminalPasteDisabled => '关闭粘贴';
+
+  @override
+  String get settingsTerminalPasteShortcut => '使用 ⌘V 粘贴';
+
+  @override
+  String get settingsTerminalPasteSaveFailed => '无法保存终端粘贴偏好。';
+
+  @override
   String get settingsLanguageTitle => '语言';
 
   @override

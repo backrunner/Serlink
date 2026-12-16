@@ -409,6 +409,54 @@ abstract class AppLocalizations {
   /// **'General'**
   String get settingsGeneralSection;
 
+  /// No description provided for @settingsTerminalPasteSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Terminal paste'**
+  String get settingsTerminalPasteSection;
+
+  /// No description provided for @settingsTerminalRightClick.
+  ///
+  /// In en, this message translates to:
+  /// **'Right-click'**
+  String get settingsTerminalRightClick;
+
+  /// No description provided for @settingsTerminalRightClickHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Right-click selected text to copy it. These settings apply to all terminals on this Mac.'**
+  String get settingsTerminalRightClickHelp;
+
+  /// No description provided for @settingsTerminalPasteDirect.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste directly'**
+  String get settingsTerminalPasteDirect;
+
+  /// No description provided for @settingsTerminalPasteMenu.
+  ///
+  /// In en, this message translates to:
+  /// **'Show menu'**
+  String get settingsTerminalPasteMenu;
+
+  /// No description provided for @settingsTerminalPasteDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get settingsTerminalPasteDisabled;
+
+  /// No description provided for @settingsTerminalPasteShortcut.
+  ///
+  /// In en, this message translates to:
+  /// **'Paste with ⌘V'**
+  String get settingsTerminalPasteShortcut;
+
+  /// No description provided for @settingsTerminalPasteSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save terminal paste preferences.'**
+  String get settingsTerminalPasteSaveFailed;
+
   /// No description provided for @settingsLanguageTitle.
   ///
   /// In en, this message translates to:

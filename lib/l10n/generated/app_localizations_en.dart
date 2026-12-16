@@ -192,6 +192,32 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsGeneralSection => 'General';
 
   @override
+  String get settingsTerminalPasteSection => 'Terminal paste';
+
+  @override
+  String get settingsTerminalRightClick => 'Right-click';
+
+  @override
+  String get settingsTerminalRightClickHelp =>
+      'Right-click selected text to copy it. These settings apply to all terminals on this Mac.';
+
+  @override
+  String get settingsTerminalPasteDirect => 'Paste directly';
+
+  @override
+  String get settingsTerminalPasteMenu => 'Show menu';
+
+  @override
+  String get settingsTerminalPasteDisabled => 'Off';
+
+  @override
+  String get settingsTerminalPasteShortcut => 'Paste with ⌘V';
+
+  @override
+  String get settingsTerminalPasteSaveFailed =>
+      'Could not save terminal paste preferences.';
+
+  @override
   String get settingsLanguageTitle => 'Language';
 
   @override

@@ -68,6 +68,7 @@ part 'workspace_smoke_test_host_groups.dart';
 part 'workspace_smoke_test_jump_hosts.dart';
 part 'workspace_smoke_test_credentials.dart';
 part 'workspace_smoke_test_terminal_fonts.dart';
+part 'workspace_smoke_test_terminal_paste.dart';
 part 'workspace_smoke_test_sftp_mobile.dart';
 part 'workspace_smoke_test_agent_control.dart';
 part 'workspace_smoke_test_transfer_swipe.dart';
@@ -78,6 +79,7 @@ void main() {
   _jumpHostTests();
   _credentialSelectionTests();
   _terminalFontTests();
+  _terminalPasteTests();
   _sftpMobileTests();
   _agentControlTests();
   _mobileTransferSwipeTests();
@@ -3482,6 +3484,32 @@ void main() {
     );
     expect(firstView.focusNode!.hasFocus, isTrue);
 
+    // Switching to menu mode applies immediately, also to an unfocused pane.
+    await container
+        .read(terminalPasteSettingsProvider.notifier)
+        .updatePreferences(rightClick: TerminalRightClick.menu);
+    await tester.pumpAndSettle();
+    clipboard = Completer<Map<String, Object?>>()
+      ..complete({'text': 'second pane'});
+    await tester.tap(
+      find.byType(TerminalView).last,
+      kind: PointerDeviceKind.mouse,
+      buttons: kSecondaryMouseButton,
+    );
+    await tester.pumpAndSettle();
+    expect(localTerminal.shells.last.writes, isEmpty);
+    await tester.tap(find.text('Paste'));
+    await tester.pumpAndSettle();
+    expect(localTerminal.shells.first.writes, ['first pane']);
+    expect(localTerminal.shells.last.writes, ['second pane']);
+    expect(
+      tester
+          .widget<TerminalView>(find.byType(TerminalView).last)
+          .focusNode!
+          .hasFocus,
+      isTrue,
+    );
+
     clipboard = Completer<Map<String, Object?>>();
     pasteInFirstPane();
     controller.reconnectTerminalPane(tabId, 0);
@@ -3831,6 +3859,9 @@ Future<_LockedVaultHarness> _pumpLockedVaultApp(
         transferQueueControllerProvider.overrideWithValue(transferQueue),
         secretStoreProvider.overrideWithValue(secretStore),
         appPrivacySettingsRepositoryProvider.overrideWithValue(privacySettings),
+        terminalPasteSettingsRepositoryProvider.overrideWithValue(
+          _MemoryTerminalPasteSettingsRepository(),
+        ),
         sshConfigImportSettingsRepositoryProvider.overrideWithValue(
           MemorySshConfigImportSettingsRepository(),
         ),

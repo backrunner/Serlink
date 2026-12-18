@@ -689,6 +689,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get syncRepairAction => 'Repair';
 
   @override
+  String get syncResolveAction => 'Resolve';
+
+  @override
   String get syncRepairClockTitle => 'Check local clock';
 
   @override
@@ -722,6 +725,22 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get syncRepairReplaceRemoteBody =>
       'The remote location belongs to another vault. Replacing it will overwrite that remote Serlink sync set with this encrypted vault.';
+
+  @override
+  String get syncRepairRemoteVaultMismatchTitle =>
+      'Remote belongs to another vault';
+
+  @override
+  String get syncRepairRemoteVaultMismatchBody =>
+      'Remote sync data belongs to another vault. Choose whether to restore this device from the remote vault or replace the remote data with this device\'s vault.';
+
+  @override
+  String get syncICloudRemoteVaultMismatchBody =>
+      'iCloud already contains sync data for a different Serlink vault. You can restore this device from the iCloud vault, or replace the iCloud data with this device\'s vault.';
+
+  @override
+  String get syncRemoteVaultMismatchLockedBody =>
+      'Remote sync already contains another Serlink vault. Unlock this device\'s vault first if you want to replace the remote data, or restore this device from the remote vault now.';
 
   @override
   String get syncRepairRestoreLocalTitle => 'Restore local sync data?';

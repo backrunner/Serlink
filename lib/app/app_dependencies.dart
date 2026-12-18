@@ -2229,12 +2229,14 @@ class VaultSessionController extends AsyncNotifier<VaultSessionState> {
     switch (kind) {
       case SyncProviderKind.cloudKit:
         _cloudKitHeaderDiscovered = true;
+        _webDavHeaderAdopted = false;
         await _saveLocalCloudKitSyncSetting(true);
         await ref
             .read(cloudKitSyncShadowSettingsStoreProvider)
             .save(vaultId: syncVaultId(adopted), enabled: true);
       case SyncProviderKind.webDav:
         _webDavHeaderAdopted = true;
+        _cloudKitHeaderDiscovered = false;
       case SyncProviderKind.local || SyncProviderKind.iCloudDrive:
         throw ArgumentError.value(
           kind,

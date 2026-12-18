@@ -5,6 +5,7 @@ import 'sync_run_service.dart';
 enum SyncRepairAction {
   initializeEmptyRemote,
   rebuildRemoteFromLocal,
+  resolveRemoteVaultMismatch,
   restoreLocalFromRemote,
   trustWebDavCertificate,
   reviewLocalClock,
@@ -76,10 +77,10 @@ class SyncRepairService {
         destructive: false,
       ),
       'sync.remote_manifest_wrong_vault' => const SyncRepairPlan(
-        action: SyncRepairAction.rebuildRemoteFromLocal,
-        title: 'Replace remote vault?',
+        action: SyncRepairAction.resolveRemoteVaultMismatch,
+        title: 'Remote belongs to another vault',
         message:
-            'The remote location belongs to another vault. Replacing it will overwrite that remote Serlink sync set with this encrypted vault.',
+            'Remote sync data belongs to another vault. Choose whether to restore this device from the remote vault or replace the remote data with this device\'s vault.',
         destructive: true,
       ),
       'sync.remote_manifest_invalid' ||
@@ -116,6 +117,7 @@ extension SyncRepairRun on SyncRunService {
       ),
       SyncRepairAction.restoreLocalFromRemote =>
         restoreLocalFromRemoteForRepair(provider),
+      SyncRepairAction.resolveRemoteVaultMismatch ||
       SyncRepairAction.trustWebDavCertificate ||
       SyncRepairAction.reviewLocalClock => throw UnsupportedError(
         'Sync repair action ${action.name} must be handled by Settings.',

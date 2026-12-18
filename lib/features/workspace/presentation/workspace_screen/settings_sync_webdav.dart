@@ -263,37 +263,27 @@ class _WebDavSyncDialogState extends ConsumerState<_WebDavSyncDialog> {
     SyncProvider provider,
     RemoteVaultDiscovery discovery,
   ) async {
-    final action = await _showRemoteVaultMismatchDialog();
+    final canReplaceRemote =
+        ref.read(vaultSessionControllerProvider).value?.vaultState ==
+        VaultState.unlocked;
+    final action = await _promptConfirmedRemoteVaultMismatchAction(
+      context,
+      providerKind: SyncProviderKind.webDav,
+      canReplaceRemote: canReplaceRemote,
+      restoreButtonKey: const ValueKey('webdav-mismatch-restore-button'),
+      replaceButtonKey: const ValueKey('webdav-mismatch-replace-button'),
+    );
     if (action == null || !mounted) {
       return false;
     }
     final l10n = context.l10n;
-    final confirmed = await switch (action) {
-      _WebDavRemoteVaultMismatchAction.replaceRemote => _confirmDialog(
-        context,
-        title: l10n.webDavReplaceRemoteConfirmTitle,
-        body: l10n.webDavReplaceRemoteConfirmBody,
-        confirmLabel: l10n.replaceAction,
-        destructive: true,
-      ),
-      _WebDavRemoteVaultMismatchAction.restoreLocal => _confirmDialog(
-        context,
-        title: l10n.webDavRestoreFromRemoteConfirmTitle,
-        body: l10n.webDavRestoreFromRemoteConfirmBody,
-        confirmLabel: l10n.webDavRestoreFromRemoteAction,
-        destructive: true,
-      ),
-    };
-    if (!confirmed || !mounted) {
-      return false;
-    }
     // Persist settings (and the keychain password) before any rebuild or
     // adoption so follow-up sync and the post-adoption unlock can rebuild the
     // provider from stored configuration.
     await ref.read(syncSettingsServiceProvider).saveWebDav(draft);
     ref.invalidate(webDavSyncSettingsProvider);
     switch (action) {
-      case _WebDavRemoteVaultMismatchAction.replaceRemote:
+      case _RemoteVaultMismatchAction.replaceRemote:
         await ref
             .read(syncRunServiceProvider)
             .runRepair(provider, SyncRepairAction.rebuildRemoteFromLocal);
@@ -302,68 +292,18 @@ class _WebDavSyncDialogState extends ConsumerState<_WebDavSyncDialog> {
           Navigator.of(context).pop();
           _showSnackBar(context, l10n.webDavSavedSnack);
         }
-      case _WebDavRemoteVaultMismatchAction.restoreLocal:
-        await _snapshotLocalVaultBeforeAdoption();
-        await ref
-            .read(vaultSessionControllerProvider.notifier)
-            .adoptRemoteVaultHeader(
-              discovery.header,
-              kind: SyncProviderKind.webDav,
-              notice: VaultSessionNotice.webDavRemoteVaultAdopted,
-            );
+      case _RemoteVaultMismatchAction.restoreLocal:
+        await _adoptRemoteVaultFromSettings(
+          ref,
+          header: discovery.header,
+          kind: SyncProviderKind.webDav,
+        );
         if (mounted) {
           Navigator.of(context).pop();
+          _showSnackBar(context, l10n.syncWebDavRemoteVaultAdoptedSnack);
         }
     }
     return true;
-  }
-
-  Future<void> _snapshotLocalVaultBeforeAdoption() async {
-    try {
-      await (await ref.read(
-        automaticVaultBackupServiceProvider.future,
-      )).createSnapshot(reason: 'before-remote-restore');
-    } on Object {
-      // The automatic backup is a safety net only; a snapshot failure must not
-      // block an explicit, confirmed restore from the remote vault.
-    }
-  }
-
-  Future<_WebDavRemoteVaultMismatchAction?> _showRemoteVaultMismatchDialog() {
-    return showSerlinkDialog<_WebDavRemoteVaultMismatchAction>(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) {
-        final l10n = context.l10n;
-        return SerlinkDialog(
-          maxWidth: _adaptiveDialogWidth(context, _dialogWidthPrompt),
-          title: Text(l10n.webDavRemoteVaultMismatchTitle),
-          content: SerlinkAlert.warning(
-            message: l10n.webDavRemoteVaultMismatchBody,
-          ),
-          actions: [
-            SerlinkTextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: Text(l10n.cancelAction),
-            ),
-            SerlinkTextButton(
-              key: const ValueKey('webdav-mismatch-restore-button'),
-              onPressed: () => Navigator.of(
-                context,
-              ).pop(_WebDavRemoteVaultMismatchAction.restoreLocal),
-              child: Text(l10n.webDavRestoreFromRemoteAction),
-            ),
-            SerlinkFilledButton.danger(
-              key: const ValueKey('webdav-mismatch-replace-button'),
-              onPressed: () => Navigator.of(
-                context,
-              ).pop(_WebDavRemoteVaultMismatchAction.replaceRemote),
-              child: Text(l10n.webDavReplaceRemoteAction),
-            ),
-          ],
-        );
-      },
-    );
   }
 
   Future<void> _delete() async {
@@ -399,8 +339,6 @@ class _WebDavSyncDialogState extends ConsumerState<_WebDavSyncDialog> {
     }
   }
 }
-
-enum _WebDavRemoteVaultMismatchAction { replaceRemote, restoreLocal }
 
 class _WebDavOptionRow extends StatelessWidget {
   const _WebDavOptionRow({

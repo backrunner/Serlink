@@ -20,7 +20,7 @@ void main() {
       expect(plan?.destructive, isFalse);
     });
 
-    test('offers destructive rebuild for wrong remote vault', () {
+    test('offers interactive resolution for wrong remote vault', () {
       final plan = service.planFor(
         const SyncRunException(
           'sync.remote_manifest_wrong_vault',
@@ -28,8 +28,15 @@ void main() {
         ),
       );
 
-      expect(plan?.action, SyncRepairAction.rebuildRemoteFromLocal);
+      expect(plan?.action, SyncRepairAction.resolveRemoteVaultMismatch);
       expect(plan?.destructive, isTrue);
+      expect(
+        () => const _NoopSyncRunService().runRepair(
+          _NoopSyncProvider(),
+          SyncRepairAction.resolveRemoteVaultMismatch,
+        ),
+        throwsUnsupportedError,
+      );
     });
 
     test('offers certificate trust for untrusted WebDAV certificate', () {
@@ -132,6 +139,11 @@ void main() {
 class _NoopSyncRunService implements SyncRunService {
   const _NoopSyncRunService();
 
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _NoopSyncProvider implements SyncProvider {
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

@@ -276,6 +276,7 @@
   "syncResetAction": "Reset",
   "syncRepairTitle": "Sync repair",
   "syncRepairAction": "Repair",
+  "syncResolveAction": "Resolve",
   "syncRepairClockTitle": "Check local clock",
   "syncRepairClockBody": "The WebDAV certificate is not valid yet. Check this device clock and time zone, then let automatic sync retry.",
   "syncRepairTrustCertificateTitle": "Trust WebDAV certificate?",
@@ -286,6 +287,22 @@
   "syncRepairInitializeRemoteBody": "The remote location has no Serlink manifest. Serlink can create one from this encrypted vault.",
   "syncRepairReplaceRemoteTitle": "Replace remote vault?",
   "syncRepairReplaceRemoteBody": "The remote location belongs to another vault. Replacing it will overwrite that remote Serlink sync set with this encrypted vault.",
+  "syncRepairRemoteVaultMismatchTitle": "Remote belongs to another vault",
+  "@syncRepairRemoteVaultMismatchTitle": {
+    "description": "Title for resolving a remote sync vault mismatch."
+  },
+  "syncRepairRemoteVaultMismatchBody": "Remote sync data belongs to another vault. Choose whether to restore this device from the remote vault or replace the remote data with this device''s vault.",
+  "@syncRepairRemoteVaultMismatchBody": {
+    "description": "Subtitle shown in Settings when remote sync data belongs to a different vault."
+  },
+  "syncICloudRemoteVaultMismatchBody": "iCloud already contains sync data for a different Serlink vault. You can restore this device from the iCloud vault, or replace the iCloud data with this device''s vault.",
+  "@syncICloudRemoteVaultMismatchBody": {
+    "description": "Body of the dialog shown when iCloud already holds a different Serlink vault."
+  },
+  "syncRemoteVaultMismatchLockedBody": "Remote sync already contains another Serlink vault. Unlock this device''s vault first if you want to replace the remote data, or restore this device from the remote vault now.",
+  "@syncRemoteVaultMismatchLockedBody": {
+    "description": "Body of the dialog shown when remote sync holds a different Serlink vault while the local vault is locked."
+  },
   "syncRepairRestoreLocalTitle": "Restore local sync data?",
   "syncRepairRestoreLocalBody": "Local vault data needs recovery before remote sync can be rebuilt. Serlink can restore local encrypted records from the current remote sync set.",
   "syncRemoteRepaired": "Remote sync repaired.",

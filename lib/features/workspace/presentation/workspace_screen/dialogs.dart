@@ -36,7 +36,11 @@ Future<bool> _confirmDialog(
       return SerlinkDialog(
         maxWidth: _adaptiveDialogWidth(context, _dialogWidthPrompt),
         title: Text(title),
-        content: destructive ? SerlinkAlert.danger(message: body) : Text(body),
+        content: SingleChildScrollView(
+          child: destructive
+              ? SerlinkAlert.danger(message: body)
+              : Text(body),
+        ),
         actions: [
           SerlinkTextButton(
             onPressed: () => Navigator.of(context).pop(false),

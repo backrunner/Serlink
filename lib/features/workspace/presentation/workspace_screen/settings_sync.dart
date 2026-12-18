@@ -1,13 +1,40 @@
 part of '../workspace_screen.dart';
 
-class _SyncSettingsSection extends ConsumerWidget {
+class _SyncSettingsSection extends ConsumerStatefulWidget {
   const _SyncSettingsSection({required this.vaultState});
 
   final VaultState? vaultState;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_SyncSettingsSection> createState() =>
+      _SyncSettingsSectionState();
+}
+
+class _SyncSettingsSectionState extends ConsumerState<_SyncSettingsSection> {
+  var _updatingICloud = false;
+
+  Future<void> _toggleICloudSync(bool enabled) async {
+    if (_updatingICloud) {
+      return;
+    }
+    setState(() {
+      _updatingICloud = true;
+    });
+    try {
+      await _setICloudSync(context, ref, enabled);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _updatingICloud = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final vaultState = widget.vaultState;
     final canEdit = vaultState == VaultState.unlocked;
     final webDav = ref.watch(webDavSyncSettingsProvider);
     final iCloudAvailable = ref.watch(iCloudAvailableProvider);
@@ -95,8 +122,9 @@ class _SyncSettingsSection extends ConsumerWidget {
                     vaultState,
                   ),
                   action: _SettingsSwitch(
+                    key: const ValueKey('settings-icloud-sync-switch'),
                     value: enabled,
-                    onChanged: (value) => _setICloudSync(context, ref, value),
+                    onChanged: _updatingICloud ? null : _toggleICloudSync,
                   ),
                 );
               },
@@ -194,32 +222,311 @@ class _SyncSettingsSection extends ConsumerWidget {
   }
 }
 
-class _SyncRepairRow extends ConsumerWidget {
+class _SyncRepairRow extends ConsumerStatefulWidget {
   const _SyncRepairRow({required this.plan});
 
   final SyncRepairPlan plan;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_SyncRepairRow> createState() => _SyncRepairRowState();
+}
+
+class _SyncRepairRowState extends ConsumerState<_SyncRepairRow> {
+  var _busy = false;
+
+  Future<void> _handleRepair() async {
+    if (_busy) {
+      return;
+    }
+    setState(() {
+      _busy = true;
+    });
+    try {
+      await _repairSync(context, ref, widget.plan);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final plan = widget.plan;
     final copy = _syncRepairCopy(l10n, plan);
+    final actionLabel = plan.action == SyncRepairAction.resolveRemoteVaultMismatch
+        ? l10n.syncResolveAction
+        : l10n.syncRepairAction;
     return _SettingsActionRow(
       icon: Icons.build_outlined,
       title: l10n.syncRepairTitle,
       subtitle: copy.message,
       action: _SettingsTextButton(
-        onPressed: () => _repairWebDavSync(context, ref, plan),
-        child: Text(l10n.syncRepairAction),
+        key: const ValueKey('settings-sync-repair-button'),
+        onPressed: _busy ? null : _handleRepair,
+        child: Text(actionLabel),
       ),
     );
   }
 }
 
-Future<void> _repairWebDavSync(
+enum _RemoteVaultMismatchAction { replaceRemote, restoreLocal }
+
+Future<_RemoteVaultMismatchAction?> _promptConfirmedRemoteVaultMismatchAction(
+  BuildContext context, {
+  required SyncProviderKind providerKind,
+  required bool canReplaceRemote,
+  Key? restoreButtonKey,
+  Key? replaceButtonKey,
+}) async {
+  final action = await showSerlinkDialog<_RemoteVaultMismatchAction>(
+    context: context,
+    barrierDismissible: false,
+    builder: (context) {
+      final l10n = context.l10n;
+      final body = !canReplaceRemote
+          ? l10n.syncRemoteVaultMismatchLockedBody
+          : switch (providerKind) {
+              SyncProviderKind.cloudKit => l10n.syncICloudRemoteVaultMismatchBody,
+              SyncProviderKind.webDav => l10n.webDavRemoteVaultMismatchBody,
+              _ => l10n.syncRepairRemoteVaultMismatchBody,
+            };
+      return SerlinkDialog(
+        maxWidth: _adaptiveDialogWidth(context, _dialogWidthPrompt),
+        title: Text(l10n.webDavRemoteVaultMismatchTitle),
+        content: SingleChildScrollView(
+          child: SerlinkAlert.warning(message: body),
+        ),
+        actions: [
+          SerlinkTextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(l10n.cancelAction),
+          ),
+          SerlinkOutlinedButton(
+            key: restoreButtonKey,
+            onPressed: () => Navigator.of(
+              context,
+            ).pop(_RemoteVaultMismatchAction.restoreLocal),
+            child: Text(l10n.webDavRestoreFromRemoteAction),
+          ),
+          if (canReplaceRemote)
+            SerlinkFilledButton.danger(
+              key: replaceButtonKey,
+              onPressed: () => Navigator.of(
+                context,
+              ).pop(_RemoteVaultMismatchAction.replaceRemote),
+              child: Text(l10n.webDavReplaceRemoteAction),
+            ),
+        ],
+      );
+    },
+  );
+  if (action == null || !context.mounted) {
+    return null;
+  }
+  final l10n = context.l10n;
+  final confirmed = await switch (action) {
+    _RemoteVaultMismatchAction.replaceRemote => _confirmDialog(
+      context,
+      title: l10n.webDavReplaceRemoteConfirmTitle,
+      body: l10n.webDavReplaceRemoteConfirmBody,
+      confirmLabel: l10n.replaceAction,
+      destructive: true,
+    ),
+    _RemoteVaultMismatchAction.restoreLocal => _confirmDialog(
+      context,
+      title: l10n.webDavRestoreFromRemoteConfirmTitle,
+      body: l10n.webDavRestoreFromRemoteConfirmBody,
+      confirmLabel: l10n.webDavRestoreFromRemoteAction,
+      destructive: true,
+    ),
+  };
+  if (!confirmed || !context.mounted) {
+    return null;
+  }
+  return action;
+}
+
+Future<void> _snapshotLocalVaultBeforeAdoption(WidgetRef ref) async {
+  try {
+    await (await ref.read(
+      automaticVaultBackupServiceProvider.future,
+    )).createSnapshot(reason: 'before-remote-restore');
+  } on Object {
+    // The automatic backup is a safety net only; a snapshot failure must not
+    // block an explicit, confirmed restore from the remote vault.
+  }
+}
+
+Future<void> _adoptRemoteVaultFromSettings(
+  WidgetRef ref, {
+  required VaultHeader header,
+  required SyncProviderKind kind,
+}) async {
+  await _snapshotLocalVaultBeforeAdoption(ref);
+  ref.read(syncConflictControllerProvider.notifier).clear();
+  await ref
+      .read(vaultSessionControllerProvider.notifier)
+      .adoptRemoteVaultHeader(
+        header,
+        kind: kind,
+        notice: kind == SyncProviderKind.cloudKit
+            ? VaultSessionNotice.cloudKitRemoteVaultAdopted
+            : VaultSessionNotice.webDavRemoteVaultAdopted,
+      );
+}
+
+Future<void> _confirmAndRebuildRemoteFromLocal(
+  BuildContext context,
+  WidgetRef ref, {
+  required SyncProvider provider,
+  required SyncProviderKind kind,
+  required String title,
+  required String body,
+  required String confirmLabel,
+}) async {
+  final confirmed = await _confirmDialog(
+    context,
+    title: title,
+    body: body,
+    confirmLabel: confirmLabel,
+    destructive: true,
+  );
+  if (!confirmed || !context.mounted) {
+    return;
+  }
+  final l10n = context.l10n;
+  final result = await ref
+      .read(syncRunServiceProvider)
+      .runRepair(provider, SyncRepairAction.rebuildRemoteFromLocal);
+  ref
+      .read(autoSyncControllerProvider.notifier)
+      .markConflictResolution(result, providerKind: kind);
+  ref
+      .read(autoSyncControllerProvider.notifier)
+      .requestSync(delay: Duration.zero);
+  ref.invalidate(syncKnownDevicesProvider);
+  if (context.mounted) {
+    _showSnackBar(context, l10n.syncRemoteRepaired);
+  }
+}
+
+Future<void> _resolveSyncRepairRemoteVaultMismatch(
+  BuildContext context,
+  WidgetRef ref,
+) async {
+  final l10n = context.l10n;
+  try {
+    final target = await _targetSyncProvider(ref);
+    if (target == null) {
+      throw const SyncRunException(
+        'sync.provider_missing',
+        'No sync provider is enabled.',
+      );
+    }
+    final provider = target.provider;
+    final kind = target.kind;
+    RemoteVaultDiscovery? discovery;
+    try {
+      discovery = await RemoteVaultDiscoveryService(provider).discover();
+    } on SyncRunException catch (error) {
+      if (error.code == 'sync.remote_header_missing' ||
+          error.code == 'sync.remote_header_invalid' ||
+          error.code == 'sync.remote_manifest_invalid' ||
+          error.code == 'sync.remote_manifest_wrong_vault') {
+        if (!context.mounted) {
+          return;
+        }
+        await _confirmAndRebuildRemoteFromLocal(
+          context,
+          ref,
+          provider: provider,
+          kind: kind,
+          title: l10n.syncRepairRemoteRebuildTitle,
+          body: l10n.syncRepairRemoteRebuildBody,
+          confirmLabel: l10n.syncRepairAction,
+        );
+        return;
+      }
+      rethrow;
+    }
+    if (!context.mounted) {
+      return;
+    }
+    final localHeader = ref
+        .read(vaultSessionControllerProvider.notifier)
+        .service
+        .header;
+    if (discovery == null ||
+        (localHeader != null &&
+            syncVaultId(discovery.header) == syncVaultId(localHeader))) {
+      ref
+          .read(autoSyncControllerProvider.notifier)
+          .requestSync(delay: Duration.zero);
+      return;
+    }
+    final canReplaceRemote =
+        ref.read(vaultSessionControllerProvider).value?.vaultState ==
+        VaultState.unlocked;
+    final action = await _promptConfirmedRemoteVaultMismatchAction(
+      context,
+      providerKind: kind,
+      canReplaceRemote: canReplaceRemote,
+      restoreButtonKey: const ValueKey('sync-remote-mismatch-restore-button'),
+      replaceButtonKey: const ValueKey('sync-remote-mismatch-replace-button'),
+    );
+    if (action == null || !context.mounted) {
+      return;
+    }
+    switch (action) {
+      case _RemoteVaultMismatchAction.restoreLocal:
+        await _adoptRemoteVaultFromSettings(
+          ref,
+          header: discovery.header,
+          kind: kind,
+        );
+        if (context.mounted) {
+          _showSnackBar(
+            context,
+            kind == SyncProviderKind.cloudKit
+                ? l10n.syncICloudRemoteVaultAdoptedSnack
+                : l10n.syncWebDavRemoteVaultAdoptedSnack,
+          );
+        }
+      case _RemoteVaultMismatchAction.replaceRemote:
+        final result = await ref
+            .read(syncRunServiceProvider)
+            .runRepair(provider, SyncRepairAction.rebuildRemoteFromLocal);
+        ref
+            .read(autoSyncControllerProvider.notifier)
+            .markConflictResolution(result, providerKind: kind);
+        ref
+            .read(autoSyncControllerProvider.notifier)
+            .requestSync(delay: Duration.zero);
+        ref.invalidate(syncKnownDevicesProvider);
+        if (context.mounted) {
+          _showSnackBar(context, l10n.syncRemoteRepaired);
+        }
+    }
+  } on Object catch (error) {
+    if (context.mounted) {
+      _showSnackBar(context, _syncSettingsErrorMessage(l10n, error));
+    }
+  }
+}
+
+Future<void> _repairSync(
   BuildContext context,
   WidgetRef ref,
   SyncRepairPlan plan,
 ) async {
+  if (plan.action == SyncRepairAction.resolveRemoteVaultMismatch) {
+    await _resolveSyncRepairRemoteVaultMismatch(context, ref);
+    return;
+  }
   if (plan.action == SyncRepairAction.reviewLocalClock) {
     await _reviewLocalClock(context, ref, plan);
     return;
@@ -250,9 +557,7 @@ Future<void> _repairWebDavSync(
       );
     }
     if (plan.action == SyncRepairAction.restoreLocalFromRemote) {
-      await (await ref.read(
-        automaticVaultBackupServiceProvider.future,
-      )).createSnapshot(reason: 'before-remote-restore');
+      await _snapshotLocalVaultBeforeAdoption(ref);
     }
     final result = await ref
         .read(syncRunServiceProvider)
@@ -632,6 +937,29 @@ Future<({SyncProvider provider, SyncProviderKind kind})?> _syncProviderForKind(
   };
 }
 
+Future<void> _persistICloudSyncSetting(
+  WidgetRef ref, {
+  required bool enabled,
+  required VaultHeader? header,
+}) async {
+  await ref.read(syncSettingsServiceProvider).saveCloudKit(enabled);
+  if (header != null) {
+    final vaultId = syncVaultId(header);
+    await ref
+        .read(cloudKitSyncShadowSettingsStoreProvider)
+        .save(vaultId: vaultId, enabled: enabled);
+    if (!enabled) {
+      await ref
+          .read(encryptedSnapshotStagingRepositoryProvider)
+          .clear(providerKind: SyncProviderKind.cloudKit, vaultId: vaultId);
+      await ref
+          .read(pendingRemoteResetRepositoryProvider)
+          .clear(providerKind: SyncProviderKind.cloudKit, vaultId: vaultId);
+    }
+  }
+  ref.invalidate(cloudKitSyncSettingsProvider);
+}
+
 Future<void> _setICloudSync(
   BuildContext context,
   WidgetRef ref,
@@ -639,31 +967,80 @@ Future<void> _setICloudSync(
 ) async {
   final l10n = context.l10n;
   try {
-    if (enabled) {
-      await ensureRemoteSyncCompatibleForEnable(
-        ref.read(cloudKitSyncProviderFactoryProvider)(),
-      );
-    }
-    await ref.read(syncSettingsServiceProvider).saveCloudKit(enabled);
+    final provider = enabled
+        ? ref.read(cloudKitSyncProviderFactoryProvider)()
+        : null;
     final header = ref
         .read(vaultSessionControllerProvider.notifier)
         .service
         .header;
-    if (header != null) {
-      final vaultId = syncVaultId(header);
-      await ref
-          .read(cloudKitSyncShadowSettingsStoreProvider)
-          .save(vaultId: vaultId, enabled: enabled);
-      if (!enabled) {
-        await ref
-            .read(encryptedSnapshotStagingRepositoryProvider)
-            .clear(providerKind: SyncProviderKind.cloudKit, vaultId: vaultId);
-        await ref
-            .read(pendingRemoteResetRepositoryProvider)
-            .clear(providerKind: SyncProviderKind.cloudKit, vaultId: vaultId);
+    if (enabled && provider != null) {
+      await ensureRemoteSyncCompatibleForEnable(provider);
+      if (header != null) {
+        final discovery = await RemoteVaultDiscoveryService(
+          provider,
+        ).discover();
+        if (!context.mounted) {
+          return;
+        }
+        if (discovery != null &&
+            syncVaultId(discovery.header) != syncVaultId(header)) {
+          final canReplaceRemote =
+              ref.read(vaultSessionControllerProvider).value?.vaultState ==
+              VaultState.unlocked;
+          final action = await _promptConfirmedRemoteVaultMismatchAction(
+            context,
+            providerKind: SyncProviderKind.cloudKit,
+            canReplaceRemote: canReplaceRemote,
+            restoreButtonKey: const ValueKey(
+              'sync-remote-mismatch-restore-button',
+            ),
+            replaceButtonKey: const ValueKey(
+              'sync-remote-mismatch-replace-button',
+            ),
+          );
+          if (action == null || !context.mounted) {
+            return;
+          }
+          switch (action) {
+            case _RemoteVaultMismatchAction.restoreLocal:
+              await _adoptRemoteVaultFromSettings(
+                ref,
+                header: discovery.header,
+                kind: SyncProviderKind.cloudKit,
+              );
+              if (context.mounted) {
+                _showSnackBar(context, l10n.syncICloudRemoteVaultAdoptedSnack);
+              }
+              return;
+            case _RemoteVaultMismatchAction.replaceRemote:
+              await _persistICloudSyncSetting(
+                ref,
+                enabled: true,
+                header: header,
+              );
+              final result = await ref
+                  .read(syncRunServiceProvider)
+                  .runRepair(provider, SyncRepairAction.rebuildRemoteFromLocal);
+              ref
+                  .read(autoSyncControllerProvider.notifier)
+                  .markConflictResolution(
+                    result,
+                    providerKind: SyncProviderKind.cloudKit,
+                  );
+              ref
+                  .read(autoSyncControllerProvider.notifier)
+                  .requestSync(delay: Duration.zero);
+              ref.invalidate(syncKnownDevicesProvider);
+              if (context.mounted) {
+                _showSnackBar(context, l10n.syncICloudEnabledSnack);
+              }
+              return;
+          }
+        }
       }
     }
-    ref.invalidate(cloudKitSyncSettingsProvider);
+    await _persistICloudSyncSetting(ref, enabled: enabled, header: header);
     if (enabled) {
       if (header == null) {
         await ref
@@ -800,12 +1177,12 @@ String _fourDigits(int value) => value.toString().padLeft(4, '0');
       message: l10n.syncRepairInitializeRemoteBody,
     ),
     SyncRepairAction.rebuildRemoteFromLocal => (
-      title: plan.destructive
-          ? l10n.syncRepairReplaceRemoteTitle
-          : l10n.syncRepairRemoteRebuildTitle,
-      message: plan.destructive
-          ? l10n.syncRepairReplaceRemoteBody
-          : l10n.syncRepairRemoteRebuildBody,
+      title: l10n.syncRepairRemoteRebuildTitle,
+      message: l10n.syncRepairRemoteRebuildBody,
+    ),
+    SyncRepairAction.resolveRemoteVaultMismatch => (
+      title: l10n.syncRepairRemoteVaultMismatchTitle,
+      message: l10n.syncRepairRemoteVaultMismatchBody,
     ),
     SyncRepairAction.restoreLocalFromRemote => (
       title: l10n.syncRepairRestoreLocalTitle,

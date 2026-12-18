@@ -635,6 +635,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get syncRepairAction => '修复';
 
   @override
+  String get syncResolveAction => '处理';
+
+  @override
   String get syncRepairClockTitle => '检查本地时间';
 
   @override
@@ -667,6 +670,21 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get syncRepairReplaceRemoteBody =>
       '远程位置属于另一个保险库。替换会用此加密保险库覆盖那个远程 Serlink 同步集。';
+
+  @override
+  String get syncRepairRemoteVaultMismatchTitle => '远程数据属于另一个保险库';
+
+  @override
+  String get syncRepairRemoteVaultMismatchBody =>
+      '远程同步数据属于另一个保险库。你可以选择用远程保险库恢复本机，或用本机保险库替换远程数据。';
+
+  @override
+  String get syncICloudRemoteVaultMismatchBody =>
+      'iCloud 中已包含另一个 Serlink 保险库的同步数据。你可以用 iCloud 保险库恢复本机，或用本机保险库替换 iCloud 数据。';
+
+  @override
+  String get syncRemoteVaultMismatchLockedBody =>
+      '远程同步位置已包含另一个 Serlink 保险库。如果要用本机替换远程数据，请先解锁本机保险库，或现在直接用远程保险库恢复本机。';
 
   @override
   String get syncRepairRestoreLocalTitle => '恢复本地同步数据？';

@@ -1279,6 +1279,12 @@ abstract class AppLocalizations {
   /// **'Repair'**
   String get syncRepairAction;
 
+  /// No description provided for @syncResolveAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Resolve'**
+  String get syncResolveAction;
+
   /// No description provided for @syncRepairClockTitle.
   ///
   /// In en, this message translates to:
@@ -1338,6 +1344,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The remote location belongs to another vault. Replacing it will overwrite that remote Serlink sync set with this encrypted vault.'**
   String get syncRepairReplaceRemoteBody;
+
+  /// Title for resolving a remote sync vault mismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Remote belongs to another vault'**
+  String get syncRepairRemoteVaultMismatchTitle;
+
+  /// Subtitle shown in Settings when remote sync data belongs to a different vault.
+  ///
+  /// In en, this message translates to:
+  /// **'Remote sync data belongs to another vault. Choose whether to restore this device from the remote vault or replace the remote data with this device\'\'s vault.'**
+  String get syncRepairRemoteVaultMismatchBody;
+
+  /// Body of the dialog shown when iCloud already holds a different Serlink vault.
+  ///
+  /// In en, this message translates to:
+  /// **'iCloud already contains sync data for a different Serlink vault. You can restore this device from the iCloud vault, or replace the iCloud data with this device\'\'s vault.'**
+  String get syncICloudRemoteVaultMismatchBody;
+
+  /// Body of the dialog shown when remote sync holds a different Serlink vault while the local vault is locked.
+  ///
+  /// In en, this message translates to:
+  /// **'Remote sync already contains another Serlink vault. Unlock this device\'\'s vault first if you want to replace the remote data, or restore this device from the remote vault now.'**
+  String get syncRemoteVaultMismatchLockedBody;
 
   /// No description provided for @syncRepairRestoreLocalTitle.
   ///

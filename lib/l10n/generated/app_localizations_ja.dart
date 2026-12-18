@@ -643,6 +643,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get syncRepairAction => '修復';
 
   @override
+  String get syncResolveAction => '解決';
+
+  @override
   String get syncRepairClockTitle => 'ローカル時刻を確認';
 
   @override
@@ -676,6 +679,21 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get syncRepairReplaceRemoteBody =>
       'リモートの場所は別のボールトに属しています。置き換えると、そのリモート Serlink 同期データがこの暗号化ボールトで上書きされます。';
+
+  @override
+  String get syncRepairRemoteVaultMismatchTitle => 'リモートは別のボールトです';
+
+  @override
+  String get syncRepairRemoteVaultMismatchBody =>
+      'リモート同期データは別のボールトに属しています。リモートのボールトでこのデバイスを復元するか、このデバイスのボールトでリモートデータを置き換えるかを選択してください。';
+
+  @override
+  String get syncICloudRemoteVaultMismatchBody =>
+      'iCloud には別の Serlink ボールトの同期データが保存されています。iCloud のボールトでこのデバイスを復元するか、このデバイスのボールトで iCloud データを置き換えるかを選択できます。';
+
+  @override
+  String get syncRemoteVaultMismatchLockedBody =>
+      'リモート同期先には別の Serlink ボールトが保存されています。リモートデータを置き換えるには先にこのデバイスのボールトを解除するか、今すぐリモートのボールトでこのデバイスを復元してください。';
 
   @override
   String get syncRepairRestoreLocalTitle => 'ローカル同期データを復元しますか?';

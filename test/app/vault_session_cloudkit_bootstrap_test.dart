@@ -3542,6 +3542,242 @@ void main() {
       },
     );
   });
+
+  group('mobile first-launch resilience and batch sync performance', () {
+    test(
+      'transient CloudKit network failure on first launch stays healthy uninitialized and recovers when network arrives',
+      () async {
+        await _seedRemoteVault(remoteDir, passphrase: 'passphrase');
+        final provider = _ManifestFailingSyncProvider(
+          LocalDirectorySyncProvider(remoteDir),
+          failManifestReads: true,
+        );
+        final database = SerlinkDatabase(NativeDatabase.memory());
+        final transferQueue = TransferQueueController();
+        final container = ProviderContainer(
+          overrides: [
+            serlinkDatabaseProvider.overrideWithValue(database),
+            vaultCryptoConfigProvider.overrideWithValue(
+              const VaultCryptoConfig.testing(),
+            ),
+            platformCapabilitiesProvider.overrideWithValue(
+              const PlatformCapabilities(
+                operatingSystem: 'ios',
+                targetPlatform: TargetPlatform.iOS,
+              ),
+            ),
+            cloudKitAvailabilityCheckProvider.overrideWithValue(
+              () async => true,
+            ),
+            cloudKitSyncProviderFactoryProvider.overrideWithValue(
+              () => provider,
+            ),
+            cloudKitSyncChangesProvider.overrideWith(
+              (_) => const Stream.empty(),
+            ),
+            secretStoreProvider.overrideWithValue(InMemorySecretStore()),
+            transferQueueControllerProvider.overrideWithValue(transferQueue),
+          ],
+        );
+        addTearDown(container.dispose);
+        addTearDown(transferQueue.dispose);
+        addTearDown(database.close);
+
+        final initial = await container.read(
+          vaultSessionControllerProvider.future,
+        );
+        expect(initial.vaultState, VaultState.uninitialized);
+        expect(initial.recoveryStatus, VaultRecoveryStatus.healthy);
+        expect(initial.localDataHealthy, isTrue);
+
+        // Background poll while network is still blocked must also stay healthy.
+        await container
+            .read(vaultSessionControllerProvider.notifier)
+            .refreshCloudKitVaultDiscovery();
+        final afterBlockedPoll = container
+            .read(vaultSessionControllerProvider)
+            .requireValue;
+        expect(afterBlockedPoll.vaultState, VaultState.uninitialized);
+        expect(afterBlockedPoll.recoveryStatus, VaultRecoveryStatus.healthy);
+        expect(afterBlockedPoll.localDataHealthy, isTrue);
+
+        // Once the user grants network permission on iOS and discovery refreshes,
+        // the remote vault is adopted seamlessly without requiring an app restart.
+        provider.failManifestReads = false;
+        await container
+            .read(vaultSessionControllerProvider.notifier)
+            .refreshCloudKitVaultDiscovery();
+
+        final discovered = container
+            .read(vaultSessionControllerProvider)
+            .requireValue;
+        expect(discovered.vaultState, VaultState.locked);
+        expect(discovered.recoveryStatus, VaultRecoveryStatus.healthy);
+        expect(
+          discovered.notice,
+          VaultSessionNotice.cloudKitRemoteVaultAdopted,
+        );
+
+        await container
+            .read(vaultSessionControllerProvider.notifier)
+            .unlock(passphrase: 'passphrase');
+        final unlocked = container
+            .read(vaultSessionControllerProvider)
+            .requireValue;
+        expect(unlocked.vaultState, VaultState.unlocked);
+        expect(unlocked.localDataHealthy, isTrue);
+        expect(
+          await DriftVaultRecordRepository(
+            database,
+          ).read(VaultRecordId('host:remote')),
+          isNotNull,
+        );
+      },
+    );
+
+    test(
+      'corrupt remote CloudKit manifest bytes still enter remoteCorrupt recovery state',
+      () async {
+        final localProvider = LocalDirectorySyncProvider(remoteDir);
+        await localProvider.writeObject(
+          const RemoteObjectRef('manifest.json'),
+          utf8.encode('{corrupt-json'),
+        );
+        final database = SerlinkDatabase(NativeDatabase.memory());
+        final transferQueue = TransferQueueController();
+        final container = ProviderContainer(
+          overrides: [
+            serlinkDatabaseProvider.overrideWithValue(database),
+            vaultCryptoConfigProvider.overrideWithValue(
+              const VaultCryptoConfig.testing(),
+            ),
+            platformCapabilitiesProvider.overrideWithValue(
+              const PlatformCapabilities(
+                operatingSystem: 'ios',
+                targetPlatform: TargetPlatform.iOS,
+              ),
+            ),
+            cloudKitAvailabilityCheckProvider.overrideWithValue(
+              () async => true,
+            ),
+            cloudKitSyncProviderFactoryProvider.overrideWithValue(
+              () => localProvider,
+            ),
+            cloudKitSyncChangesProvider.overrideWith(
+              (_) => const Stream.empty(),
+            ),
+            secretStoreProvider.overrideWithValue(InMemorySecretStore()),
+            transferQueueControllerProvider.overrideWithValue(transferQueue),
+          ],
+        );
+        addTearDown(container.dispose);
+        addTearDown(transferQueue.dispose);
+        addTearDown(database.close);
+
+        final initial = await container.read(
+          vaultSessionControllerProvider.future,
+        );
+        expect(initial.vaultState, VaultState.locked);
+        expect(initial.recoveryStatus, VaultRecoveryStatus.remoteCorrupt);
+      },
+    );
+
+    test(
+      'BatchSyncProvider batches discovery and initial unlock pull and persists sync baselines',
+      () async {
+        final sourceVault = InMemoryVaultService(
+          config: const VaultCryptoConfig.testing(),
+        );
+        await sourceVault.initialize(passphrase: 'passphrase');
+        final sourceRecords = InMemoryVaultRecordRepository();
+        for (var i = 0; i < 40; i += 1) {
+          await sourceRecords.upsert(
+            await sourceVault.encryptRecord(
+              id: VaultRecordId('host:batch-$i'),
+              type: 'host',
+              plaintext: utf8.encode(
+                jsonEncode({
+                  'hostname': 'batch-$i.example.test',
+                  'updatedAt': DateTime.utc(2026, 7, 1).toIso8601String(),
+                }),
+              ),
+            ),
+          );
+        }
+        final baseProvider = LocalDirectorySyncProvider(remoteDir);
+        final batchProvider = _CountingBatchSyncProvider(baseProvider);
+        await SyncRunService(
+          vault: sourceVault,
+          records: sourceRecords,
+        ).pushEncryptedSnapshot(batchProvider);
+        expect(batchProvider.batchWriteCalls, 1);
+        expect(batchProvider.singleWriteCalls, 0);
+
+        batchProvider.reset();
+        final database = SerlinkDatabase(NativeDatabase.memory());
+        final transferQueue = TransferQueueController();
+        final container = ProviderContainer(
+          overrides: [
+            serlinkDatabaseProvider.overrideWithValue(database),
+            vaultCryptoConfigProvider.overrideWithValue(
+              const VaultCryptoConfig.testing(),
+            ),
+            platformCapabilitiesProvider.overrideWithValue(
+              const PlatformCapabilities(
+                operatingSystem: 'ios',
+                targetPlatform: TargetPlatform.iOS,
+              ),
+            ),
+            cloudKitAvailabilityCheckProvider.overrideWithValue(
+              () async => true,
+            ),
+            cloudKitSyncProviderFactoryProvider.overrideWithValue(
+              () => batchProvider,
+            ),
+            cloudKitSyncChangesProvider.overrideWith(
+              (_) => const Stream.empty(),
+            ),
+            secretStoreProvider.overrideWithValue(InMemorySecretStore()),
+            transferQueueControllerProvider.overrideWithValue(transferQueue),
+            autoSyncEnabledProvider.overrideWithValue(false),
+          ],
+        );
+        addTearDown(container.dispose);
+        addTearDown(transferQueue.dispose);
+        addTearDown(database.close);
+
+        final discovered = await container.read(
+          vaultSessionControllerProvider.future,
+        );
+        expect(discovered.vaultState, VaultState.locked);
+        // Discovery fetches manifest + reset marker in 1 batch call, then header.
+        expect(batchProvider.batchReadCalls, 1);
+
+        batchProvider.reset();
+        await container
+            .read(vaultSessionControllerProvider.notifier)
+            .unlock(passphrase: 'passphrase');
+
+        final unlocked = container
+            .read(vaultSessionControllerProvider)
+            .requireValue;
+        expect(unlocked.vaultState, VaultState.unlocked);
+        // All 40 record objects are fetched in a single batch readObjects call
+        // rather than 40 individual readObject calls.
+        expect(batchProvider.batchReadCalls, 1);
+        expect(batchProvider.singleRecordReadCalls, 0);
+        expect(await DriftVaultRecordRepository(database).list(), hasLength(40));
+
+        final baselines = await container
+            .read(syncRecordBaselineRepositoryProvider)
+            .readForVault(
+              providerKind: SyncProviderKind.local,
+              vaultId: syncVaultId(sourceVault.header!),
+            );
+        expect(baselines, hasLength(40));
+      },
+    );
+  });
 }
 
 Future<InMemoryVaultService> _seedRemoteVault(
@@ -4129,4 +4365,154 @@ bool _sameBytes(List<int> a, List<int> b) {
     }
   }
   return true;
+}
+
+class _ManifestFailingSyncProvider implements SyncProvider {
+  _ManifestFailingSyncProvider(this.inner, {required this.failManifestReads});
+
+  final SyncProvider inner;
+  bool failManifestReads;
+
+  @override
+  Future<ProviderCapabilities> capabilities() => inner.capabilities();
+
+  @override
+  Future<RemoteManifest?> readManifest() {
+    if (failManifestReads) {
+      throw const SyncProviderException(
+        'sync.cloudkit.network_unavailable',
+        'Network permission has not been granted yet.',
+      );
+    }
+    return inner.readManifest();
+  }
+
+  @override
+  Future<void> writeManifest(RemoteManifest manifest) =>
+      inner.writeManifest(manifest);
+
+  @override
+  Future<void> writeManifestIfUnchanged(
+    RemoteManifest manifest,
+    RemoteManifest? expectedCurrent,
+  ) => inner.writeManifestIfUnchanged(manifest, expectedCurrent);
+
+  @override
+  Future<List<RemoteObjectRef>> listRecordObjects({String? prefix}) =>
+      inner.listRecordObjects(prefix: prefix);
+
+  @override
+  Future<List<int>> readObject(RemoteObjectRef ref) => inner.readObject(ref);
+
+  @override
+  Future<void> writeObject(RemoteObjectRef ref, List<int> bytes) =>
+      inner.writeObject(ref, bytes);
+
+  @override
+  Future<void> deleteObject(RemoteObjectRef ref) => inner.deleteObject(ref);
+}
+
+class _CountingBatchSyncProvider implements BatchSyncProvider {
+  _CountingBatchSyncProvider(this.inner);
+
+  final LocalDirectorySyncProvider inner;
+  int batchReadCalls = 0;
+  int batchWriteCalls = 0;
+  int batchDeleteCalls = 0;
+  int singleRecordReadCalls = 0;
+  int singleWriteCalls = 0;
+
+  void reset() {
+    batchReadCalls = 0;
+    batchWriteCalls = 0;
+    batchDeleteCalls = 0;
+    singleRecordReadCalls = 0;
+    singleWriteCalls = 0;
+  }
+
+  @override
+  Future<ProviderCapabilities> capabilities() => inner.capabilities();
+
+  @override
+  Future<RemoteManifest?> readManifest() => inner.readManifest();
+
+  @override
+  Future<void> writeManifest(RemoteManifest manifest) =>
+      inner.writeManifest(manifest);
+
+  @override
+  Future<void> writeManifestIfUnchanged(
+    RemoteManifest manifest,
+    RemoteManifest? expectedCurrent,
+  ) => inner.writeManifestIfUnchanged(manifest, expectedCurrent);
+
+  @override
+  Future<List<RemoteObjectRef>> listRecordObjects({String? prefix}) =>
+      inner.listRecordObjects(prefix: prefix);
+
+  @override
+  Future<List<int>> readObject(RemoteObjectRef ref) {
+    if (ref.path.startsWith('records/')) {
+      singleRecordReadCalls += 1;
+    }
+    return inner.readObject(ref);
+  }
+
+  @override
+  Future<Map<String, List<int>>> readObjects(
+    Iterable<RemoteObjectRef> refs,
+  ) async {
+    batchReadCalls += 1;
+    final result = <String, List<int>>{};
+    for (final ref in refs) {
+      if (ref.path == 'manifest.json') {
+        final manifest = await inner.readManifest();
+        if (manifest != null) {
+          result[ref.path] = manifest.toBytes();
+        }
+        continue;
+      }
+      try {
+        result[ref.path] = await inner.readObject(ref);
+      } on SyncProviderException catch (error) {
+        if (error.code == 'sync.provider.not_found') {
+          continue;
+        }
+        rethrow;
+      }
+    }
+    return result;
+  }
+
+  @override
+  Future<void> writeObject(RemoteObjectRef ref, List<int> bytes) {
+    singleWriteCalls += 1;
+    return inner.writeObject(ref, bytes);
+  }
+
+  @override
+  Future<void> writeObjects(Map<RemoteObjectRef, List<int>> objects) async {
+    batchWriteCalls += 1;
+    for (final entry in objects.entries) {
+      await inner.writeObject(entry.key, entry.value);
+    }
+  }
+
+  @override
+  Future<void> deleteObject(RemoteObjectRef ref) => inner.deleteObject(ref);
+
+  @override
+  Future<void> deleteObjects(Iterable<RemoteObjectRef> refs) async {
+    batchDeleteCalls += 1;
+    for (final ref in refs) {
+      try {
+        await inner.deleteObject(ref);
+      } on SyncProviderException catch (error) {
+        if (error.code == 'sync.provider.not_found') {
+          continue;
+        }
+        rethrow;
+      }
+    }
+  }
 }

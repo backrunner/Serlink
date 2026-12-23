@@ -309,13 +309,18 @@ LazyDatabase _open() {
   return LazyDatabase(() async {
     final paths = await resolveSerlinkDatabasePaths();
     await LocalFileSecurity.preparePrivateDirectory(paths.directory);
+    final existedBefore =
+        await paths.databaseFile.exists() &&
+        await paths.databaseFile.length() > 0;
     await LocalFileSecurity.restrictFile(paths.databaseFile);
     final profileLock = AppProfileLock.acquire(paths.lockFile);
     try {
-      await DatabaseMigrationPreflight(
-        databaseFile: paths.databaseFile,
-        automaticBackupDirectory: paths.automaticBackupDirectory,
-      ).run(targetSchemaVersion: SerlinkDatabase.currentSchemaVersion);
+      if (existedBefore) {
+        await DatabaseMigrationPreflight(
+          databaseFile: paths.databaseFile,
+          automaticBackupDirectory: paths.automaticBackupDirectory,
+        ).run(targetSchemaVersion: SerlinkDatabase.currentSchemaVersion);
+      }
       return NativeDatabase.createInBackground(paths.databaseFile)
           .interceptWith(_CloseCallbackQueryInterceptor(profileLock.release));
     } on Object {

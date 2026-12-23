@@ -90,6 +90,20 @@ abstract interface class SyncProvider {
   Future<void> deleteObject(RemoteObjectRef ref);
 }
 
+/// Optional bulk operations for providers such as CloudKit that can multiplex
+/// many encrypted objects inside a single native batch request.
+abstract interface class BatchSyncProvider implements SyncProvider {
+  /// Reads multiple objects at once. Missing objects are omitted from the
+  /// returned map rather than throwing `sync.provider.not_found`.
+  Future<Map<String, List<int>>> readObjects(Iterable<RemoteObjectRef> refs);
+
+  /// Writes multiple objects in batch.
+  Future<void> writeObjects(Map<RemoteObjectRef, List<int>> objects);
+
+  /// Deletes multiple objects in batch, ignoring already-absent objects.
+  Future<void> deleteObjects(Iterable<RemoteObjectRef> refs);
+}
+
 class SyncProviderException implements Exception {
   const SyncProviderException(
     this.code,

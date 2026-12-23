@@ -81,19 +81,73 @@ class DriftVaultRecordRepository implements VaultRecordRepository {
   Future<void> upsert(VaultRecordEnvelope envelope) async {
     await _database
         .into(_database.encryptedRecords)
-        .insertOnConflictUpdate(
-          EncryptedRecordsCompanion.insert(
-            id: envelope.id.value,
-            type: envelope.type,
-            schemaVersion: envelope.schemaVersion,
-            revision: envelope.revision,
-            nonce: Uint8List.fromList(envelope.nonce),
-            mac: Uint8List.fromList(envelope.mac),
-            associatedData: Uint8List.fromList(envelope.associatedData),
-            ciphertext: Uint8List.fromList(envelope.ciphertext),
-            updatedAt: DateTime.now().toUtc(),
-          ),
-        );
+        .insertOnConflictUpdate(_toCompanion(envelope, DateTime.now().toUtc()));
+  }
+
+  @override
+  Future<void> applyBatch({
+    Iterable<VaultRecordEnvelope> upserts = const [],
+    Iterable<VaultRecordId> deletes = const [],
+  }) async {
+    final upsertList = upserts.toList(growable: false);
+    final upsertIds = {for (final envelope in upsertList) envelope.id.value};
+    final deleteIds = [
+      for (final id in deletes)
+        if (!upsertIds.contains(id.value)) id.value,
+    ];
+    if (upsertList.isEmpty && deleteIds.isEmpty) {
+      return;
+    }
+    final now = DateTime.now().toUtc();
+    const deleteChunkSize = 500;
+    await _database.transaction(() async {
+      await _database.batch((batch) {
+        for (
+          var offset = 0;
+          offset < deleteIds.length;
+          offset += deleteChunkSize
+        ) {
+          final chunk = deleteIds
+              .skip(offset)
+              .take(deleteChunkSize)
+              .toList(growable: false);
+          batch.deleteWhere(
+            _database.encryptedRecords,
+            (table) => table.id.isIn(chunk),
+          );
+        }
+        if (upsertList.isNotEmpty) {
+          batch.insertAllOnConflictUpdate(_database.encryptedRecords, [
+            for (final envelope in upsertList) _toCompanion(envelope, now),
+          ]);
+        }
+      });
+    });
+  }
+
+  EncryptedRecordsCompanion _toCompanion(
+    VaultRecordEnvelope envelope,
+    DateTime updatedAt,
+  ) {
+    return EncryptedRecordsCompanion.insert(
+      id: envelope.id.value,
+      type: envelope.type,
+      schemaVersion: envelope.schemaVersion,
+      revision: envelope.revision,
+      nonce: envelope.nonce is Uint8List
+          ? envelope.nonce as Uint8List
+          : Uint8List.fromList(envelope.nonce),
+      mac: envelope.mac is Uint8List
+          ? envelope.mac as Uint8List
+          : Uint8List.fromList(envelope.mac),
+      associatedData: envelope.associatedData is Uint8List
+          ? envelope.associatedData as Uint8List
+          : Uint8List.fromList(envelope.associatedData),
+      ciphertext: envelope.ciphertext is Uint8List
+          ? envelope.ciphertext as Uint8List
+          : Uint8List.fromList(envelope.ciphertext),
+      updatedAt: updatedAt,
+    );
   }
 
   @override

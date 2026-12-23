@@ -301,10 +301,51 @@ void main() {
       );
     }
   });
+
+  test('deduplicates mkdirAll per parent directory and retries after failure', () async {
+    final fakeClient = _FakeWebDavClient()
+      ..nextError = DioException(
+        requestOptions: RequestOptions(path: '/serlink/records'),
+        type: DioExceptionType.connectionTimeout,
+      );
+    final provider = WebDavSyncProvider(
+      endpoint: httpsEndpoint,
+      username: 'ops',
+      password: 'secret',
+      basePath: '/serlink',
+      client: fakeClient,
+    );
+
+    await expectLater(
+      provider.writeObject(const RemoteObjectRef('records/1.json'), [1]),
+      throwsA(
+        isA<SyncProviderException>().having(
+          (e) => e.code,
+          'code',
+          'sync.provider.timeout',
+        ),
+      ),
+    );
+    expect(fakeClient.mkdirCalls, ['/serlink/records']);
+
+    await Future.wait([
+      provider.writeObject(const RemoteObjectRef('records/1.json'), [1]),
+      provider.writeObject(const RemoteObjectRef('records/2.json'), [2]),
+      provider.writeObject(const RemoteObjectRef('records/3.json'), [3]),
+    ]);
+    await provider.writeObject(const RemoteObjectRef('records/4.json'), [4]);
+    await provider.writeManifest(sampleManifest());
+
+    expect(
+      fakeClient.mkdirCalls,
+      ['/serlink/records', '/serlink/records', '/serlink'],
+    );
+  });
 }
 
 class _FakeWebDavClient implements webdav.Client {
   final Map<String, Uint8List> files = {};
+  final List<String> mkdirCalls = [];
   List<webdav.File> extraDirEntries = const [];
   Object? nextError;
 
@@ -318,6 +359,7 @@ class _FakeWebDavClient implements webdav.Client {
 
   @override
   Future<void> mkdirAll(String path, [CancelToken? cancelToken]) async {
+    mkdirCalls.add(path);
     _maybeThrow();
   }
 

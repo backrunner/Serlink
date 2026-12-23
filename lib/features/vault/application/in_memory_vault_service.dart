@@ -504,7 +504,10 @@ class InMemoryVaultService implements VaultService {
   }
 
   Future<SecretKeyData> _deriveRecordKey(SecretKey rootKey) async {
-    final derived = await Hkdf(hmac: Hmac.sha256(), outputLength: 32).deriveKey(
+    final derived = await DartHkdf(
+      hmac: DartHmac.sha256(),
+      outputLength: 32,
+    ).deriveKey(
       secretKey: rootKey,
       nonce: _recordKeyHkdfNonce,
     );

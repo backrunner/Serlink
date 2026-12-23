@@ -10,6 +10,9 @@ import '../serlink_argon2.dart';
 const String _libName = 'serlink_argon2';
 const String _symbolName = 'serlink_argon2id_hash';
 
+DynamicLibrary? _cachedDefaultLibrary;
+_Argon2idHashDart? _cachedDefaultHashFn;
+
 typedef _Argon2idHashNative = Int32 Function(
   Pointer<Uint8> password,
   Size passwordLen,
@@ -37,7 +40,23 @@ typedef _Argon2idHashDart = int Function(
 bool? _defaultLibraryAvailable;
 
 bool get isNativeAvailable =>
-    _defaultLibraryAvailable ??= _tryOpenDefaultLibrary() != null;
+    _defaultLibraryAvailable ??= _resolveDefaultHashFn() != null;
+
+_Argon2idHashDart? _resolveDefaultHashFn() {
+  final cached = _cachedDefaultHashFn;
+  if (cached != null) {
+    return cached;
+  }
+  final lib = _cachedDefaultLibrary ??= _tryOpenDefaultLibrary();
+  if (lib == null) {
+    return null;
+  }
+  final fn = lib.lookupFunction<_Argon2idHashNative, _Argon2idHashDart>(
+    _symbolName,
+  );
+  _cachedDefaultHashFn = fn;
+  return fn;
+}
 
 DynamicLibrary? _tryOpenDefaultLibrary() {
   try {
@@ -114,19 +133,18 @@ Uint8List? _deriveKeySync({
   required int hashLength,
   String? libraryPathOverride,
 }) {
-  final DynamicLibrary? lib;
+  final _Argon2idHashDart? hashFn;
   if (libraryPathOverride != null) {
-    lib = DynamicLibrary.open(libraryPathOverride);
+    final lib = DynamicLibrary.open(libraryPathOverride);
+    hashFn = lib.lookupFunction<_Argon2idHashNative, _Argon2idHashDart>(
+      _symbolName,
+    );
   } else {
-    lib = _tryOpenDefaultLibrary();
+    hashFn = _resolveDefaultHashFn();
   }
-  if (lib == null) {
+  if (hashFn == null) {
     return null;
   }
-
-  final hashFn = lib.lookupFunction<_Argon2idHashNative, _Argon2idHashDart>(
-    _symbolName,
-  );
 
   final passwordPtr = passwordBytes.isEmpty
       ? nullptr.cast<Uint8>()

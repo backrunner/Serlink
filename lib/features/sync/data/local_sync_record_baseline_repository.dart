@@ -54,6 +54,7 @@ ORDER BY record_id ASC
   }) async {
     final providerKindName = syncProviderKindName(providerKind);
     final updatedAt = DateTime.now().toUtc().toIso8601String();
+    final recordList = records.toList(growable: false);
     await _database.transaction(() async {
       await _database.customStatement(
         '''
@@ -62,9 +63,11 @@ WHERE provider_kind = ? AND vault_id = ?
 ''',
         [providerKindName, vaultId],
       );
-      for (final record in records) {
-        await _database.customStatement(
-          '''
+      if (recordList.isNotEmpty) {
+        await _database.batch((batch) {
+          for (final record in recordList) {
+            batch.customStatement(
+              '''
 INSERT INTO sync_record_baselines (
   provider_kind,
   vault_id,
@@ -75,16 +78,18 @@ INSERT INTO sync_record_baselines (
   updated_at
 ) VALUES (?, ?, ?, ?, ?, ?, ?)
 ''',
-          [
-            providerKindName,
-            vaultId,
-            record.recordId.value,
-            record.recordType,
-            record.revision,
-            record.modifiedAt?.toUtc().toIso8601String(),
-            updatedAt,
-          ],
-        );
+              [
+                providerKindName,
+                vaultId,
+                record.recordId.value,
+                record.recordType,
+                record.revision,
+                record.modifiedAt?.toUtc().toIso8601String(),
+                updatedAt,
+              ],
+            );
+          }
+        });
       }
     });
   }

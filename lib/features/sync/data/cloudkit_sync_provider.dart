@@ -10,7 +10,7 @@ import '../domain/sync_provider.dart';
 /// Bridges to native iOS/macOS via the `serlink/cloudkit` method channel. Each
 /// remote object (including the manifest) is stored as a CloudKit record keyed
 /// by its relative path; payloads are opaque encrypted bytes.
-class CloudKitSyncProvider implements SyncProvider {
+class CloudKitSyncProvider implements BatchSyncProvider {
   CloudKitSyncProvider({MethodChannel? channel})
     : _channel = channel ?? _defaultChannel;
 
@@ -94,16 +94,77 @@ class CloudKitSyncProvider implements SyncProvider {
   }
 
   @override
+  Future<Map<String, List<int>>> readObjects(
+    Iterable<RemoteObjectRef> refs,
+  ) async {
+    final paths = <String>[];
+    final seen = <String>{};
+    for (final ref in refs) {
+      if (seen.add(ref.path)) {
+        paths.add(ref.path);
+      }
+    }
+    if (paths.isEmpty) {
+      return const {};
+    }
+    final raw = await _invoke<Map<Object?, Object?>>('readObjects', {
+      'paths': paths,
+    });
+    if (raw == null) {
+      return const {};
+    }
+    final result = <String, List<int>>{};
+    for (final entry in raw.entries) {
+      final key = entry.key;
+      final value = entry.value;
+      if (key is String && value is List<int>) {
+        result[key] = value;
+      }
+    }
+    return result;
+  }
+
+  @override
   Future<void> writeObject(RemoteObjectRef ref, List<int> bytes) async {
     await _invoke<void>('writeObject', {
       'path': ref.path,
-      'data': Uint8List.fromList(bytes),
+      'data': bytes is Uint8List ? bytes : Uint8List.fromList(bytes),
+    });
+  }
+
+  @override
+  Future<void> writeObjects(Map<RemoteObjectRef, List<int>> objects) async {
+    if (objects.isEmpty) {
+      return;
+    }
+    await _invoke<void>('writeObjects', {
+      'objects': <String, Uint8List>{
+        for (final entry in objects.entries)
+          entry.key.path: entry.value is Uint8List
+              ? entry.value as Uint8List
+              : Uint8List.fromList(entry.value),
+      },
     });
   }
 
   @override
   Future<void> deleteObject(RemoteObjectRef ref) async {
     await _invoke<void>('deleteObject', {'path': ref.path});
+  }
+
+  @override
+  Future<void> deleteObjects(Iterable<RemoteObjectRef> refs) async {
+    final paths = <String>[];
+    final seen = <String>{};
+    for (final ref in refs) {
+      if (seen.add(ref.path)) {
+        paths.add(ref.path);
+      }
+    }
+    if (paths.isEmpty) {
+      return;
+    }
+    await _invoke<void>('deleteObjects', {'paths': paths});
   }
 
   Future<List<int>?> _readObjectOrNull(String path) async {

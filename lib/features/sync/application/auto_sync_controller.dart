@@ -85,6 +85,64 @@ class NotifyingVaultRecordRepository implements VaultRecordRepository {
   }
 
   @override
+  Future<void> applyBatch({
+    Iterable<VaultRecordEnvelope> upserts = const [],
+    Iterable<VaultRecordId> deletes = const [],
+  }) async {
+    final upsertList = upserts.toList(growable: false);
+    final upsertIds = {for (final envelope in upsertList) envelope.id};
+    final deleteIdList = [
+      for (final id in deletes)
+        if (!upsertIds.contains(id)) id,
+    ];
+    if (upsertList.isEmpty && deleteIdList.isEmpty) {
+      return;
+    }
+    final deletedRecords = <VaultRecordEnvelope>[];
+    if (deleteIdList.isNotEmpty) {
+      if (deleteIdList.length == 1) {
+        final existing = await inner.read(deleteIdList.single);
+        if (existing != null) {
+          deletedRecords.add(existing);
+        }
+      } else {
+        final deleteSet = deleteIdList.toSet();
+        for (final existing in await inner.list()) {
+          if (deleteSet.contains(existing.id)) {
+            deletedRecords.add(existing);
+          }
+        }
+      }
+    }
+    await inner.applyBatch(upserts: upsertList, deletes: deleteIdList);
+    final origin = _currentVaultRecordChangeOrigin;
+    for (final deleted in deletedRecords) {
+      if (_shouldNotifyRecordChange(deleted.id, deleted.type)) {
+        changes.notify(
+          VaultRecordChange(
+            kind: VaultRecordChangeKind.delete,
+            id: deleted.id,
+            type: deleted.type,
+            origin: origin,
+          ),
+        );
+      }
+    }
+    for (final envelope in upsertList) {
+      if (_shouldNotifyRecordChange(envelope.id, envelope.type)) {
+        changes.notify(
+          VaultRecordChange(
+            kind: VaultRecordChangeKind.upsert,
+            id: envelope.id,
+            type: envelope.type,
+            origin: origin,
+          ),
+        );
+      }
+    }
+  }
+
+  @override
   Future<VaultRecordEnvelope?> read(VaultRecordId id) {
     return inner.read(id);
   }

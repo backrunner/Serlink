@@ -357,55 +357,61 @@ class SyncRunService {
   Future<SyncRunResult> _syncEncryptedSnapshotOnce(
     SyncProvider provider, {
     required bool reportConflicts,
-  }) async {
-    if (await isRemoteReset(provider)) {
-      throw const SyncRunException(
-        'sync.remote_vault_reset',
-        'Remote vault was reset.',
+  }) {
+    return _runWithRecordCryptoCache(() async {
+      if (await isRemoteReset(provider)) {
+        throw const SyncRunException(
+          'sync.remote_vault_reset',
+          'Remote vault was reset.',
+        );
+      }
+      final pull = await pullEncryptedSnapshot(
+        provider,
+        missingManifestOk: true,
+        reportConflicts: reportConflicts,
+        skipRemoteResetCheck: true,
       );
-    }
-    final pull = await pullEncryptedSnapshot(
-      provider,
-      missingManifestOk: true,
-      reportConflicts: reportConflicts,
-    );
-    if (pull.hasConflicts) {
-      throw SyncRunConflictException(pull.conflicts);
-    }
-    final localDeviceRegistered = await _localSyncDeviceRegistered();
-    if (localDeviceRegistered &&
-        pull.remoteManifest != null &&
-        await _remoteSnapshotMatchesLocal(provider, pull.remoteManifest!)) {
+      if (pull.hasConflicts) {
+        throw SyncRunConflictException(pull.conflicts);
+      }
+      final localDeviceRegistered = await _localSyncDeviceRegistered();
+      if (localDeviceRegistered &&
+          pull.remoteManifest != null &&
+          await _remoteSnapshotMatchesLocal(provider, pull.remoteManifest!)) {
+        return SyncRunResult(
+          recordsUploaded: 0,
+          recordsDownloaded: pull.recordsDownloaded,
+          recordsUnchanged: pull.recordsUnchanged,
+          headerUploaded: false,
+          completedAt: DateTime.now().toUtc(),
+          remoteDevice: pull.remoteDevice,
+        );
+      }
+      final push = await _pushEncryptedSnapshot(
+        provider,
+        pruneRemote: true,
+        expectedRemoteManifest: pull.remoteManifest,
+        verifiedRemoteRecords: pull.verifiedRemoteRecords,
+        skipRemoteResetCheck: true,
+      );
       return SyncRunResult(
-        recordsUploaded: 0,
+        recordsUploaded: push.recordsUploaded,
         recordsDownloaded: pull.recordsDownloaded,
         recordsUnchanged: pull.recordsUnchanged,
-        headerUploaded: false,
-        completedAt: DateTime.now().toUtc(),
+        headerUploaded: push.headerUploaded,
+        completedAt: push.completedAt,
+        writerDevice: push.writerDevice,
         remoteDevice: pull.remoteDevice,
       );
-    }
-    final push = await _pushEncryptedSnapshot(
-      provider,
-      pruneRemote: true,
-      expectedRemoteManifest: pull.remoteManifest,
-      verifiedRemoteRecords: pull.verifiedRemoteRecords,
-    );
-    return SyncRunResult(
-      recordsUploaded: push.recordsUploaded,
-      recordsDownloaded: pull.recordsDownloaded,
-      recordsUnchanged: pull.recordsUnchanged,
-      headerUploaded: push.headerUploaded,
-      completedAt: push.completedAt,
-      writerDevice: push.writerDevice,
-      remoteDevice: pull.remoteDevice,
-    );
+    });
   }
 
   Future<SyncPullResult> pullEncryptedSnapshot(
     SyncProvider provider, {
     bool missingManifestOk = false,
     bool reportConflicts = false,
+    RemoteManifest? prefetchedManifest,
+    bool skipRemoteResetCheck = false,
   }) {
     return _runLoggedSyncOperation(
       'pull',
@@ -416,6 +422,8 @@ class SyncRunService {
         conflictPolicy: reportConflicts
             ? _SyncConflictPolicy.report
             : _SyncConflictPolicy.useLatest,
+        prefetchedManifest: prefetchedManifest,
+        skipRemoteResetCheck: skipRemoteResetCheck,
       ),
       startDetails: {
         'missingManifestOk': missingManifestOk,
@@ -429,18 +437,25 @@ class SyncRunService {
     SyncProvider provider, {
     bool missingManifestOk = false,
     _SyncConflictPolicy conflictPolicy = _SyncConflictPolicy.report,
+    RemoteManifest? prefetchedManifest,
+    bool skipRemoteResetCheck = false,
   }) {
-    // A fresh cache for each pull, including retries. Never hide corruption or
-    // missing objects behind data cached by an earlier sync or another server.
-    return runZoned(
-      () => _pullEncryptedSnapshotOnce(
-        provider,
-        missingManifestOk: missingManifestOk,
-        conflictPolicy: conflictPolicy,
+    // A fresh remote-object cache for each pull, including retries. Never hide
+    // corruption or missing objects behind data cached by an earlier sync or
+    // another server.
+    return _runWithRecordCryptoCache(
+      () => runZoned(
+        () => _pullEncryptedSnapshotOnce(
+          provider,
+          missingManifestOk: missingManifestOk,
+          conflictPolicy: conflictPolicy,
+          prefetchedManifest: prefetchedManifest,
+          skipRemoteResetCheck: skipRemoteResetCheck,
+        ),
+        zoneValues: {
+          _remoteEnvelopeCacheKey: <String, Future<VaultRecordEnvelope>>{},
+        },
       ),
-      zoneValues: {
-        _remoteEnvelopeCacheKey: <String, Future<VaultRecordEnvelope>>{},
-      },
     );
   }
 
@@ -448,15 +463,17 @@ class SyncRunService {
     SyncProvider provider, {
     required bool missingManifestOk,
     required _SyncConflictPolicy conflictPolicy,
+    RemoteManifest? prefetchedManifest,
+    bool skipRemoteResetCheck = false,
   }) async {
     _ensureUnlocked();
-    if (await isRemoteReset(provider)) {
+    if (!skipRemoteResetCheck && await isRemoteReset(provider)) {
       throw const SyncRunException(
         'sync.remote_vault_reset',
         'Remote vault was reset.',
       );
     }
-    final manifest = await provider.readManifest();
+    final manifest = prefetchedManifest ?? await provider.readManifest();
     if (manifest == null) {
       if (missingManifestOk) {
         return const SyncPullResult(
@@ -474,51 +491,61 @@ class SyncRunService {
     await readRemoteVaultHeader(provider, manifest);
 
     final baselineContext = await _syncBaselineContext(provider);
-    final baselines = await _baselines.readForVault(
-      providerKind: baselineContext.providerKind,
-      vaultId: baselineContext.vaultId,
-    );
+    final (baselines, allLocalEnvelopes) = await (
+      _baselines.readForVault(
+        providerKind: baselineContext.providerKind,
+        vaultId: baselineContext.vaultId,
+      ),
+      _records.list(),
+    ).wait;
+    final localEnvelopesById = <VaultRecordId, VaultRecordEnvelope>{
+      for (final envelope in allLocalEnvelopes) envelope.id: envelope,
+    };
     final manifestData = await _decryptManifest(manifest);
     final recordEntries = _manifestRecords(manifestData);
     final recordEntriesById = {
       for (final entry in recordEntries) entry.id: entry,
     };
     final remoteDevice = _manifestWriterDevice(manifestData);
-    final localTombstones = await _localTombstones();
-    await _rejectIfRemoteRevokesLocalDevice(provider, recordEntries);
-    final remoteEnvelopes = <String, VaultRecordEnvelope>{};
-    await _forEachSyncObject(
-      recordEntries
-          .where(
-            (entry) =>
-                !_isLocalOnlySnapshotRecord(id: entry.id, type: entry.type),
-          )
-          .toList(),
-      (entry) async {
-        final envelope = await _readRemoteEnvelope(provider, entry.ref);
-        _validateRemoteEnvelopeEntry(envelope, entry);
-        try {
-          await _vault.decryptRecord(envelope);
-        } on VaultException {
-          throw const SyncRunException(
-            'sync.remote_manifest_invalid',
-            'Remote sync record is invalid or corrupted.',
-          );
-        }
-        remoteEnvelopes[entry.ref.path] = envelope;
-      },
+    final localTombstones = await _localTombstonesFromEnvelopes(
+      allLocalEnvelopes,
+    );
+    await _rejectIfRemoteRevokesLocalDevice(
+      provider,
+      recordEntries,
+      localEnvelopesById: localEnvelopesById,
+    );
+    final syncableEntries = [
+      for (final entry in recordEntries)
+        if (!_isLocalOnlySnapshotRecord(id: entry.id, type: entry.type)) entry,
+    ];
+    final remoteEnvelopes = await _fetchAndVerifyRemoteEnvelopes(
+      provider,
+      syncableEntries,
     );
     final tombstonesToDelete = <VaultRecordId>{};
     final conflicts = <SyncRecordConflict>[];
     final remoteTombstones = <SyncDeleteTombstone>[];
     final remoteBaselineEnvelopes = <VaultRecordEnvelope>[];
+    final pendingUpserts = <VaultRecordId, VaultRecordEnvelope>{};
+    final pendingDeletes = <VaultRecordId>{};
+
+    void stageUpsert(VaultRecordEnvelope envelope) {
+      pendingDeletes.remove(envelope.id);
+      pendingUpserts[envelope.id] = envelope;
+      localEnvelopesById[envelope.id] = envelope;
+    }
+
+    void stageDelete(VaultRecordId id) {
+      pendingUpserts.remove(id);
+      pendingDeletes.add(id);
+      localEnvelopesById.remove(id);
+    }
+
     var downloaded = 0;
     var unchanged = 0;
 
-    for (final entry in recordEntries) {
-      if (_isLocalOnlySnapshotRecord(id: entry.id, type: entry.type)) {
-        continue;
-      }
+    for (final entry in syncableEntries) {
       final remoteEnvelope = remoteEnvelopes[entry.ref.path]!;
       remoteBaselineEnvelopes.add(remoteEnvelope);
 
@@ -536,10 +563,10 @@ class SyncRunService {
           continue;
         }
         remoteTombstones.add(tombstone);
-        final localEnvelope = await _records.read(remoteEnvelope.id);
+        final localEnvelope = localEnvelopesById[remoteEnvelope.id];
         if (localEnvelope == null ||
             localEnvelope.revision != remoteEnvelope.revision) {
-          await _upsertRemoteSyncedRecord(remoteEnvelope);
+          stageUpsert(remoteEnvelope);
           downloaded += 1;
         } else {
           unchanged += 1;
@@ -561,11 +588,12 @@ class SyncRunService {
           source: _RecordSource.remote,
           provider: provider,
           manifestEntriesById: recordEntriesById,
+          localEnvelopesById: localEnvelopesById,
         );
         if (remoteModifiedAt != null &&
             remoteModifiedAt.isAfter(localTombstone.deletedAt)) {
           tombstonesToDelete.add(tombstoneRecordId(remoteEnvelope.id));
-          await _upsertRemoteSyncedRecord(remoteEnvelope);
+          stageUpsert(remoteEnvelope);
           downloaded += 1;
         } else {
           unchanged += 1;
@@ -573,9 +601,9 @@ class SyncRunService {
         continue;
       }
 
-      final localEnvelope = await _records.read(remoteEnvelope.id);
+      final localEnvelope = localEnvelopesById[remoteEnvelope.id];
       if (localEnvelope == null) {
-        await _upsertRemoteSyncedRecord(remoteEnvelope);
+        stageUpsert(remoteEnvelope);
         downloaded += 1;
         continue;
       }
@@ -589,10 +617,11 @@ class SyncRunService {
         baseline: baselines[remoteEnvelope.id],
         provider: provider,
         manifestEntriesById: recordEntriesById,
+        localEnvelopesById: localEnvelopesById,
       );
       if (_shouldAutoResolveMetadataConflict(remoteEnvelope.type)) {
         if (_remoteRecordWinsFromModifiedTimes(changeComparison)) {
-          await _upsertRemoteSyncedRecord(remoteEnvelope);
+          stageUpsert(remoteEnvelope);
           downloaded += 1;
         } else {
           unchanged += 1;
@@ -600,13 +629,13 @@ class SyncRunService {
         continue;
       }
       if (conflictPolicy == _SyncConflictPolicy.useRemote) {
-        await _upsertRemoteSyncedRecord(remoteEnvelope);
+        stageUpsert(remoteEnvelope);
         downloaded += 1;
         continue;
       }
       if (changeComparison.hasBaseline) {
         if (!changeComparison.localChanged) {
-          await _upsertRemoteSyncedRecord(remoteEnvelope);
+          stageUpsert(remoteEnvelope);
           downloaded += 1;
           continue;
         }
@@ -617,7 +646,7 @@ class SyncRunService {
       }
       if (conflictPolicy == _SyncConflictPolicy.useLatest) {
         if (_remoteRecordWinsFromModifiedTimes(changeComparison)) {
-          await _upsertRemoteSyncedRecord(remoteEnvelope);
+          stageUpsert(remoteEnvelope);
           downloaded += 1;
         } else {
           unchanged += 1;
@@ -626,7 +655,7 @@ class SyncRunService {
       }
       if (!changeComparison.hasBaseline) {
         if (_remoteRecordWinsFromModifiedTimes(changeComparison)) {
-          await _upsertRemoteSyncedRecord(remoteEnvelope);
+          stageUpsert(remoteEnvelope);
           downloaded += 1;
         } else {
           unchanged += 1;
@@ -642,23 +671,34 @@ class SyncRunService {
     }
 
     for (final tombstone in remoteTombstones) {
-      final localEnvelope = await _records.read(tombstone.targetRecordId);
+      final localEnvelope = localEnvelopesById[tombstone.targetRecordId];
       if (localEnvelope == null) {
         continue;
       }
       final localModifiedAt = await _recordModifiedAt(
         localEnvelope,
         source: _RecordSource.local,
+        localEnvelopesById: localEnvelopesById,
       );
       if (localModifiedAt == null ||
           !localModifiedAt.isAfter(tombstone.deletedAt)) {
-        await _deleteRemoteSyncedRecord(tombstone.targetRecordId);
+        stageDelete(tombstone.targetRecordId);
       } else {
         tombstonesToDelete.add(tombstoneRecordId(tombstone.targetRecordId));
       }
     }
     for (final tombstoneRecordId in tombstonesToDelete) {
-      await _deleteRemoteSyncedRecord(tombstoneRecordId);
+      if (localEnvelopesById.containsKey(tombstoneRecordId) ||
+          pendingUpserts.containsKey(tombstoneRecordId)) {
+        stageDelete(tombstoneRecordId);
+      }
+    }
+
+    if (pendingUpserts.isNotEmpty || pendingDeletes.isNotEmpty) {
+      await _applyRemoteSyncedBatch(
+        upserts: pendingUpserts.values,
+        deletes: pendingDeletes,
+      );
     }
 
     if (conflicts.isEmpty) {
@@ -883,128 +923,150 @@ class SyncRunService {
     Map<String, VaultRecordEnvelope> verifiedRemoteRecords = const {},
     _RemoteCompatibilityPolicy compatibilityPolicy =
         _RemoteCompatibilityPolicy.strict,
-  }) async {
-    final header = _vault.header;
-    if (header == null) {
-      throw const SyncRunException(
-        'sync.vault_header_missing',
-        'Vault header is missing.',
-      );
-    }
-    _ensureUnlocked();
-    if (await isRemoteReset(provider)) {
-      throw const SyncRunException(
-        'sync.remote_vault_reset',
-        'Remote vault was reset.',
-      );
-    }
-    switch (compatibilityPolicy) {
-      case _RemoteCompatibilityPolicy.strict:
-        await _ensureExpectedRemoteCompatible(provider, expectedRemoteManifest);
-      case _RemoteCompatibilityPolicy.repairHeader:
-        await _ensureExpectedRemoteCompatibleForRepair(
-          provider,
+    bool skipRemoteResetCheck = false,
+  }) {
+    return _runWithRecordCryptoCache(() async {
+      final header = _vault.header;
+      if (header == null) {
+        throw const SyncRunException(
+          'sync.vault_header_missing',
+          'Vault header is missing.',
+        );
+      }
+      _ensureUnlocked();
+      if (!skipRemoteResetCheck && await isRemoteReset(provider)) {
+        throw const SyncRunException(
+          'sync.remote_vault_reset',
+          'Remote vault was reset.',
+        );
+      }
+      switch (compatibilityPolicy) {
+        case _RemoteCompatibilityPolicy.strict:
+          await _ensureExpectedRemoteCompatible(
+            provider,
+            expectedRemoteManifest,
+          );
+        case _RemoteCompatibilityPolicy.repairHeader:
+          await _ensureExpectedRemoteCompatibleForRepair(
+            provider,
+            expectedRemoteManifest,
+          );
+      }
+
+      final writerDevice = await _devices?.touchLocalDevice();
+      final envelopes = await _syncableLocalRecords();
+      final manifestRecords = <Map<String, Object?>>[];
+      final desiredRecordPaths = <String>{};
+      final uploadedRefs = <RemoteObjectRef>[];
+      final recordsToUpload = <(RemoteObjectRef, VaultRecordEnvelope)>[];
+      final vaultId = syncVaultId(header);
+      final headerRef = RemoteObjectRef(_headerObjectPath(vaultId));
+      try {
+        for (final envelope in envelopes) {
+          final ref = RemoteObjectRef(
+            _recordObjectPath(envelope.id.value, envelope.revision),
+          );
+          final verified = verifiedRemoteRecords[ref.path];
+          if (verified == null ||
+              !_sameEnvelopeContents(verified, envelope)) {
+            recordsToUpload.add((ref, envelope));
+          }
+          desiredRecordPaths.add(ref.path);
+          manifestRecords.add({
+            'id': envelope.id.value,
+            'type': envelope.type,
+            'revision': envelope.revision,
+            'path': ref.path,
+          });
+        }
+
+        final headerBytes = utf8.encode(
+          jsonEncode(_syncHeaderForRemote(header).toJson()),
+        );
+        if (provider is BatchSyncProvider) {
+          final batchObjects = <RemoteObjectRef, List<int>>{
+            for (final (ref, envelope) in recordsToUpload)
+              ref: utf8.encode(jsonEncode(envelope.toJson())),
+            headerRef: headerBytes,
+          };
+          if (cleanupPartialRemoteObjectsOnFailure) {
+            uploadedRefs.addAll(batchObjects.keys);
+          }
+          await provider.writeObjects(batchObjects);
+          if (!cleanupPartialRemoteObjectsOnFailure) {
+            uploadedRefs.addAll(batchObjects.keys);
+          }
+        } else {
+          await _forEachSyncObject(recordsToUpload, (record) async {
+            final (ref, envelope) = record;
+            await _writeUploadedObject(
+              provider,
+              ref,
+              utf8.encode(jsonEncode(envelope.toJson())),
+            );
+            uploadedRefs.add(ref);
+          });
+
+          await _writeUploadedObject(provider, headerRef, headerBytes);
+          uploadedRefs.add(headerRef);
+        }
+
+        final manifestPlaintext = utf8.encode(
+          jsonEncode({
+            'schemaVersion': 1,
+            'createdAt': DateTime.now().toUtc().toIso8601String(),
+            'headerPath': headerRef.path,
+            if (writerDevice != null) 'writerDevice': writerDevice.toJson(),
+            'records': manifestRecords,
+          }),
+        );
+        final manifestEnvelope = await _vault.encryptRecord(
+          id: _manifestRecordId,
+          type: 'sync_manifest',
+          plaintext: manifestPlaintext,
+        );
+        await provider.writeManifestIfUnchanged(
+          RemoteManifest(
+            vaultId: vaultId,
+            protocolVersion: 1,
+            headerPath: headerRef.path,
+            encryptedPayload: utf8.encode(
+              jsonEncode(manifestEnvelope.toJson()),
+            ),
+            snapshotObjectPaths: [
+              headerRef.path,
+              ...desiredRecordPaths.toList()..sort(),
+            ],
+          ),
           expectedRemoteManifest,
         );
-    }
-
-    final writerDevice = await _devices?.touchLocalDevice();
-    final envelopes = await _syncableLocalRecords();
-    final manifestRecords = <Map<String, Object?>>[];
-    final desiredRecordPaths = <String>{};
-    final uploadedRefs = <RemoteObjectRef>[];
-    final recordsToUpload = <(RemoteObjectRef, VaultRecordEnvelope)>[];
-    final vaultId = syncVaultId(header);
-    final headerRef = RemoteObjectRef(_headerObjectPath(vaultId));
-    try {
-      for (final envelope in envelopes) {
-        final ref = RemoteObjectRef(
-          _recordObjectPath(envelope.id.value, envelope.revision),
-        );
-        final verified = verifiedRemoteRecords[ref.path];
-        if (verified == null ||
-            jsonEncode(verified.toJson()) != jsonEncode(envelope.toJson())) {
-          recordsToUpload.add((ref, envelope));
+      } catch (_) {
+        if (cleanupPartialRemoteObjectsOnFailure) {
+          await _cleanupUploadedRemoteObjectsBestEffort(provider, uploadedRefs);
         }
-        desiredRecordPaths.add(ref.path);
-        manifestRecords.add({
-          'id': envelope.id.value,
-          'type': envelope.type,
-          'revision': envelope.revision,
-          'path': ref.path,
-        });
+        rethrow;
       }
 
-      await _forEachSyncObject(recordsToUpload, (record) async {
-        final (ref, envelope) = record;
-        await _writeUploadedObject(
+      if (pruneRemote) {
+        await _prunePreviousRemoteRecords(
           provider,
-          ref,
-          utf8.encode(jsonEncode(envelope.toJson())),
+          previousManifest: expectedRemoteManifest,
+          desiredRecordPaths: desiredRecordPaths,
         );
-        uploadedRefs.add(ref);
-      });
-
-      await _writeUploadedObject(
-        provider,
-        headerRef,
-        utf8.encode(jsonEncode(_syncHeaderForRemote(header).toJson())),
-      );
-      uploadedRefs.add(headerRef);
-
-      final manifestPlaintext = utf8.encode(
-        jsonEncode({
-          'schemaVersion': 1,
-          'createdAt': DateTime.now().toUtc().toIso8601String(),
-          'headerPath': headerRef.path,
-          if (writerDevice != null) 'writerDevice': writerDevice.toJson(),
-          'records': manifestRecords,
-        }),
-      );
-      final manifestEnvelope = await _vault.encryptRecord(
-        id: _manifestRecordId,
-        type: 'sync_manifest',
-        plaintext: manifestPlaintext,
-      );
-      await provider.writeManifestIfUnchanged(
-        RemoteManifest(
-          vaultId: vaultId,
-          protocolVersion: 1,
-          headerPath: headerRef.path,
-          encryptedPayload: utf8.encode(jsonEncode(manifestEnvelope.toJson())),
-          snapshotObjectPaths: [
-            headerRef.path,
-            ...desiredRecordPaths.toList()..sort(),
-          ],
-        ),
-        expectedRemoteManifest,
-      );
-    } catch (_) {
-      if (cleanupPartialRemoteObjectsOnFailure) {
-        await _cleanupUploadedRemoteObjectsBestEffort(provider, uploadedRefs);
       }
-      rethrow;
-    }
 
-    if (pruneRemote) {
-      await _prunePreviousRemoteRecords(
+      await _replaceBaselinesForCurrentLocalSnapshot(
         provider,
-        previousManifest: expectedRemoteManifest,
-        desiredRecordPaths: desiredRecordPaths,
+        envelopes: envelopes,
       );
-    }
 
-    await _replaceBaselinesForCurrentLocalSnapshot(
-      provider,
-      envelopes: envelopes,
-    );
-
-    return SyncRunResult(
-      recordsUploaded: recordsToUpload.length,
-      headerUploaded: true,
-      completedAt: DateTime.now().toUtc(),
-      writerDevice: writerDevice,
-    );
+      return SyncRunResult(
+        recordsUploaded: recordsToUpload.length,
+        headerUploaded: true,
+        completedAt: DateTime.now().toUtc(),
+        writerDevice: writerDevice,
+      );
+    });
   }
 
   Future<void> _prunePreviousRemoteRecords(
@@ -1021,7 +1083,17 @@ class SyncRunService {
     if (previousRecordPaths == null) {
       return;
     }
-    for (final path in previousRecordPaths.difference(desiredRecordPaths)) {
+    final stalePaths = previousRecordPaths.difference(desiredRecordPaths);
+    if (stalePaths.isEmpty) {
+      return;
+    }
+    if (provider is BatchSyncProvider) {
+      await provider.deleteObjects([
+        for (final path in stalePaths) RemoteObjectRef(path),
+      ]);
+      return;
+    }
+    for (final path in stalePaths) {
       await _deleteRemoteObjectIfExists(provider, RemoteObjectRef(path));
     }
   }
@@ -1041,14 +1113,25 @@ class SyncRunService {
   }
 
   Future<void> _clearRemoteSnapshot(SyncProvider provider) async {
+    final refsToDelete = <RemoteObjectRef>[];
     for (final prefix in const ['records/', 'vault/']) {
       final refs = await provider.listRecordObjects(prefix: prefix);
       for (final ref in refs) {
         if (ref.path == resetMarkerRef.path) {
           continue;
         }
-        await _deleteRemoteObjectIfExists(provider, ref);
+        refsToDelete.add(ref);
       }
+    }
+    if (provider is BatchSyncProvider) {
+      if (refsToDelete.isNotEmpty) {
+        await provider.deleteObjects(refsToDelete);
+      }
+      await provider.deleteObjects(const [_manifestRef]);
+      return;
+    }
+    for (final ref in refsToDelete) {
+      await _deleteRemoteObjectIfExists(provider, ref);
     }
     await _deleteRemoteObjectIfExists(provider, _manifestRef);
   }
@@ -1079,6 +1162,18 @@ class SyncRunService {
     SyncProvider provider,
     List<RemoteObjectRef> refs,
   ) async {
+    if (refs.isEmpty) {
+      return;
+    }
+    if (provider is BatchSyncProvider) {
+      try {
+        await provider.deleteObjects(refs.reversed);
+        return;
+      } on Object {
+        // Keep the original upload/manifest error visible to callers.
+        return;
+      }
+    }
     for (final ref in refs.reversed) {
       try {
         await _deleteRemoteObjectIfExists(provider, ref);
@@ -1088,17 +1183,13 @@ class SyncRunService {
     }
   }
 
-  Future<void> _upsertRemoteSyncedRecord(VaultRecordEnvelope envelope) {
+  Future<void> _applyRemoteSyncedBatch({
+    Iterable<VaultRecordEnvelope> upserts = const [],
+    Iterable<VaultRecordId> deletes = const [],
+  }) {
     return runWithVaultRecordChangeOrigin(
       VaultRecordChangeOrigin.remoteSync,
-      () => _records.upsert(envelope),
-    );
-  }
-
-  Future<void> _deleteRemoteSyncedRecord(VaultRecordId id) {
-    return runWithVaultRecordChangeOrigin(
-      VaultRecordChangeOrigin.remoteSync,
-      () => _records.delete(id),
+      () => _records.applyBatch(upserts: upserts, deletes: deletes),
     );
   }
 
@@ -1157,7 +1248,7 @@ class SyncRunService {
         jsonDecode(utf8.decode(manifest.encryptedPayload))
             as Map<String, Object?>,
       );
-      final plaintext = await _vault.decryptRecord(envelope);
+      final plaintext = await _decryptEnvelopeCached(envelope);
       return jsonDecode(utf8.decode(plaintext)) as Map<String, Object?>;
     } on SyncRunException {
       rethrow;
@@ -1340,12 +1431,14 @@ class SyncRunService {
     );
   }
 
-  Future<Map<VaultRecordId, SyncDeleteTombstone>> _localTombstones() async {
-    final envelopes = await _records.list(
-      type: EncryptedSyncDeleteTombstoneRepository.recordType,
-    );
+  Future<Map<VaultRecordId, SyncDeleteTombstone>> _localTombstonesFromEnvelopes(
+    List<VaultRecordEnvelope> envelopes,
+  ) async {
     final tombstones = <VaultRecordId, SyncDeleteTombstone>{};
     for (final envelope in envelopes) {
+      if (envelope.type != EncryptedSyncDeleteTombstoneRepository.recordType) {
+        continue;
+      }
       final tombstone = await _decodeTombstone(
         envelope,
         source: _RecordSource.local,
@@ -1371,16 +1464,25 @@ class SyncRunService {
 
   Future<void> _rejectIfRemoteRevokesLocalDevice(
     SyncProvider provider,
-    List<_ManifestRecordEntry> recordEntries,
-  ) async {
+    List<_ManifestRecordEntry> recordEntries, {
+    required Map<VaultRecordId, VaultRecordEnvelope> localEnvelopesById,
+  }) async {
     final devices = _devices;
     if (devices == null) {
       return;
     }
-    for (final entry in recordEntries) {
-      if (entry.type != EncryptedSyncDeleteTombstoneRepository.recordType) {
-        continue;
-      }
+    final tombstoneEntries = [
+      for (final entry in recordEntries)
+        if (entry.type == EncryptedSyncDeleteTombstoneRepository.recordType)
+          entry,
+    ];
+    if (tombstoneEntries.isEmpty) {
+      return;
+    }
+    if (provider is BatchSyncProvider && tombstoneEntries.length > 1) {
+      await _warmRemoteEnvelopeBatchCache(provider, tombstoneEntries);
+    }
+    for (final entry in tombstoneEntries) {
       final remoteEnvelope = await _readRemoteEnvelope(provider, entry.ref);
       _validateRemoteEnvelopeEntry(remoteEnvelope, entry);
       final tombstone = await _decodeTombstone(
@@ -1390,14 +1492,105 @@ class SyncRunService {
       if (!await devices.isLocalDeviceTombstone(tombstone)) {
         continue;
       }
-      await _upsertRemoteSyncedRecord(remoteEnvelope);
-      if (await _records.read(tombstone.targetRecordId) != null) {
-        await _deleteRemoteSyncedRecord(tombstone.targetRecordId);
-      }
+      final deletes = localEnvelopesById.containsKey(tombstone.targetRecordId)
+          ? <VaultRecordId>[tombstone.targetRecordId]
+          : const <VaultRecordId>[];
+      await _applyRemoteSyncedBatch(
+        upserts: [remoteEnvelope],
+        deletes: deletes,
+      );
       throw const SyncDeviceException(
         'sync.device.revoked',
         'This device has been removed from encrypted sync. Re-enable sync with a new device registration.',
       );
+    }
+  }
+
+  Future<Map<String, VaultRecordEnvelope>> _fetchAndVerifyRemoteEnvelopes(
+    SyncProvider provider,
+    List<_ManifestRecordEntry> entries,
+  ) async {
+    if (entries.isEmpty) {
+      return const {};
+    }
+    final remoteEnvelopes = <String, VaultRecordEnvelope>{};
+    if (provider is BatchSyncProvider) {
+      await _warmRemoteEnvelopeBatchCache(provider, entries);
+      for (final entry in entries) {
+        final envelope = await _readRemoteEnvelope(provider, entry.ref);
+        _validateRemoteEnvelopeEntry(envelope, entry);
+        await _authenticateRemoteEnvelope(envelope);
+        remoteEnvelopes[entry.ref.path] = envelope;
+      }
+      return remoteEnvelopes;
+    }
+    await _forEachSyncObject(entries, (entry) async {
+      final envelope = await _readRemoteEnvelope(provider, entry.ref);
+      _validateRemoteEnvelopeEntry(envelope, entry);
+      await _authenticateRemoteEnvelope(envelope);
+      remoteEnvelopes[entry.ref.path] = envelope;
+    });
+    return remoteEnvelopes;
+  }
+
+  Future<void> _authenticateRemoteEnvelope(VaultRecordEnvelope envelope) async {
+    try {
+      await _decryptEnvelopeCached(envelope);
+    } on VaultException {
+      throw const SyncRunException(
+        'sync.remote_manifest_invalid',
+        'Remote sync record is invalid or corrupted.',
+      );
+    }
+  }
+
+  Future<void> _warmRemoteEnvelopeBatchCache(
+    BatchSyncProvider provider,
+    List<_ManifestRecordEntry> entries,
+  ) async {
+    final cache =
+        Zone.current[_remoteEnvelopeCacheKey]
+            as Map<String, Future<VaultRecordEnvelope>>?;
+    final refsToFetch = <RemoteObjectRef>[];
+    final seenPaths = <String>{};
+    for (final entry in entries) {
+      final path = entry.ref.path;
+      if ((cache != null && cache.containsKey(path)) || !seenPaths.add(path)) {
+        continue;
+      }
+      refsToFetch.add(entry.ref);
+    }
+    if (refsToFetch.isEmpty) {
+      return;
+    }
+    final fetched = await provider.readObjects(refsToFetch);
+    if (cache == null) {
+      return;
+    }
+    for (final ref in refsToFetch) {
+      final bytes = fetched[ref.path];
+      if (bytes == null) {
+        cache[ref.path] = Future<VaultRecordEnvelope>.error(
+          const SyncRunException(
+            'sync.remote_manifest_invalid',
+            'Remote sync record is invalid or corrupted.',
+          ),
+        )..ignore();
+        continue;
+      }
+      try {
+        final envelope = VaultRecordEnvelope.fromJson(
+          jsonDecode(utf8.decode(bytes)) as Map<String, Object?>,
+        );
+        cache[ref.path] = Future<VaultRecordEnvelope>.value(envelope);
+      } on Object {
+        cache[ref.path] = Future<VaultRecordEnvelope>.error(
+          const SyncRunException(
+            'sync.remote_manifest_invalid',
+            'Remote sync record is invalid or corrupted.',
+          ),
+        )..ignore();
+      }
     }
   }
 
@@ -1434,6 +1627,36 @@ class SyncRunService {
     }
   }
 
+  Future<List<int>> _decryptEnvelopeCached(VaultRecordEnvelope envelope) async {
+    final cache =
+        Zone.current[_decryptedPlaintextCacheKey]
+            as Map<VaultRecordEnvelope, List<int>>?;
+    if (cache != null) {
+      final cached = cache[envelope];
+      if (cached != null) {
+        return cached;
+      }
+    }
+    final plaintext = await _vault.decryptRecord(envelope);
+    cache?[envelope] = plaintext;
+    return plaintext;
+  }
+
+  Future<Object?> _decodeEnvelopeJsonCached(
+    VaultRecordEnvelope envelope,
+  ) async {
+    final jsonCache =
+        Zone.current[_decodedJsonCacheKey]
+            as Map<VaultRecordEnvelope, Object?>?;
+    if (jsonCache != null && jsonCache.containsKey(envelope)) {
+      return jsonCache[envelope];
+    }
+    final plaintext = await _decryptEnvelopeCached(envelope);
+    final decoded = jsonDecode(utf8.decode(plaintext));
+    jsonCache?[envelope] = decoded;
+    return decoded;
+  }
+
   void _validateRemoteEnvelopeEntry(
     VaultRecordEnvelope envelope,
     _ManifestRecordEntry entry,
@@ -1453,10 +1676,8 @@ class SyncRunService {
     required _RecordSource source,
   }) async {
     try {
-      final plaintext = await _vault.decryptRecord(envelope);
-      return SyncDeleteTombstone.fromJson(
-        jsonDecode(utf8.decode(plaintext)) as Map<String, Object?>,
-      );
+      final decoded = await _decodeEnvelopeJsonCached(envelope);
+      return SyncDeleteTombstone.fromJson(decoded as Map<String, Object?>);
     } on VaultException {
       throw SyncRunException(
         source == _RecordSource.remote
@@ -1510,12 +1731,16 @@ class SyncRunService {
   }) async {
     final baselineContext = await _syncBaselineContext(provider);
     final snapshot = envelopes ?? await _syncableLocalRecords();
+    final snapshotById = <VaultRecordId, VaultRecordEnvelope>{
+      for (final envelope in snapshot) envelope.id: envelope,
+    };
     await _baselines.replaceForVault(
       providerKind: baselineContext.providerKind,
       vaultId: baselineContext.vaultId,
       records: await _baselineEntriesForEnvelopes(
         snapshot,
         source: _RecordSource.local,
+        localEnvelopesById: snapshotById,
       ),
     );
   }
@@ -1543,6 +1768,7 @@ class SyncRunService {
     required _RecordSource source,
     SyncProvider? provider,
     Map<VaultRecordId, _ManifestRecordEntry>? manifestEntriesById,
+    Map<VaultRecordId, VaultRecordEnvelope>? localEnvelopesById,
   }) async {
     final entries = <SyncRecordBaselineEntry>[];
     for (final envelope in envelopes) {
@@ -1556,6 +1782,7 @@ class SyncRunService {
             source: source,
             provider: provider,
             manifestEntriesById: manifestEntriesById,
+            localEnvelopesById: localEnvelopesById,
           ),
         ),
       );
@@ -1569,16 +1796,19 @@ class SyncRunService {
     required SyncRecordBaseline? baseline,
     required SyncProvider provider,
     required Map<VaultRecordId, _ManifestRecordEntry> manifestEntriesById,
+    Map<VaultRecordId, VaultRecordEnvelope>? localEnvelopesById,
   }) async {
     final localModifiedAt = await _recordModifiedAt(
       localEnvelope,
       source: _RecordSource.local,
+      localEnvelopesById: localEnvelopesById,
     );
     final remoteModifiedAt = await _recordModifiedAt(
       remoteEnvelope,
       source: _RecordSource.remote,
       provider: provider,
       manifestEntriesById: manifestEntriesById,
+      localEnvelopesById: localEnvelopesById,
     );
     return _RecordChangeComparison(
       baseline: baseline,
@@ -1602,16 +1832,17 @@ class SyncRunService {
     required _RecordSource source,
     SyncProvider? provider,
     Map<VaultRecordId, _ManifestRecordEntry>? manifestEntriesById,
+    Map<VaultRecordId, VaultRecordEnvelope>? localEnvelopesById,
   }) async {
     try {
-      final plaintext = await _vault.decryptRecord(envelope);
-      final decoded = jsonDecode(utf8.decode(plaintext));
+      final decoded = await _decodeEnvelopeJsonCached(envelope);
       if (decoded is! Map<String, Object?>) {
         return await _relatedRecordModifiedAt(
           envelope,
           source: source,
           provider: provider,
           manifestEntriesById: manifestEntriesById,
+          localEnvelopesById: localEnvelopesById,
         );
       }
       return _timestampFromRecordJson(envelope.type, decoded) ??
@@ -1620,6 +1851,7 @@ class SyncRunService {
             source: source,
             provider: provider,
             manifestEntriesById: manifestEntriesById,
+            localEnvelopesById: localEnvelopesById,
           );
     } on VaultException {
       throw SyncRunException(
@@ -1636,6 +1868,7 @@ class SyncRunService {
         source: source,
         provider: provider,
         manifestEntriesById: manifestEntriesById,
+        localEnvelopesById: localEnvelopesById,
       );
     } on TypeError {
       return _relatedRecordModifiedAt(
@@ -1643,6 +1876,7 @@ class SyncRunService {
         source: source,
         provider: provider,
         manifestEntriesById: manifestEntriesById,
+        localEnvelopesById: localEnvelopesById,
       );
     }
   }
@@ -1652,6 +1886,7 @@ class SyncRunService {
     required _RecordSource source,
     SyncProvider? provider,
     Map<VaultRecordId, _ManifestRecordEntry>? manifestEntriesById,
+    Map<VaultRecordId, VaultRecordEnvelope>? localEnvelopesById,
   }) async {
     final relatedId = _relatedTimestampRecordId(envelope);
     if (relatedId == null) {
@@ -1659,7 +1894,10 @@ class SyncRunService {
     }
 
     final relatedEnvelope = switch (source) {
-      _RecordSource.local => await _records.read(relatedId),
+      _RecordSource.local =>
+        localEnvelopesById != null
+            ? localEnvelopesById[relatedId]
+            : await _records.read(relatedId),
       _RecordSource.remote => await _readRemoteRelatedEnvelope(
         provider: provider,
         manifestEntriesById: manifestEntriesById,
@@ -1674,6 +1912,7 @@ class SyncRunService {
       source: source,
       provider: provider,
       manifestEntriesById: manifestEntriesById,
+      localEnvelopesById: localEnvelopesById,
     );
   }
 
@@ -1701,12 +1940,12 @@ class SyncRunService {
     SyncConflictFieldSet? fieldSet;
     String? title;
     try {
-      final localJson = jsonDecode(
-        utf8.decode(await _vault.decryptRecord(localEnvelope)),
-      ) as Map<String, Object?>;
-      final remoteJson = jsonDecode(
-        utf8.decode(await _vault.decryptRecord(remoteEnvelope)),
-      ) as Map<String, Object?>;
+      final localJson =
+          await _decodeEnvelopeJsonCached(localEnvelope)
+              as Map<String, Object?>;
+      final remoteJson =
+          await _decodeEnvelopeJsonCached(remoteEnvelope)
+              as Map<String, Object?>;
       fieldSet = _fieldMerge.inspect(
         recordType: remoteEnvelope.type,
         recordId: remoteEnvelope.id,
@@ -2047,6 +2286,50 @@ List<SyncRecordConflict> _unacceptedConflicts(
 }
 
 final _remoteEnvelopeCacheKey = Object();
+final _decryptedPlaintextCacheKey = Object();
+final _decodedJsonCacheKey = Object();
+
+Future<T> _runWithRecordCryptoCache<T>(Future<T> Function() action) {
+  if (Zone.current[_decryptedPlaintextCacheKey] != null) {
+    return action();
+  }
+  return runZoned(
+    action,
+    zoneValues: {
+      _decryptedPlaintextCacheKey: Map<VaultRecordEnvelope, List<int>>.identity(),
+      _decodedJsonCacheKey: Map<VaultRecordEnvelope, Object?>.identity(),
+    },
+  );
+}
+
+bool _sameEnvelopeContents(VaultRecordEnvelope a, VaultRecordEnvelope b) {
+  if (identical(a, b)) {
+    return true;
+  }
+  return a.id == b.id &&
+      a.type == b.type &&
+      a.schemaVersion == b.schemaVersion &&
+      a.revision == b.revision &&
+      _sameByteList(a.nonce, b.nonce) &&
+      _sameByteList(a.mac, b.mac) &&
+      _sameByteList(a.associatedData, b.associatedData) &&
+      _sameByteList(a.ciphertext, b.ciphertext);
+}
+
+bool _sameByteList(List<int> a, List<int> b) {
+  if (identical(a, b)) {
+    return true;
+  }
+  if (a.length != b.length) {
+    return false;
+  }
+  for (var i = 0; i < a.length; i += 1) {
+    if (a[i] != b[i]) {
+      return false;
+    }
+  }
+  return true;
+}
 
 Future<void> _forEachSyncObject<T>(
   List<T> objects,

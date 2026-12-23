@@ -39,19 +39,25 @@ INSERT INTO sync_staged_snapshots (
           snapshot.completedAt.toUtc().toIso8601String(),
         ],
       );
-      for (final entry in snapshot.objects.entries) {
-        await _database.customStatement(
-          '''
+      if (snapshot.objects.isNotEmpty) {
+        await _database.batch((batch) {
+          for (final entry in snapshot.objects.entries) {
+            batch.customStatement(
+              '''
 INSERT INTO sync_staged_objects (provider_kind, vault_id, path, bytes)
 VALUES (?, ?, ?, ?)
 ''',
-          [
-            providerKind,
-            snapshot.vaultId,
-            entry.key,
-            Uint8List.fromList(entry.value),
-          ],
-        );
+              [
+                providerKind,
+                snapshot.vaultId,
+                entry.key,
+                entry.value is Uint8List
+                    ? entry.value
+                    : Uint8List.fromList(entry.value),
+              ],
+            );
+          }
+        });
       }
     });
   }

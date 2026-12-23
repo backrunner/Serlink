@@ -37,6 +37,8 @@ class WebDavSyncProvider implements SyncProvider {
 
   final String _basePath;
   final webdav.Client _client;
+  final Set<String> _ensuredDirectories = {};
+  final Map<String, Future<void>> _inFlightDirectories = {};
 
   @override
   Future<ProviderCapabilities> capabilities() async {
@@ -68,7 +70,7 @@ class WebDavSyncProvider implements SyncProvider {
 
   @override
   Future<void> writeManifest(RemoteManifest manifest) async {
-    await _client.mkdirAll(_basePath);
+    await _ensureDirectory(_basePath);
     await _client.write(
       _join(_basePath, _manifestFileName),
       Uint8List.fromList(manifest.toBytes()),
@@ -112,8 +114,31 @@ class WebDavSyncProvider implements SyncProvider {
   @override
   Future<void> writeObject(RemoteObjectRef ref, List<int> bytes) async {
     final path = _objectPath(ref);
-    await _client.mkdirAll(_parentPath(path));
-    await _client.write(path, Uint8List.fromList(bytes));
+    await _ensureDirectory(_parentPath(path));
+    await _client.write(
+      path,
+      bytes is Uint8List ? bytes : Uint8List.fromList(bytes),
+    );
+  }
+
+  Future<void> _ensureDirectory(String path) async {
+    if (_ensuredDirectories.contains(path)) {
+      return;
+    }
+    final pending = _inFlightDirectories[path];
+    if (pending != null) {
+      return pending;
+    }
+    final future = _client.mkdirAll(path);
+    _inFlightDirectories[path] = future;
+    try {
+      await future;
+      _ensuredDirectories.add(path);
+    } finally {
+      if (identical(_inFlightDirectories[path], future)) {
+        _inFlightDirectories.remove(path);
+      }
+    }
   }
 
   @override

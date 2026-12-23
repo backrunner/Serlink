@@ -14,21 +14,41 @@ class RemoteVaultDiscoveryService {
   const RemoteVaultDiscoveryService(this._provider);
 
   static const legacyHeaderRef = legacyRemoteVaultHeaderRef;
+  static const _manifestRef = RemoteObjectRef('manifest.json');
 
   final SyncProvider _provider;
 
   Future<RemoteVaultDiscovery?> discover() async {
-    final manifest = await _provider.readManifest();
-    if (manifest == null) {
-      return null;
+    final RemoteManifest? manifest;
+    final RemoteResetMarker? resetMarker;
+    final provider = _provider;
+    if (provider is BatchSyncProvider) {
+      final fetched = await provider.readObjects(const [
+        _manifestRef,
+        resetMarkerRef,
+      ]);
+      final manifestBytes = fetched[_manifestRef.path];
+      if (manifestBytes == null) {
+        return null;
+      }
+      manifest = RemoteManifest.fromBytes(manifestBytes);
+      final resetBytes = fetched[resetMarkerRef.path];
+      resetMarker = resetBytes == null
+          ? null
+          : RemoteResetMarker.fromBytes(resetBytes);
+    } else {
+      manifest = await provider.readManifest();
+      if (manifest == null) {
+        return null;
+      }
+      resetMarker = await _readResetMarker();
     }
-    final resetMarker = await _readResetMarker();
     if (resetMarker?.vaultId == manifest.vaultId) {
       return null;
     }
     validateRemoteManifestProtocol(manifest);
 
-    final header = await readRemoteVaultHeader(_provider, manifest);
+    final header = await readRemoteVaultHeader(provider, manifest);
     if (manifest.vaultId != syncVaultId(header)) {
       throw const SyncRunException(
         'sync.remote_manifest_wrong_vault',

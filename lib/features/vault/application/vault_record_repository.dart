@@ -3,6 +3,10 @@ import 'vault_service.dart';
 
 abstract interface class VaultRecordRepository {
   Future<void> upsert(VaultRecordEnvelope envelope);
+  Future<void> applyBatch({
+    Iterable<VaultRecordEnvelope> upserts = const [],
+    Iterable<VaultRecordId> deletes = const [],
+  });
   Future<VaultRecordEnvelope?> read(VaultRecordId id);
   Future<List<VaultRecordEnvelope>> list({String? type});
   Future<void> delete(VaultRecordId id);
@@ -15,6 +19,19 @@ class InMemoryVaultRecordRepository implements VaultRecordRepository {
   @override
   Future<void> upsert(VaultRecordEnvelope envelope) async {
     _records[envelope.id] = envelope;
+  }
+
+  @override
+  Future<void> applyBatch({
+    Iterable<VaultRecordEnvelope> upserts = const [],
+    Iterable<VaultRecordId> deletes = const [],
+  }) async {
+    for (final id in deletes) {
+      _records.remove(id);
+    }
+    for (final envelope in upserts) {
+      _records[envelope.id] = envelope;
+    }
   }
 
   @override

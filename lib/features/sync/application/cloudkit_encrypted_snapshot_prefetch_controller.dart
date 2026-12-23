@@ -95,22 +95,54 @@ class CloudKitEncryptedSnapshotPrefetchController {
       return _PrefetchResult.skipped;
     }
     final provider = providerFactory();
-    final resetMarker = await _readResetMarker(provider);
-    if (resetMarker?.vaultId == vaultId) {
-      final latestShadow = await shadowSettings.read(vaultId);
-      if (latestShadow?.enabled == false) {
-        return _PrefetchResult.skipped;
+    final RemoteResetMarker? resetMarker;
+    final RemoteManifest? manifest;
+    if (provider is BatchSyncProvider) {
+      const manifestRef = RemoteObjectRef('manifest.json');
+      final initial = await provider.readObjects(const [
+        resetMarkerRef,
+        manifestRef,
+      ]);
+      final resetBytes = initial[resetMarkerRef.path];
+      resetMarker = resetBytes == null
+          ? null
+          : RemoteResetMarker.fromBytes(resetBytes);
+      if (resetMarker?.vaultId == vaultId) {
+        final latestShadow = await shadowSettings.read(vaultId);
+        if (latestShadow?.enabled == false) {
+          return _PrefetchResult.skipped;
+        }
+        if (!shouldAcceptSnapshot(vaultId)) {
+          return _PrefetchResult.skipped;
+        }
+        await pendingResets.save(
+          providerKind: SyncProviderKind.cloudKit,
+          marker: resetMarker!,
+        );
+        return _PrefetchResult.saved;
       }
-      if (!shouldAcceptSnapshot(vaultId)) {
-        return _PrefetchResult.skipped;
+      final manifestBytes = initial[manifestRef.path];
+      manifest = manifestBytes == null
+          ? null
+          : RemoteManifest.fromBytes(manifestBytes);
+    } else {
+      resetMarker = await _readResetMarker(provider);
+      if (resetMarker?.vaultId == vaultId) {
+        final latestShadow = await shadowSettings.read(vaultId);
+        if (latestShadow?.enabled == false) {
+          return _PrefetchResult.skipped;
+        }
+        if (!shouldAcceptSnapshot(vaultId)) {
+          return _PrefetchResult.skipped;
+        }
+        await pendingResets.save(
+          providerKind: SyncProviderKind.cloudKit,
+          marker: resetMarker!,
+        );
+        return _PrefetchResult.saved;
       }
-      await pendingResets.save(
-        providerKind: SyncProviderKind.cloudKit,
-        marker: resetMarker!,
-      );
-      return _PrefetchResult.saved;
+      manifest = await provider.readManifest();
     }
-    final manifest = await provider.readManifest();
     if (manifest == null ||
         manifest.vaultId != vaultId ||
         manifest.protocolVersion > 1 ||
@@ -123,16 +155,60 @@ class CloudKitEncryptedSnapshotPrefetchController {
     }
     final objects = <String, List<int>>{};
     var totalBytes = manifest.toBytes().length;
-    for (final path in objectPaths) {
-      if (!shouldAcceptSnapshot(vaultId)) {
-        return _PrefetchResult.skipped;
+    if (provider is BatchSyncProvider) {
+      const batchSize = 200;
+      for (var offset = 0; offset < objectPaths.length; offset += batchSize) {
+        if (!shouldAcceptSnapshot(vaultId)) {
+          return _PrefetchResult.skipped;
+        }
+        final chunkPaths = objectPaths
+            .skip(offset)
+            .take(batchSize)
+            .toList(growable: false);
+        final fetched = await provider.readObjects([
+          for (final path in chunkPaths) RemoteObjectRef(path),
+        ]);
+        for (final path in chunkPaths) {
+          final bytes = fetched[path];
+          if (bytes == null) {
+            throw const SyncProviderException(
+              'sync.provider.not_found',
+              'CloudKit object was not found.',
+            );
+          }
+          totalBytes += bytes.length;
+          if (totalBytes > maxBytes) {
+            return _PrefetchResult.skipped;
+          }
+          objects[path] = (bytes is Uint8List ? bytes : Uint8List.fromList(bytes))
+              .asUnmodifiableView();
+        }
       }
-      final bytes = await provider.readObject(RemoteObjectRef(path));
-      totalBytes += bytes.length;
-      if (totalBytes > maxBytes) {
-        return _PrefetchResult.skipped;
+    } else {
+      const concurrency = 4;
+      for (var offset = 0; offset < objectPaths.length; offset += concurrency) {
+        if (!shouldAcceptSnapshot(vaultId)) {
+          return _PrefetchResult.skipped;
+        }
+        final chunkPaths = objectPaths
+            .skip(offset)
+            .take(concurrency)
+            .toList(growable: false);
+        final results = await Future.wait([
+          for (final path in chunkPaths)
+            provider.readObject(RemoteObjectRef(path)),
+        ]);
+        for (var i = 0; i < chunkPaths.length; i += 1) {
+          final bytes = results[i];
+          totalBytes += bytes.length;
+          if (totalBytes > maxBytes) {
+            return _PrefetchResult.skipped;
+          }
+          objects[chunkPaths[i]] =
+              (bytes is Uint8List ? bytes : Uint8List.fromList(bytes))
+                  .asUnmodifiableView();
+        }
       }
-      objects[path] = Uint8List.fromList(bytes).asUnmodifiableView();
     }
     final after = await provider.readManifest();
     if (after == null ||

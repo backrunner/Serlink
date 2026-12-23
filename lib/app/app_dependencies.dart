@@ -1060,6 +1060,16 @@ class _CancellableVaultRecordRepository implements VaultRecordRepository {
   }
 
   @override
+  Future<void> applyBatch({
+    Iterable<VaultRecordEnvelope> upserts = const [],
+    Iterable<VaultRecordId> deletes = const [],
+  }) async {
+    _checkActive();
+    await inner.applyBatch(upserts: upserts, deletes: deletes);
+    _checkActive();
+  }
+
+  @override
   Future<VaultRecordEnvelope?> read(VaultRecordId id) async {
     _checkActive();
     final record = await inner.read(id);
@@ -1093,6 +1103,7 @@ class _CancellableVaultRecordRepository implements VaultRecordRepository {
 typedef _CloudKitUnlockSyncPlan = ({
   bool runsInBackground,
   _CloudKitUnlockSyncOutcome outcome,
+  VaultRecordHealthReport? verifiedBootstrapHealthReport,
 });
 
 enum VaultSessionBusyReason { waitingForICloud }
@@ -1279,13 +1290,11 @@ class CloudKitEncryptedSnapshotPrefetchNotifier extends Notifier<void> {
     if (!ref.mounted) {
       return false;
     }
+    final notifier = ref.read(vaultSessionControllerProvider.notifier);
     final session = ref.read(vaultSessionControllerProvider).value;
-    final header = ref
-        .read(vaultSessionControllerProvider.notifier)
-        .service
-        .header;
+    final header = notifier.service.header;
     return session?.vaultState == VaultState.locked &&
-        session?.isBusy == false &&
+        notifier.canAcceptLockedSnapshotPrefetch &&
         header != null &&
         syncVaultId(header) == vaultId;
   }
@@ -2077,7 +2086,12 @@ class VaultSessionController extends AsyncNotifier<VaultSessionState> {
   Future<void>? _localUnlockFuture;
   bool _cloudKitHeaderDiscovered = false;
   bool _webDavHeaderAdopted = false;
+  bool _acceptingLockedPrefetch = true;
+  VaultRecordHealthReport? _lastCommittedBootstrapHealthReport;
   var _postUnlockSyncToken = 0;
+
+  bool get canAcceptLockedSnapshotPrefetch =>
+      _acceptingLockedPrefetch && service.state == VaultState.locked;
 
   VaultService get service {
     return _service ??= _createService();
@@ -2094,6 +2108,8 @@ class VaultSessionController extends AsyncNotifier<VaultSessionState> {
   Future<VaultSessionState> _loadInitialState() async {
     _cloudKitHeaderDiscovered = false;
     _webDavHeaderAdopted = false;
+    _acceptingLockedPrefetch = true;
+    _lastCommittedBootstrapHealthReport = null;
     VaultHeader? header;
     bool loadedFromLocalStore;
     try {
@@ -2128,10 +2144,21 @@ class VaultSessionController extends AsyncNotifier<VaultSessionState> {
           failureMessage: error.message,
         );
       } on SyncProviderException catch (error) {
-        return VaultSessionState(
-          vaultState: VaultState.locked,
-          recoveryStatus: VaultRecoveryStatus.remoteCorrupt,
-          failureMessage: error.message,
+        if (_isStructuralRemoteDiscoveryCorruption(error)) {
+          return VaultSessionState(
+            vaultState: VaultState.locked,
+            recoveryStatus: VaultRecoveryStatus.remoteCorrupt,
+            failureMessage: error.message,
+          );
+        }
+        // Transient CloudKit or network failures on first launch (for example,
+        // iOS prompting for WLAN/Cellular network permission before connectivity
+        // is granted) are not vault corruption. Keep the vault uninitialized so
+        // discovery retries automatically when network access arrives.
+        _recordVaultEvent(
+          'vault.discovery.cloudkit.failure',
+          level: DiagnosticLogLevel.warning,
+          details: _vaultSessionErrorDetails(error),
         );
       }
     }
@@ -2225,6 +2252,7 @@ class VaultSessionController extends AsyncNotifier<VaultSessionState> {
     final adopted = sanitized ?? header;
     await _commitRemoteBootstrapSnapshot(header: adopted, records: const []);
     await _lockServiceIfUnlocked();
+    _acceptingLockedPrefetch = true;
     _service = _createService(header: adopted);
     switch (kind) {
       case SyncProviderKind.cloudKit:
@@ -2426,6 +2454,7 @@ class VaultSessionController extends AsyncNotifier<VaultSessionState> {
       final unlocked = await _unlockedState(
         previous,
         syncingAfterUnlock: sync.runsInBackground,
+        knownHealthReport: sync.verifiedBootstrapHealthReport,
       );
       state = AsyncData(unlocked);
       _recordVaultEvent(
@@ -2436,6 +2465,7 @@ class VaultSessionController extends AsyncNotifier<VaultSessionState> {
     } on Object catch (error) {
       _clearBusyReason();
       await _lockServiceIfUnlocked();
+      _acceptingLockedPrefetch = true;
       _recordVaultEvent(
         'vault.unlock.failure',
         level: DiagnosticLogLevel.error,
@@ -2492,6 +2522,7 @@ class VaultSessionController extends AsyncNotifier<VaultSessionState> {
       final unlocked = await _unlockedState(
         previous,
         syncingAfterUnlock: sync.runsInBackground,
+        knownHealthReport: sync.verifiedBootstrapHealthReport,
       );
       state = AsyncData(unlocked);
       _recordVaultEvent(
@@ -2503,6 +2534,7 @@ class VaultSessionController extends AsyncNotifier<VaultSessionState> {
     } on Object catch (error) {
       _clearBusyReason();
       await _lockServiceIfUnlocked();
+      _acceptingLockedPrefetch = true;
       final message = _vaultFailureMessage(ref, error);
       _recordVaultEvent(
         'vault.unlock.failure',
@@ -2579,6 +2611,7 @@ class VaultSessionController extends AsyncNotifier<VaultSessionState> {
         previous,
         localUnlockStatus: (supported: true, available: true),
         syncingAfterUnlock: sync.runsInBackground,
+        knownHealthReport: sync.verifiedBootstrapHealthReport,
       );
       state = AsyncData(unlocked);
       _recordVaultEvent(
@@ -2589,6 +2622,7 @@ class VaultSessionController extends AsyncNotifier<VaultSessionState> {
     } on Object catch (error) {
       _clearBusyReason();
       await _lockServiceIfUnlocked();
+      _acceptingLockedPrefetch = true;
       _recordVaultEvent(
         'vault.unlock.failure',
         level: DiagnosticLogLevel.error,
@@ -2640,6 +2674,7 @@ class VaultSessionController extends AsyncNotifier<VaultSessionState> {
         previous,
         localUnlockStatus: (supported: true, available: true),
         syncingAfterUnlock: sync.runsInBackground,
+        knownHealthReport: sync.verifiedBootstrapHealthReport,
       );
       _recordVaultEvent(
         'vault.unlock.success',
@@ -2654,6 +2689,7 @@ class VaultSessionController extends AsyncNotifier<VaultSessionState> {
     } on Object catch (error) {
       _clearBusyReason();
       await _lockServiceIfUnlocked();
+      _acceptingLockedPrefetch = true;
       _recordVaultEvent(
         'vault.unlock.failure',
         level: DiagnosticLogLevel.error,
@@ -2685,9 +2721,12 @@ class VaultSessionController extends AsyncNotifier<VaultSessionState> {
         return;
       }
       _cloudKitHeaderDiscovered = true;
+      _acceptingLockedPrefetch = true;
       final sanitized = await _sanitizeLoadedHeader(header, persist: false);
       _service = _createService(header: sanitized);
-      final localUnlockStatus = await _localUnlockStatus();
+      final localUnlockStatus = await _localUnlockStatus(
+        knownBiometricSupported: previous.biometricUnlockSupported,
+      );
       state = AsyncData(
         VaultSessionState(
           vaultState: VaultState.locked,
@@ -2706,14 +2745,22 @@ class VaultSessionController extends AsyncNotifier<VaultSessionState> {
         ),
       );
     } on SyncProviderException catch (error) {
-      state = AsyncData(
-        previous.copyWith(
-          vaultState: VaultState.locked,
-          recoveryStatus: VaultRecoveryStatus.remoteCorrupt,
-          failureMessage: error.message,
-          clearNotice: true,
-        ),
-      );
+      if (_isStructuralRemoteDiscoveryCorruption(error)) {
+        state = AsyncData(
+          previous.copyWith(
+            vaultState: VaultState.locked,
+            recoveryStatus: VaultRecoveryStatus.remoteCorrupt,
+            failureMessage: error.message,
+            clearNotice: true,
+          ),
+        );
+      } else {
+        _recordVaultEvent(
+          'vault.discovery.cloudkit.failure',
+          level: DiagnosticLogLevel.warning,
+          details: _vaultSessionErrorDetails(error),
+        );
+      }
     } finally {
       _clearBusyReason();
     }
@@ -2727,21 +2774,28 @@ class VaultSessionController extends AsyncNotifier<VaultSessionState> {
   }
 
   Future<_CloudKitUnlockSyncPlan> _prepareCloudKitSyncForUnlock() async {
+    _acceptingLockedPrefetch = false;
+    _lastCommittedBootstrapHealthReport = null;
     if (_webDavHeaderAdopted) {
+      final outcome = await _pullWebDavSnapshotAfterAdoption();
       return (
         runsInBackground: false,
-        outcome: await _pullWebDavSnapshotAfterAdoption(),
+        outcome: outcome,
+        verifiedBootstrapHealthReport: _lastCommittedBootstrapHealthReport,
       );
     }
     if (_shouldSyncCloudKitAfterUnlockInBackground) {
       return (
         runsInBackground: true,
         outcome: _CloudKitUnlockSyncOutcome.deferred,
+        verifiedBootstrapHealthReport: null,
       );
     }
+    final outcome = await _pullCloudKitSnapshotAfterUnlockIfNeeded();
     return (
       runsInBackground: false,
-      outcome: await _pullCloudKitSnapshotAfterUnlockIfNeeded(),
+      outcome: outcome,
+      verifiedBootstrapHealthReport: _lastCommittedBootstrapHealthReport,
     );
   }
 
@@ -2776,11 +2830,15 @@ class VaultSessionController extends AsyncNotifier<VaultSessionState> {
     await SyncRunService(
       vault: service,
       records: restoredRecords,
+      baselines: ref.read(syncRecordBaselineRepositoryProvider),
       diagnosticLogger: ref.read(offlineDiagnosticLoggerProvider),
-    ).pullEncryptedSnapshot(provider);
-    await _commitRemoteBootstrapSnapshot(
-      header: header,
-      records: await restoredRecords.list(),
+    ).pullEncryptedSnapshot(provider, prefetchedManifest: manifest);
+    final committed = await restoredRecords.list();
+    await _commitRemoteBootstrapSnapshot(header: header, records: committed);
+    _lastCommittedBootstrapHealthReport = VaultRecordHealthReport(
+      validCount: committed.length,
+      corruptRecords: const [],
+      unsupportedRecords: const [],
     );
     _webDavHeaderAdopted = false;
     _invalidateSyncStateProviders();
@@ -2954,20 +3012,30 @@ class VaultSessionController extends AsyncNotifier<VaultSessionState> {
       await SyncRunService(
         vault: service,
         records: restoredRecords,
+        baselines: ref.read(syncRecordBaselineRepositoryProvider),
         diagnosticLogger: ref.read(offlineDiagnosticLoggerProvider),
-      ).pullEncryptedSnapshot(provider);
+      ).pullEncryptedSnapshot(
+        provider,
+        prefetchedManifest: manifest,
+        skipRemoteResetCheck: true,
+      );
       if (!isActive()) {
         return _CloudKitUnlockSyncOutcome.skipped;
       }
-      await _commitRemoteBootstrapSnapshot(
-        header: header,
-        records: await restoredRecords.list(),
+      final committed = await restoredRecords.list();
+      await _commitRemoteBootstrapSnapshot(header: header, records: committed);
+      _lastCommittedBootstrapHealthReport = VaultRecordHealthReport(
+        validCount: committed.length,
+        corruptRecords: const [],
+        unsupportedRecords: const [],
       );
     } else {
       final outcome = await _pullExistingCloudKitSnapshotAfterUnlock(
         records,
         provider,
         shouldContinue: isActive,
+        prefetchedManifest: manifest,
+        skipRemoteResetCheck: true,
       );
       if (outcome != _CloudKitUnlockSyncOutcome.synced) {
         return outcome;
@@ -3174,11 +3242,15 @@ class VaultSessionController extends AsyncNotifier<VaultSessionState> {
       await SyncRunService(
         vault: service,
         records: restoredRecords,
+        baselines: ref.read(syncRecordBaselineRepositoryProvider),
         diagnosticLogger: ref.read(offlineDiagnosticLoggerProvider),
       ).pullEncryptedSnapshot(provider);
-      await _commitRemoteBootstrapSnapshot(
-        header: header,
-        records: await restoredRecords.list(),
+      final committed = await restoredRecords.list();
+      await _commitRemoteBootstrapSnapshot(header: header, records: committed);
+      _lastCommittedBootstrapHealthReport = VaultRecordHealthReport(
+        validCount: committed.length,
+        corruptRecords: const [],
+        unsupportedRecords: const [],
       );
       _cloudKitHeaderDiscovered = false;
       _invalidateSyncStateProviders();
@@ -3225,6 +3297,8 @@ class VaultSessionController extends AsyncNotifier<VaultSessionState> {
     VaultRecordRepository records,
     SyncProvider provider, {
     bool Function()? shouldContinue,
+    RemoteManifest? prefetchedManifest,
+    bool skipRemoteResetCheck = false,
   }) async {
     bool isActive() => shouldContinue?.call() ?? true;
     final guardedRecords = _CancellableVaultRecordRepository(
@@ -3236,11 +3310,14 @@ class VaultSessionController extends AsyncNotifier<VaultSessionState> {
           await SyncRunService(
             vault: service,
             records: guardedRecords,
+            baselines: ref.read(syncRecordBaselineRepositoryProvider),
             diagnosticLogger: ref.read(offlineDiagnosticLoggerProvider),
           ).pullEncryptedSnapshot(
             provider,
             missingManifestOk: true,
             reportConflicts: true,
+            prefetchedManifest: prefetchedManifest,
+            skipRemoteResetCheck: skipRemoteResetCheck,
           );
       if (pull.hasConflicts) {
         if (!isActive()) {
@@ -3347,6 +3424,7 @@ class VaultSessionController extends AsyncNotifier<VaultSessionState> {
         vault: service,
         records: records,
         devices: devices,
+        baselines: ref.read(syncRecordBaselineRepositoryProvider),
         diagnosticLogger: ref.read(offlineDiagnosticLoggerProvider),
       ).publishInitialEncryptedSnapshot(provider);
       final header = service.header;
@@ -3385,8 +3463,8 @@ class VaultSessionController extends AsyncNotifier<VaultSessionState> {
     return database.transaction(() async {
       final recordRepository = ref.read(_driftVaultRecordRepositoryProvider);
       await recordRepository.clear();
-      for (final record in records) {
-        await recordRepository.upsert(record);
+      if (records.isNotEmpty) {
+        await recordRepository.applyBatch(upserts: records);
       }
       await ref.read(vaultHeaderStoreProvider).save(header);
     });
@@ -3402,19 +3480,23 @@ class VaultSessionController extends AsyncNotifier<VaultSessionState> {
     VaultSessionState previous, {
     ({bool supported, bool available})? localUnlockStatus,
     bool syncingAfterUnlock = false,
+    VaultRecordHealthReport? knownHealthReport,
   }) async {
-    await _migrateUnlockedSyncSettings();
-    await _refreshCloudKitShadowSetting();
-    final health = VaultRecordHealthService(
-      vault: service,
-      records: ref.read(vaultRecordRepositoryProvider),
-      quarantine: ref.read(vaultRecordQuarantineRepositoryProvider),
-    );
-    final (report, resolvedLocalUnlockStatus) = await (
-      health.inspect(),
-      localUnlockStatus != null
-          ? Future.value(localUnlockStatus)
-          : _localUnlockStatus(),
+    final healthFuture = knownHealthReport != null
+        ? Future.value(knownHealthReport)
+        : VaultRecordHealthService(
+            vault: service,
+            records: ref.read(vaultRecordRepositoryProvider),
+            quarantine: ref.read(vaultRecordQuarantineRepositoryProvider),
+          ).inspect();
+    final localUnlockFuture = localUnlockStatus != null
+        ? Future.value(localUnlockStatus)
+        : _localUnlockStatus();
+    final (_, _, report, resolvedLocalUnlockStatus) = await (
+      _migrateUnlockedSyncSettings(),
+      _refreshCloudKitShadowSetting(),
+      healthFuture,
+      localUnlockFuture,
     ).wait;
     return previous.copyWith(
       vaultState: VaultState.unlocked,
@@ -3445,15 +3527,26 @@ class VaultSessionController extends AsyncNotifier<VaultSessionState> {
     }
   }
 
-  Future<({bool supported, bool available})> _localUnlockStatus() async {
+  Future<({bool supported, bool available})> _localUnlockStatus({
+    bool? knownBiometricSupported,
+  }) async {
     final secrets = ref.read(secretStoreProvider);
-    final capabilities = await secrets.capabilities();
-    final supported =
-        capabilities.available &&
-        capabilities.deviceLocal &&
-        capabilities.biometricGate;
+    final bool supported;
+    if (knownBiometricSupported != null) {
+      supported = knownBiometricSupported;
+    } else {
+      final capabilities = await secrets.capabilities();
+      supported =
+          capabilities.available &&
+          capabilities.deviceLocal &&
+          capabilities.biometricGate;
+    }
     if (!supported) {
       return (supported: false, available: false);
+    }
+    final header = service.header;
+    if (!_hasSupportedLocalUnlockProtector(header)) {
+      return (supported: true, available: false);
     }
     final currentService = service;
     final available = currentService is InMemoryVaultService
@@ -3544,7 +3637,11 @@ class VaultSessionController extends AsyncNotifier<VaultSessionState> {
     _postUnlockSyncToken += 1;
     _clearBusyReason();
     await service.lock();
-    final localUnlockStatus = await _localUnlockStatus();
+    _acceptingLockedPrefetch = true;
+    final previous = state.value;
+    final localUnlockStatus = await _localUnlockStatus(
+      knownBiometricSupported: previous?.biometricUnlockSupported,
+    );
     state = AsyncData(
       VaultSessionState(
         vaultState: VaultState.locked,
@@ -3932,6 +4029,8 @@ class VaultSessionController extends AsyncNotifier<VaultSessionState> {
     await service.lock();
     _cloudKitHeaderDiscovered = false;
     _webDavHeaderAdopted = false;
+    _acceptingLockedPrefetch = true;
+    _lastCommittedBootstrapHealthReport = null;
     _service = _createService();
     ref.read(syncConflictControllerProvider.notifier).clear();
     state = const AsyncData(
@@ -3981,6 +4080,10 @@ bool _hasSupportedLocalUnlockProtector(VaultHeader? header) {
             VaultLocalUnlockProtection.biometricCurrentSet,
       ) ??
       false;
+}
+
+bool _isStructuralRemoteDiscoveryCorruption(SyncProviderException error) {
+  return error.code == 'sync.provider.manifest_invalid';
 }
 
 String _vaultFailureMessage(Ref ref, Object error) {

@@ -14,6 +14,7 @@ class CloudKitSyncChannel: NSObject, FlutterStreamHandler {
   private static let dataField = "data"
   private static let containerIdentifier = "iCloud.com.alkinum.serlink"
   private static let subscriptionID = "serlink-sync-objects"
+  private static let maxBatchRecords = 200
 
   private static weak var activeChannel: CloudKitSyncChannel?
   private static var hasPendingRemoteChange = false
@@ -96,6 +97,12 @@ class CloudKitSyncChannel: NSObject, FlutterStreamHandler {
         return
       }
       readObject(path: path, result: result)
+    case "readObjects":
+      guard let paths = arguments["paths"] as? [String] else {
+        result(Self.argumentError("paths"))
+        return
+      }
+      readObjects(paths: paths, result: result)
     case "writeObject":
       guard let path = arguments["path"] as? String,
         let data = (arguments["data"] as? FlutterStandardTypedData)?.data
@@ -104,6 +111,12 @@ class CloudKitSyncChannel: NSObject, FlutterStreamHandler {
         return
       }
       writeObject(path: path, data: data, result: result)
+    case "writeObjects":
+      guard let rawObjects = arguments["objects"] as? [String: FlutterStandardTypedData] else {
+        result(Self.argumentError("objects"))
+        return
+      }
+      writeObjects(rawObjects: rawObjects, result: result)
     case "writeObjectIfUnchanged":
       guard let path = arguments["path"] as? String,
         let data = (arguments["data"] as? FlutterStandardTypedData)?.data
@@ -119,6 +132,12 @@ class CloudKitSyncChannel: NSObject, FlutterStreamHandler {
         return
       }
       deleteObject(path: path, result: result)
+    case "deleteObjects":
+      guard let paths = arguments["paths"] as? [String] else {
+        result(Self.argumentError("paths"))
+        return
+      }
+      deleteObjects(paths: paths, result: result)
     case "listObjects":
       listObjects(prefix: arguments["prefix"] as? String, result: result)
     default:
@@ -146,7 +165,7 @@ class CloudKitSyncChannel: NSObject, FlutterStreamHandler {
       return
     }
     database.fetch(withRecordID: recordID(for: path)) { record, error in
-      if let error = error as? CKError, error.code == .unknownItem {
+      if let error = error, Self.isNotFound(error) {
         Self.complete(result, nil)
         return
       }
@@ -162,6 +181,95 @@ class CloudKitSyncChannel: NSObject, FlutterStreamHandler {
     }
   }
 
+  private func readObjects(paths: [String], result: @escaping FlutterResult) {
+    guard Self.supportsCloudKitRuntime else {
+      result(Self.unavailableError())
+      return
+    }
+    var uniquePaths: [String] = []
+    var seenPaths = Set<String>()
+    for path in paths where seenPaths.insert(path).inserted {
+      uniquePaths.append(path)
+    }
+    if uniquePaths.isEmpty {
+      Self.complete(result, [String: FlutterStandardTypedData]())
+      return
+    }
+
+    let chunks = Self.chunked(uniquePaths, size: Self.maxBatchRecords)
+    var collected: [String: FlutterStandardTypedData] = [:]
+    let lock = NSLock()
+
+    func fetchChunk(at index: Int) {
+      if index >= chunks.count {
+        lock.lock()
+        let snapshot = collected
+        lock.unlock()
+        Self.complete(result, snapshot)
+        return
+      }
+
+      let chunk = chunks[index]
+      var pathByID: [CKRecord.ID: String] = [:]
+      var recordIDs: [CKRecord.ID] = []
+      recordIDs.reserveCapacity(chunk.count)
+      for path in chunk {
+        let id = recordID(for: path)
+        pathByID[id] = path
+        recordIDs.append(id)
+      }
+
+      var chunkError: Error?
+      let operation = CKFetchRecordsOperation(recordIDs: recordIDs)
+      operation.qualityOfService = .userInitiated
+      operation.perRecordResultBlock = { recordID, recordResult in
+        switch recordResult {
+        case .success(let record):
+          guard let path = pathByID[recordID],
+            let data = Self.assetData(from: record)
+          else {
+            return
+          }
+          let typed = FlutterStandardTypedData(bytes: data)
+          lock.lock()
+          collected[path] = typed
+          lock.unlock()
+        case .failure(let error):
+          if Self.isNotFound(error) {
+            return
+          }
+          lock.lock()
+          if chunkError == nil {
+            chunkError = error
+          }
+          lock.unlock()
+        }
+      }
+      operation.fetchRecordsResultBlock = { operationResult in
+        lock.lock()
+        let recordedError = chunkError
+        lock.unlock()
+        if let error = recordedError {
+          Self.complete(result, Self.flutterError(error))
+          return
+        }
+        switch operationResult {
+        case .success:
+          fetchChunk(at: index + 1)
+        case .failure(let error):
+          if let realError = Self.firstNonMissingError(error) {
+            Self.complete(result, Self.flutterError(realError))
+          } else {
+            fetchChunk(at: index + 1)
+          }
+        }
+      }
+      database.add(operation)
+    }
+
+    fetchChunk(at: 0)
+  }
+
   private func writeObject(path: String, data: Data, result: @escaping FlutterResult) {
     guard Self.supportsCloudKitRuntime else {
       result(Self.unavailableError())
@@ -169,6 +277,69 @@ class CloudKitSyncChannel: NSObject, FlutterStreamHandler {
     }
     let record = CKRecord(recordType: Self.recordType, recordID: recordID(for: path))
     saveObject(path: path, data: data, record: record, savePolicy: .allKeys, result: result)
+  }
+
+  private func writeObjects(
+    rawObjects: [String: FlutterStandardTypedData],
+    result: @escaping FlutterResult
+  ) {
+    guard Self.supportsCloudKitRuntime else {
+      result(Self.unavailableError())
+      return
+    }
+    if rawObjects.isEmpty {
+      Self.complete(result, nil)
+      return
+    }
+    let entries = Array(rawObjects)
+    let chunks = Self.chunked(entries, size: Self.maxBatchRecords)
+
+    func saveChunk(at index: Int) {
+      if index >= chunks.count {
+        Self.complete(result, nil)
+        return
+      }
+      let chunk = chunks[index]
+      var records: [CKRecord] = []
+      var fileURLs: [URL] = []
+      records.reserveCapacity(chunk.count)
+      fileURLs.reserveCapacity(chunk.count)
+
+      do {
+        for (path, typedData) in chunk {
+          let fileURL = try Self.temporaryFile(for: typedData.data)
+          fileURLs.append(fileURL)
+          let record = CKRecord(recordType: Self.recordType, recordID: recordID(for: path))
+          record[Self.pathField] = path as CKRecordValue
+          record[Self.dataField] = CKAsset(fileURL: fileURL)
+          records.append(record)
+        }
+      } catch {
+        for url in fileURLs {
+          try? FileManager.default.removeItem(at: url)
+        }
+        Self.complete(result, Self.flutterError(error))
+        return
+      }
+
+      let operation = CKModifyRecordsOperation(recordsToSave: records, recordIDsToDelete: nil)
+      operation.savePolicy = .allKeys
+      operation.qualityOfService = .userInitiated
+      operation.modifyRecordsResultBlock = { saveResult in
+        for url in fileURLs {
+          try? FileManager.default.removeItem(at: url)
+        }
+        switch saveResult {
+        case .success:
+          saveChunk(at: index + 1)
+        case .failure(let error):
+          Self.complete(result, Self.flutterError(error))
+        }
+      }
+      database.add(operation)
+    }
+
+    saveChunk(at: 0)
   }
 
   private func writeObjectIfUnchanged(
@@ -187,7 +358,7 @@ class CloudKitSyncChannel: NSObject, FlutterStreamHandler {
         Self.complete(result, Self.unavailableError())
         return
       }
-      if let error = error as? CKError, error.code == .unknownItem {
+      if let error = error, Self.isNotFound(error) {
         guard expectedData == nil else {
           Self.complete(result, Self.conflictError())
           return
@@ -251,7 +422,7 @@ class CloudKitSyncChannel: NSObject, FlutterStreamHandler {
       return
     }
     database.delete(withRecordID: recordID(for: path)) { _, error in
-      if let error = error as? CKError, error.code == .unknownItem {
+      if let error = error, Self.isNotFound(error) {
         Self.complete(result, nil)
         return
       }
@@ -261,6 +432,50 @@ class CloudKitSyncChannel: NSObject, FlutterStreamHandler {
       }
       Self.complete(result, nil)
     }
+  }
+
+  private func deleteObjects(paths: [String], result: @escaping FlutterResult) {
+    guard Self.supportsCloudKitRuntime else {
+      result(Self.unavailableError())
+      return
+    }
+    var uniqueIDs: [CKRecord.ID] = []
+    var seenPaths = Set<String>()
+    for path in paths where seenPaths.insert(path).inserted {
+      uniqueIDs.append(recordID(for: path))
+    }
+    if uniqueIDs.isEmpty {
+      Self.complete(result, nil)
+      return
+    }
+
+    let chunks = Self.chunked(uniqueIDs, size: Self.maxBatchRecords)
+    func deleteChunk(at index: Int) {
+      if index >= chunks.count {
+        Self.complete(result, nil)
+        return
+      }
+      let operation = CKModifyRecordsOperation(
+        recordsToSave: nil,
+        recordIDsToDelete: chunks[index]
+      )
+      operation.qualityOfService = .userInitiated
+      operation.modifyRecordsResultBlock = { deleteResult in
+        switch deleteResult {
+        case .success:
+          deleteChunk(at: index + 1)
+        case .failure(let error):
+          if let realError = Self.firstNonMissingError(error) {
+            Self.complete(result, Self.flutterError(realError))
+          } else {
+            deleteChunk(at: index + 1)
+          }
+        }
+      }
+      database.add(operation)
+    }
+
+    deleteChunk(at: 0)
   }
 
   private func listObjects(prefix: String?, result: @escaping FlutterResult) {
@@ -324,7 +539,11 @@ class CloudKitSyncChannel: NSObject, FlutterStreamHandler {
         switch queryResult {
         case .success(let cursor):
           if let error = snapshot().error {
-            completeOnce(Self.flutterError(error))
+            if Self.isNotFound(error) {
+              completeOnce([String]())
+            } else {
+              completeOnce(Self.flutterError(error))
+            }
             return
           }
           if let cursor = cursor {
@@ -333,7 +552,11 @@ class CloudKitSyncChannel: NSObject, FlutterStreamHandler {
             completeOnce(snapshot().paths)
           }
         case .failure(let error):
-          completeOnce(Self.flutterError(error))
+          if Self.isNotFound(error) {
+            completeOnce([String]())
+          } else {
+            completeOnce(Self.flutterError(error))
+          }
         }
       }
       database.add(operation)
@@ -494,6 +717,18 @@ class CloudKitSyncChannel: NSObject, FlutterStreamHandler {
           message: "iCloud sync requires a signed app with CloudKit entitlements.",
           details: error.localizedDescription
         )
+      case .networkUnavailable, .networkFailure:
+        return FlutterError(
+          code: "sync.cloudkit.network_unavailable",
+          message: error.localizedDescription,
+          details: nil
+        )
+      case .serviceUnavailable, .requestRateLimited, .zoneBusy, .accountTemporarilyUnavailable:
+        return FlutterError(
+          code: "sync.cloudkit.temporarily_unavailable",
+          message: error.localizedDescription,
+          details: nil
+        )
       default:
         break
       }
@@ -503,6 +738,45 @@ class CloudKitSyncChannel: NSObject, FlutterStreamHandler {
       message: error.localizedDescription,
       details: nil
     )
+  }
+
+  private static func isNotFound(_ error: Error) -> Bool {
+    guard let ckError = error as? CKError else {
+      return false
+    }
+    return ckError.code == .unknownItem || ckError.code == .zoneNotFound
+  }
+
+  private static func firstNonMissingError(_ error: Error) -> Error? {
+    if isNotFound(error) {
+      return nil
+    }
+    if let ckError = error as? CKError, ckError.code == .partialFailure,
+      let partialErrors = ckError.partialErrorsByItemID
+    {
+      for itemError in partialErrors.values {
+        if let realError = firstNonMissingError(itemError) {
+          return realError
+        }
+      }
+      return nil
+    }
+    return error
+  }
+
+  private static func chunked<T>(_ items: [T], size: Int) -> [[T]] {
+    guard size > 0, !items.isEmpty else {
+      return []
+    }
+    var chunks: [[T]] = []
+    chunks.reserveCapacity((items.count + size - 1) / size)
+    var index = 0
+    while index < items.count {
+      let end = min(index + size, items.count)
+      chunks.append(Array(items[index..<end]))
+      index = end
+    }
+    return chunks
   }
 
   private static func isConflict(_ error: Error) -> Bool {

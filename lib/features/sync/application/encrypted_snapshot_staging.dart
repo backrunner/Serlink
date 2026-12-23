@@ -23,7 +23,7 @@ class StagedEncryptedSnapshot {
   final DateTime completedAt;
 }
 
-class StagedSnapshotSyncProvider implements SyncProvider {
+class StagedSnapshotSyncProvider implements BatchSyncProvider {
   StagedSnapshotSyncProvider(this.snapshot);
 
   final StagedEncryptedSnapshot snapshot;
@@ -82,6 +82,20 @@ class StagedSnapshotSyncProvider implements SyncProvider {
   }
 
   @override
+  Future<Map<String, List<int>>> readObjects(
+    Iterable<RemoteObjectRef> refs,
+  ) async {
+    final result = <String, List<int>>{};
+    for (final ref in refs) {
+      final bytes = snapshot.objects[ref.path];
+      if (bytes != null) {
+        result[ref.path] = bytes;
+      }
+    }
+    return result;
+  }
+
+  @override
   Future<void> writeObject(RemoteObjectRef ref, List<int> bytes) async {
     throw const SyncProviderException(
       'sync.staged_snapshot.read_only',
@@ -90,7 +104,23 @@ class StagedSnapshotSyncProvider implements SyncProvider {
   }
 
   @override
+  Future<void> writeObjects(Map<RemoteObjectRef, List<int>> objects) async {
+    throw const SyncProviderException(
+      'sync.staged_snapshot.read_only',
+      'Staged sync snapshot is read-only.',
+    );
+  }
+
+  @override
   Future<void> deleteObject(RemoteObjectRef ref) async {
+    throw const SyncProviderException(
+      'sync.staged_snapshot.read_only',
+      'Staged sync snapshot is read-only.',
+    );
+  }
+
+  @override
+  Future<void> deleteObjects(Iterable<RemoteObjectRef> refs) async {
     throw const SyncProviderException(
       'sync.staged_snapshot.read_only',
       'Staged sync snapshot is read-only.',

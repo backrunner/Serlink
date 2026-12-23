@@ -85,4 +85,70 @@ void main() {
     expect(CloudKitSyncChange.tryParse({'type': 'other'}), isNull);
     expect(CloudKitSyncChange.tryParse('not-a-map'), isNull);
   });
+
+  test(
+    'batch readObjects, writeObjects, and deleteObjects deduplicate and forward payloads',
+    () async {
+      const channel = MethodChannel('serlink/cloudkit_test_batch');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      final provider = CloudKitSyncProvider(channel: channel);
+      final calls = <MethodCall>[];
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(channel, null);
+      });
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        if (call.method == 'readObjects') {
+          return <Object?, Object?>{
+            'records/a.json': Uint8List.fromList([10, 20]),
+          };
+        }
+        return null;
+      });
+
+      expect(await provider.readObjects(const []), isEmpty);
+      await provider.writeObjects(const {});
+      await provider.deleteObjects(const []);
+      expect(calls, isEmpty);
+
+      final read = await provider.readObjects(const [
+        RemoteObjectRef('records/a.json'),
+        RemoteObjectRef('records/a.json'),
+        RemoteObjectRef('records/missing.json'),
+      ]);
+      expect(read, {
+        'records/a.json': [10, 20],
+      });
+
+      await provider.writeObjects({
+        const RemoteObjectRef('records/a.json'): [1, 2],
+        const RemoteObjectRef('records/b.json'): Uint8List.fromList([3, 4]),
+      });
+
+      await provider.deleteObjects(const [
+        RemoteObjectRef('records/a.json'),
+        RemoteObjectRef('records/b.json'),
+        RemoteObjectRef('records/a.json'),
+      ]);
+
+      expect(
+        calls.map((c) => c.method).toList(),
+        ['readObjects', 'writeObjects', 'deleteObjects'],
+      );
+      expect(
+        (calls[0].arguments as Map<Object?, Object?>)['paths'],
+        ['records/a.json', 'records/missing.json'],
+      );
+      final written =
+          (calls[1].arguments as Map<Object?, Object?>)['objects']
+              as Map<Object?, Object?>;
+      expect(written['records/a.json'], [1, 2]);
+      expect(written['records/b.json'], [3, 4]);
+      expect(
+        (calls[2].arguments as Map<Object?, Object?>)['paths'],
+        ['records/a.json', 'records/b.json'],
+      );
+    },
+  );
 }

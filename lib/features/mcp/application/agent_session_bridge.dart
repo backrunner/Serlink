@@ -121,6 +121,7 @@ class AgentSessionBridge {
     required McpCommandApproval commandApproval,
     required SecurityModalService securityModalService,
     CommandDecisionGuard? decisionGuard,
+    this.hostAvailable,
     this.attachTimeout = const Duration(minutes: 2),
     this.attachPollInterval = const Duration(milliseconds: 200),
     this.settleQuietPeriod = const Duration(milliseconds: 400),
@@ -215,6 +216,39 @@ class AgentSessionBridge {
   final int execOutputLines;
 
   final Map<SessionId, _AgentSessionEntry> _sessions = {};
+
+  // A takeover invalidates existing sessions, queued opens and in-flight
+  // authorizations, even when the user resumes before an await completes.
+  final Future<bool> Function(HostId)? hostAvailable;
+  final _pausedHosts = <HostId>{};
+  final _lastPause = <HostId, int>{};
+  int _pauseRevision = 0;
+
+  void _checkHostAvailable(HostId host, int revision) {
+    if (_pausedHosts.contains(host) || (_lastPause[host] ?? 0) > revision) {
+      throw const McpBridgeException('authorization_required');
+    }
+  }
+
+  void pauseHost(HostId host) {
+    _lastPause[host] = ++_pauseRevision;
+    _pausedHosts.add(host);
+    for (final run in _batchRuns.values.toList()) {
+      if (run.targets.any((target) => target.host == host)) run.cancel();
+    }
+    for (final entry in _sessions.values.toList()) {
+      if (entry.handle.hostId == host) {
+        unawaited(
+          closeSession(
+            entry.handle.sessionId,
+            keepConnection: true,
+          ).catchError((Object _) {}),
+        );
+      }
+    }
+  }
+
+  void resumeHost(HostId host) => _pausedHosts.remove(host);
   final StreamController<List<AgentSessionHandle>> _sessionsChanged =
       StreamController<List<AgentSessionHandle>>.broadcast();
 
@@ -422,12 +456,18 @@ class AgentSessionBridge {
     if (connection.state != SessionLifecycleState.connected) {
       throw const McpBridgeException('session_not_attached');
     }
+    final revision = _pauseRevision;
+    _checkHostAvailable(connection.hostId, revision);
+    if (hostAvailable != null && !await hostAvailable!(connection.hostId)) {
+      throw const McpBridgeException('authorization_required');
+    }
     final hosts = await listHosts();
     final host = hosts
         .where((host) => host.id == connection.hostId)
         .firstOrNull;
     if (host == null) throw const McpBridgeException('host_not_found');
     void validate() {
+      _checkHostAvailable(host.id, revision);
       if (_requireUnlockedVault().unlockGeneration != vault.unlockGeneration) {
         throw const McpBridgeException('vault_locked');
       }
@@ -503,7 +543,12 @@ class AgentSessionBridge {
     required HostId hostId,
     AgentSessionKind kind = AgentSessionKind.terminal,
   }) async {
+    final revision = _pauseRevision;
+    _checkHostAvailable(hostId, revision);
     final vault = _requireUnlockedVault();
+    if (hostAvailable != null && !await hostAvailable!(hostId)) {
+      throw const McpBridgeException('authorization_required');
+    }
     final hosts = await _ref.read(
       hostSummariesProvider(vault.unlockGeneration).future,
     );
@@ -517,8 +562,10 @@ class AgentSessionBridge {
     if (host == null) {
       throw const McpBridgeException('host_not_found');
     }
+    _checkHostAvailable(hostId, revision);
     final request = McpRequestContext.current;
     request?.validate = () {
+      _checkHostAvailable(hostId, revision);
       if (_requireUnlockedVault().unlockGeneration != vault.unlockGeneration) {
         throw const McpBridgeException('vault_locked');
       }
@@ -534,6 +581,7 @@ class AgentSessionBridge {
     }
 
     McpRequestContext.current?.checkActive();
+    _checkHostAvailable(hostId, revision);
     if (_requireUnlockedVault().unlockGeneration != vault.unlockGeneration) {
       throw const McpBridgeException('vault_locked');
     }
@@ -569,29 +617,9 @@ class AgentSessionBridge {
     final tabId = tab.id;
     final logger = _ref.read(offlineDiagnosticLoggerProvider);
     final details = {'sessionId': sessionId.value, 'hostId': hostId.value};
-    await logger.record('mcp.session.open.start', details: details);
-    try {
-      McpRequestContext.current?.onConnecting?.call();
-      await _waitForAttach(
-        tabId,
-        sessionId,
-        kind: kind,
-        validate: () {
-          if (_requireUnlockedVault().unlockGeneration !=
-              vault.unlockGeneration) {
-            throw const McpBridgeException('vault_locked');
-          }
-          if (_authorization.findValidGrant(
-                clientName: clientName,
-                hostId: hostId,
-                now: _now(),
-              ) !=
-              grant) {
-            throw const McpBridgeException('authorization_required');
-          }
-        },
-      );
-      McpRequestContext.current?.checkActive();
+    void validateConnection() {
+      request?.checkActive();
+      _checkHostAvailable(hostId, revision);
       if (_requireUnlockedVault().unlockGeneration != vault.unlockGeneration) {
         throw const McpBridgeException('vault_locked');
       }
@@ -602,6 +630,31 @@ class AgentSessionBridge {
           ) !=
           grant) {
         throw const McpBridgeException('authorization_required');
+      }
+    }
+
+    try {
+      validateConnection();
+      await logger.record('mcp.session.open.start', details: details);
+      validateConnection();
+      request?.onConnecting?.call();
+      await _waitForAttach(
+        tabId,
+        sessionId,
+        kind: kind,
+        validate: validateConnection,
+      );
+      validateConnection();
+      await logger.record('mcp.session.open.success', details: details);
+      // Logging yields too. No await between this check and registering the
+      // session, even if the grant was revoked while diagnostics were busy.
+      validateConnection();
+      final registry = _ref.read(workspaceRuntimeRegistryProvider);
+      if (_paneFailure(tabId, sessionId) != null ||
+          (kind == AgentSessionKind.terminal
+              ? !registry.hasAttachedTerminal(sessionId)
+              : registry.sftpFor(sessionId) == null)) {
+        throw const McpBridgeException('session_not_attached');
       }
     } on Object catch (error) {
       _closeWorkspaceSession(tabId, sessionId);
@@ -619,8 +672,6 @@ class AgentSessionBridge {
       );
       rethrow;
     }
-    await logger.record('mcp.session.open.success', details: details);
-
     final handle = AgentSessionHandle(
       sessionId: sessionId,
       hostId: hostId,
@@ -1261,6 +1312,7 @@ class AgentSessionBridge {
         job.start(
           command,
           validateInput: () {
+            McpRequestContext.current?.validateRemoteApproval?.call();
             _validatePolicyGenerations(
               permit.approvalGeneration,
               permit.modelGeneration,
@@ -1541,6 +1593,7 @@ class AgentSessionBridge {
       permit.modelGeneration,
     );
     McpRequestContext.current?.checkActive();
+    McpRequestContext.current?.validateRemoteApproval?.call();
     // Model requests and confirmation dialogs are asynchronous. Never send
     // after a grant was revoked, the vault locked, or the pane closed meanwhile.
     if (_requireUnlockedVault().unlockGeneration != permit.vaultGeneration) {
@@ -1725,6 +1778,7 @@ class AgentSessionBridge {
       throw const McpBridgeException('authorization_required');
     }
     _requireUnlockedVault();
+    _checkHostAvailable(entry.handle.hostId, _pauseRevision);
     final grant = _authorization.findValidGrant(
       clientName: clientName,
       hostId: entry.handle.hostId,
@@ -1793,6 +1847,13 @@ class AgentSessionBridge {
     final vaultGeneration = _requireUnlockedVault().unlockGeneration;
     final approvalGeneration = _commandApproval.generation;
     final modelGeneration = _decisionGuard?.generation;
+    request?.activePeer = () {
+      final ssh = _ref.read(sshSessionServiceProvider);
+      if (ssh is SshSessionPeerService) {
+        return (ssh as SshSessionPeerService).peerFor(entry.handle.sessionId);
+      }
+      return null;
+    };
     request?.validate = () {
       _validatePolicyGenerations(approvalGeneration, modelGeneration);
       if (_requireUnlockedVault().unlockGeneration != vaultGeneration) {
@@ -1905,6 +1966,7 @@ class AgentSessionBridge {
         command: command,
         ruleDescription: rule,
         allowSession: ordinary,
+        rawInput: rawInput,
         isolatedShell: isolatedShell,
         workingDirectory: cwd,
         taskDirectory: task?.directory,

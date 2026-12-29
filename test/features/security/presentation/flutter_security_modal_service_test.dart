@@ -414,6 +414,60 @@ void main() {
     expect(notifications.dismissed, hasLength(1));
   });
 
+  for (final remoteFirst in [true, false]) {
+    testWidgets(
+      'one-shot phone review and local dialog resolve once, remote first $remoteFirst',
+      (tester) async {
+        final key = GlobalKey<NavigatorState>();
+        final notifications = _Notifications();
+        final review = _Mirror();
+        String? mirrored;
+        Duration? deadline;
+        await tester.pumpWidget(_TestApp(navigatorKey: key));
+        final service = FlutterSecurityModalService(
+          key: key,
+          notifications: notifications,
+          mirrorCommand: (prompt, remaining) {
+            mirrored = prompt.command;
+            deadline = remaining;
+            return review;
+          },
+        );
+        final result = McpRequestContext().run(
+          () => service.confirmAgentCommand(
+            const AgentCommandPrompt(
+              clientName: 'agent',
+              hostDisplayName: 'host',
+              command: 'id',
+              ruleDescription: 'standard_approval',
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(mirrored, 'id');
+        expect(deadline, greaterThan(Duration.zero));
+        if (remoteFirst) {
+          review.decision.complete(true);
+        } else {
+          await tester.tap(find.text('Deny'));
+        }
+        await tester.pumpAndSettle();
+        expect(
+          await result,
+          remoteFirst
+              ? AgentCommandDecision.allowOnce
+              : AgentCommandDecision.deny,
+        );
+        expect(review.withdrawn, isTrue);
+        if (!remoteFirst) review.decision.complete(true);
+        notifications.actions.single.complete('allow');
+        await tester.pumpAndSettle();
+        expect(find.text('Agent command confirmation'), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   testWidgets('long commands cannot be approved from a notification', (
     tester,
   ) async {
@@ -987,6 +1041,17 @@ class _TestApp extends StatelessWidget {
       ),
       home: const Scaffold(body: SizedBox.shrink()),
     );
+  }
+}
+
+class _Mirror implements RemoteCommandReview {
+  final decision = Completer<bool>();
+  bool withdrawn = false;
+  @override
+  Future<bool> get answer => decision.future;
+  @override
+  void withdraw() {
+    withdrawn = true;
   }
 }
 

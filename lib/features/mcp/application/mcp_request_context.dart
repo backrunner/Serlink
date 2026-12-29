@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import '../../ssh/application/ssh_session_service.dart';
+
 /// Request lifetime shared by the transport, approval UI and execution path.
 /// Zone-local storage keeps concurrent MCP calls isolated without adding
 /// transport parameters to every security dialog implementation.
@@ -25,7 +27,11 @@ class McpRequestContext {
   String? authorizedGrantId;
   String? authorizedHostId;
   String? authorizedSessionId;
+  SshSessionPeer? Function()? activePeer;
   void Function()? validate;
+
+  /// A remote one-shot answer can be withdrawn before the actual SSH write.
+  void Function()? validateRemoteApproval;
   bool get isCancelled => _reason != null;
   Future<void> get cancelled => _cancelled.future;
 

@@ -33,6 +33,17 @@ class AgentAccessPrompt {
   final bool rememberClient;
 }
 
+/// A second view of the active dialog. It cannot grant a longer-lived scope.
+abstract interface class RemoteCommandReview {
+  Future<bool> get answer;
+  void withdraw();
+}
+
+typedef CommandReviewMirror = RemoteCommandReview? Function(
+  AgentCommandPrompt prompt,
+  Duration remaining,
+);
+
 class AgentCommandPrompt {
   const AgentCommandPrompt({
     required this.clientName,
@@ -41,6 +52,7 @@ class AgentCommandPrompt {
     required this.ruleDescription,
     this.allowSession = true,
     this.isolatedShell = false,
+    this.rawInput = false,
     this.workingDirectory,
     this.taskDirectory,
     this.disconnectRisk = false,
@@ -53,6 +65,7 @@ class AgentCommandPrompt {
   final bool allowSession;
 
   final bool isolatedShell;
+  final bool rawInput;
   final String? workingDirectory;
 
   /// Non-null only for recognizable operations in an explicit isolated cwd.

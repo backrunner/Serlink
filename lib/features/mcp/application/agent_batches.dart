@@ -1,7 +1,8 @@
 part of 'agent_session_bridge.dart';
 
 class _BatchRun {
-  _BatchRun(this.grant, this.generation, this.targets);
+  _BatchRun(this.grant, this.generation, this.targets, this.pauseRevision);
+  final int pauseRevision;
   final AgentGrant grant;
   final int generation;
   final List<({HostId host, SessionId? session})> targets;
@@ -54,6 +55,7 @@ extension AgentBatches on AgentSessionBridge {
     String client,
     Map<String, dynamic> args,
   ) async {
+    final pauseRevision = _pauseRevision;
     final generation = _requireUnlockedVault().unlockGeneration;
     final grant = await _ensureDiscovery(client);
     final hostIds = (args['hostIds'] as List?)?.cast<String>();
@@ -90,7 +92,18 @@ extension AgentBatches on AgentSessionBridge {
       }
       targets.add((host: host, session: session));
     }
-    final run = _BatchRun(grant, generation, targets);
+    // After launch a persisted pause may exist before this bridge has any
+    // sessions. Resolve every target before starting even the first worker.
+    final available = hostAvailable;
+    if (available != null) {
+      for (final target in targets) {
+        _checkHostAvailable(target.host, pauseRevision);
+        if (!await available(target.host)) {
+          throw const McpBridgeException('authorization_required');
+        }
+      }
+    }
+    final run = _BatchRun(grant, generation, targets, pauseRevision);
     void validate() {
       _checkBatch(run);
       for (final entry in entries) {
@@ -236,6 +249,15 @@ extension AgentBatches on AgentSessionBridge {
   }
 
   void _checkBatch(_BatchRun run) {
+    _checkBatchOwner(run);
+    for (final target in run.targets) {
+      _checkHostAvailable(target.host, run.pauseRevision);
+    }
+  }
+
+  // A takeover permanently fences submissions and output from this batch.
+  // Its owner can still check completion, cancel and release its resources.
+  void _checkBatchOwner(_BatchRun run) {
     if (_disposed ||
         _requireUnlockedVault().unlockGeneration != run.generation ||
         !_authorization.isValid(run.grant)) {
@@ -257,7 +279,7 @@ extension AgentBatches on AgentSessionBridge {
     if (run == null || run.grant.clientName != client) {
       throw const McpBridgeException('batch_not_found');
     }
-    _checkBatch(run);
+    _checkBatchOwner(run);
     switch (args['action']) {
       case 'cancel':
         run.cancel();
@@ -287,6 +309,8 @@ extension AgentBatches on AgentSessionBridge {
         }
         return {'released': true};
       case 'status':
+        final output = args['includeOutput'] == true;
+        if (output) _checkBatch(run);
         final request = McpRequestContext.current;
         final wait = (args['waitMs'] as int? ?? 0).clamp(0, 30000);
         final after = args['afterCompleted'] as int?;
@@ -303,11 +327,12 @@ extension AgentBatches on AgentSessionBridge {
           ]).timeout(Duration(milliseconds: wait), onTimeout: () {});
         }
         request?.checkActive();
-        _checkBatch(run);
+        _checkBatchOwner(run);
         if (!identical(_batchRuns[run.id], run)) {
           throw const McpBridgeException('batch_not_found');
         }
-        if (args['includeOutput'] == true) {
+        if (output) {
+          _checkBatch(run);
           // Freeze the header and rows together. Other workers can advance
           // while the first output page is being decrypted.
           final snapshot = run.describe();

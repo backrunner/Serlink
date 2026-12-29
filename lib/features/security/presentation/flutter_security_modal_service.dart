@@ -33,6 +33,7 @@ class FlutterSecurityModalService
     this.notifications = const McpApprovalNotifications(),
     this.approvalTimeout = const Duration(seconds: 60),
     this.commandApprovalTimeout,
+    this.mirrorCommand,
     // Public named parameters cannot initialize a private field directly.
     // ignore: prefer_initializing_formals
   }) : _key = key;
@@ -40,6 +41,7 @@ class FlutterSecurityModalService
   final GlobalKey<NavigatorState> _key;
   final McpApprovalNotifications notifications;
   final Duration approvalTimeout;
+  final CommandReviewMirror? mirrorCommand;
   final Future<Duration> Function()? commandApprovalTimeout;
   Future<void> _approvalQueue = Future<void>.value();
 
@@ -169,6 +171,7 @@ class FlutterSecurityModalService
     return _confirmAgent(
       context: context,
       timeoutReason: 'command_approval',
+      command: prompt,
       builder: (context) => _AgentCommandDialog(prompt: prompt),
       denied: AgentCommandDecision.deny,
       allowed: AgentCommandDecision.allowOnce,
@@ -285,7 +288,9 @@ class FlutterSecurityModalService
     required String body,
     required bool directApproval,
     Duration? timeout,
+    AgentCommandPrompt? command,
   }) async {
+    RemoteCommandReview? review;
     final waitingTimeout = timeout ?? approvalTimeout;
     final request = McpRequestContext.current;
     request?.checkActive();
@@ -360,19 +365,35 @@ class FlutterSecurityModalService
                 if (!result.isCompleted) result.complete(value ?? denied);
               }),
             );
+            if (command != null && request != null) {
+              request.checkActive();
+              final remaining = waitingTimeout - watch.elapsed;
+              if (remaining > Duration.zero) {
+                review = mirrorCommand?.call(command, remaining);
+                unawaited(
+                  review?.answer.then((allow) {
+                    if (!result.isCompleted) {
+                      result.complete(allow ? allowed : denied);
+                    }
+                  }),
+                );
+              }
+            }
             final action = await notifications.show({
               'id': id,
               'title': title,
-              'body': body,
+              'body': review == null ? body : l10n.mcpApprovalReviewDetails,
               'allow': l10n.allowAction,
               'deny': l10n.denyAction,
               'details': l10n.mcpApprovalDetailsAction,
-              'directApproval': directApproval,
+              'directApproval': directApproval && review == null,
               'timeoutMs': (waitingTimeout - watch.elapsed).inMilliseconds
                   .clamp(1, waitingTimeout.inMilliseconds),
             });
             if (result.isCompleted) return;
-            if (action == 'allow' && directApproval) result.complete(allowed);
+            if (action == 'allow' && directApproval && review == null) {
+              result.complete(allowed);
+            }
             if (action == 'deny') result.complete(denied);
             // Details opens the app; unsupported/denied notifications leave the
             // dialog usable until its existing deadline.
@@ -384,10 +405,14 @@ class FlutterSecurityModalService
     try {
       final value = await result.future;
       request?.checkActive();
+      if (watch.elapsed >= waitingTimeout) {
+        throw McpApprovalException('approval_timeout', reason: timeoutReason);
+      }
       return value;
     } finally {
       timer.cancel();
       validityTimer?.cancel();
+      review?.withdraw();
       request?.onApprovalFinished?.call();
       final activeRoute = route;
       if (activeRoute != null && activeRoute.isActive) {

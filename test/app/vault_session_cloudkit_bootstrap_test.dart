@@ -1016,6 +1016,10 @@ void main() {
         VaultState.unlocked,
       );
 
+      // Unlock starts a device-registration sync. Finish that initial write
+      // before the other device resets the shared directory. On Windows
+      // the reset cannot delete a record that is still open for writing.
+      await _waitForInitialAutoSync(targetContainer);
       final resetError = await sourceContainer
           .read(vaultSessionControllerProvider.notifier)
           .resetVault();

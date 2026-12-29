@@ -29,6 +29,7 @@ class DartSsh2SessionService
     implements
         SshSessionService,
         SshCommandService,
+        SshSessionPeerService,
         SshCancellableSessionService {
   static const _probeTimeout = Duration(seconds: 5);
   static const _explicitAgentQueryTimeout = Duration(seconds: 15);
@@ -69,6 +70,17 @@ class DartSsh2SessionService
   final Map<SessionId, List<ServerSocket>> _profileLocalForwards = {};
   final Map<SessionId, List<SSHRemoteForward>> _profileRemoteForwards = {};
   final Map<SessionId, List<SSHDynamicForward>> _profileDynamicForwards = {};
+
+  /// Never enter the workspace registry. In particular, a retained transport
+  /// must not be discoverable or borrowable by a normal MCP client.
+  Future<SshManagedConnection> openManagedConnection(
+    ConnectionProfileSnapshot profile,
+  ) async {
+    if (_confirmHostKey == null) {
+      throw StateError('A managed connection requires host key verification');
+    }
+    return _ManagedConnection(await _connect(profile, purpose: 'managed'));
+  }
 
   @override
   Future<SshShellSession> openShell(ConnectionProfileSnapshot profile) async {
@@ -321,6 +333,12 @@ class DartSsh2SessionService
     await _clientChains.remove(sessionId)?.close();
   }
 
+  @override
+  SshSessionPeer? peerFor(SessionId sessionId) {
+    final chain = _clientChains[sessionId];
+    return chain == null || chain.target.isClosed ? null : chain.peer;
+  }
+
   SSHClient _activeClient(SessionId sessionId) {
     final client = _clientChains[sessionId]?.target;
     if (client == null || client.isClosed) {
@@ -525,6 +543,7 @@ class DartSsh2SessionService
           final jumpClient = await _createClient(
             socket,
             _SshEndpoint.fromJump(jump),
+            releaseAuth: purpose == 'managed',
             sessionId: profile.sessionId,
             diagnostics: {...details, 'hop': hop},
             cancel: cancelCompleter.future,
@@ -546,9 +565,12 @@ class DartSsh2SessionService
 
       hop = profile.jumpHosts.length;
       stage = 'authentication';
+      final chain = _SshClientChain(clients);
       final target = await _createClient(
         socket,
         _SshEndpoint.fromProfile(profile),
+        onVerified: chain.verified,
+        releaseAuth: purpose == 'managed',
         sessionId: profile.sessionId,
         diagnostics: {...details, 'hop': hop},
         preloadedMaterial: preloadedTargetMaterial,
@@ -557,7 +579,6 @@ class DartSsh2SessionService
       clients.add(target);
       _observeTransport(target, details: details, hop: hop);
       await target.authenticated;
-      final chain = _SshClientChain(clients);
       await _diagnosticLogger.record(
         'ssh.connect.success',
         details: {...details, 'elapsedMs': stopwatch.elapsedMilliseconds},
@@ -665,6 +686,8 @@ class DartSsh2SessionService
     _SshEndpoint endpoint, {
     required SessionId sessionId,
     required Map<String, Object?> diagnostics,
+    required bool releaseAuth,
+    void Function(SshSessionPeer)? onVerified,
     DartSsh2AuthMaterial? preloadedMaterial,
     Future<void>? cancel,
   }) async {
@@ -690,6 +713,11 @@ class DartSsh2SessionService
     if (cancel != null) {
       unawaited(cancel.whenComplete(triggerSignCancel));
     }
+    // dartssh2 retains the callbacks for the lifetime of the transport.
+    // A managed connection must not keep parsed credentials in their
+    // closures after authenticating, even when it remains open for hours.
+    DartSsh2AuthMaterial? available = material;
+    final candidateCount = material.identities.length;
     var probes = 0;
     var signRequests = 0;
     var signSuccesses = 0;
@@ -699,13 +727,17 @@ class DartSsh2SessionService
       identities: material.identities.isEmpty
           ? null
           : [
-              for (final identity in material.identities)
+              for (var index = 0; index < candidateCount; index++)
                 SSHIdentity.custom(
-                  type: identity.type,
-                  publicKey: identity.toPublicKey(),
-                  shouldProbe: identity.shouldProbe,
-                  comment: identity.comment,
+                  type: material.identities[index].type,
+                  publicKey: material.identities[index].toPublicKey(),
+                  shouldProbe: material.identities[index].shouldProbe,
+                  comment: material.identities[index].comment,
                   signer: (data) async {
+                    final identity = available?.identities[index];
+                    if (identity == null) {
+                      throw StateError('Authentication has finished');
+                    }
                     signRequests++;
                     final timer = Stopwatch()..start();
                     final agentKey = _agentKeyPairOf(identity);
@@ -770,14 +802,14 @@ class DartSsh2SessionService
       },
       onPasswordRequest: material.password == null
           ? null
-          : () => material.password,
+          : () => available?.password,
       onUserInfoRequest: material.keyboardInteractiveResponses.isEmpty
           ? null
-          : (_) => material.keyboardInteractiveResponses,
+          : (_) => available?.keyboardInteractiveResponses,
       keepAliveInterval: endpoint.keepAliveInterval,
       algorithms: _sshAlgorithms,
       onVerifyHostKey: (algorithm, fingerprint) {
-        return _verifyHostKey(endpoint, algorithm, fingerprint);
+        return _verifyHostKey(endpoint, algorithm, fingerprint, onVerified);
       },
     );
     // Authentication and _observeTransport already report the failure.
@@ -789,17 +821,21 @@ class DartSsh2SessionService
         onError: (Object _, StackTrace _) => triggerSignCancel(),
       ),
     );
-    Future<void> summarize(bool authenticated) => _diagnosticLogger.record(
-      'ssh.auth.summary',
-      details: {
-        ...diagnostics,
-        'candidateIdentities': material.identities.length,
-        'publicKeyProbes': probes,
-        'signRequests': signRequests,
-        'signSuccesses': signSuccesses,
-        'authenticated': authenticated,
-      },
-    );
+    Future<void> summarize(bool authenticated) {
+      if (releaseAuth) available = null;
+      return _diagnosticLogger.record(
+        'ssh.auth.summary',
+        details: {
+          ...diagnostics,
+          'candidateIdentities': candidateCount,
+          'publicKeyProbes': probes,
+          'signRequests': signRequests,
+          'signSuccesses': signSuccesses,
+          'authenticated': authenticated,
+        },
+      );
+    }
+
     unawaited(
       client.authenticated.then<void>(
         (_) => summarize(true),
@@ -813,23 +849,24 @@ class DartSsh2SessionService
     _SshEndpoint endpoint,
     String algorithm,
     Uint8List fingerprint,
+    void Function(SshSessionPeer)? onVerified,
   ) async {
     final confirmHostKey = _confirmHostKey;
     if (confirmHostKey == null) {
       return true;
     }
-    final decision = await confirmHostKey(
-      HostKeyPrompt(
-        hostId: endpoint.hostId,
-        hostname: endpoint.hostname,
-        port: endpoint.port,
-        algorithm: algorithm,
-        // dartssh2 passes the OpenSSH-style `SHA256:<base64>` fingerprint as
-        // UTF-8 bytes; decode it back to the display/compare string.
-        fingerprint: utf8.decode(fingerprint),
-      ),
+    final key = HostKeyPrompt(
+      hostId: endpoint.hostId,
+      hostname: endpoint.hostname,
+      port: endpoint.port,
+      algorithm: algorithm,
+      // dartssh2 passes the OpenSSH-style `SHA256:<base64>` fingerprint as
+      // UTF-8 bytes; decode it back to the display/compare string.
+      fingerprint: utf8.decode(fingerprint),
     );
-    return decision != HostKeyDecision.cancel;
+    if (await confirmHostKey(key) == HostKeyDecision.cancel) return false;
+    onVerified?.call(SshSessionPeer(key, endpoint.username));
+    return true;
   }
 }
 
@@ -1212,10 +1249,48 @@ class _SshEndpoint {
   final Duration? keepAliveInterval;
 }
 
+class _ManagedConnection implements SshManagedConnection {
+  _ManagedConnection(this._chain);
+  final _SshClientChain _chain;
+  bool _closed = false;
+
+  SSHClient get _client {
+    if (_closed) throw StateError('Managed connection closed');
+    return _chain.target;
+  }
+
+  @override
+  Future<bool> probe() async {
+    try {
+      await _client.ping().timeout(DartSsh2SessionService._probeTimeout);
+      return !_closed;
+    } on Object {
+      return false;
+    }
+  }
+
+  @override
+  Future<SshCommandProcess> openCommand() async =>
+      _DartSsh2CommandProcess(await _client.execute('exec sh -s'));
+
+  @override
+  Future<SshShellSession> openTerminal() async =>
+      DartSsh2ShellSession(session: await _client.shell());
+
+  @override
+  Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
+    await _chain.close();
+  }
+}
+
 class _SshClientChain {
-  const _SshClientChain(this.clients);
+  _SshClientChain(this.clients);
 
   final List<SSHClient> clients;
+  SshSessionPeer? peer;
+  void verified(SshSessionPeer value) => peer = value;
 
   SSHClient get target => clients.last;
 

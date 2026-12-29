@@ -149,7 +149,7 @@ class EncryptedConnectionProfileResolver implements ConnectionProfileResolver {
           'Identity ${identityId.value} does not exist.',
         );
       }
-      passwordUsername ??= _passwordUsernameFor(identity);
+      passwordUsername ??= identity.sshPasswordUsername;
       authMethods.add(await _authMethodFor(identity));
     }
 
@@ -319,17 +319,6 @@ class _ResolvedSshCredentials {
 
   final String username;
   final List<SshAuthMethod> authMethods;
-}
-
-String? _passwordUsernameFor(IdentityConfig identity) {
-  if (identity.kind != IdentityKind.password) {
-    return null;
-  }
-  final username = identity.usernameHint?.trim();
-  if (username == null || username.isEmpty) {
-    return null;
-  }
-  return username;
 }
 
 extension on IdentitySecretMaterial {

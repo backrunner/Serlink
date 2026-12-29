@@ -39,6 +39,14 @@ class IdentityConfig {
   /// For certificates, non-null means the private key stays in this agent.
   final IdentityAgentConfig? agent;
 
+  /// Password identities can override the hostname's configured login.
+  String? get sshPasswordUsername {
+    final value = usernameHint?.trim();
+    return kind == IdentityKind.password && value != null && value.isNotEmpty
+        ? value
+        : null;
+  }
+
   Map<String, Object?> toJson() {
     return {
       'id': id.value,

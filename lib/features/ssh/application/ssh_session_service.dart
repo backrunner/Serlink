@@ -33,6 +33,19 @@ class HostKeyPrompt {
   }
 }
 
+/// Server and login observed on this exact SSH transport. A replacement
+/// connection always has a distinct object, even with the same session ID.
+class SshSessionPeer {
+  SshSessionPeer(this.hostKey, this.username);
+
+  final HostKeyPrompt hostKey;
+  final String username;
+}
+
+abstract interface class SshSessionPeerService {
+  SshSessionPeer? peerFor(SessionId sessionId);
+}
+
 class RemoteForwardBinding {
   const RemoteForwardBinding({
     required this.bindHost,
@@ -121,6 +134,15 @@ abstract interface class SshCommandService {
     required SessionId sessionId,
     String? cwd,
   });
+}
+
+/// A dedicated authenticated transport without a workspace tab, startup
+/// script or forwarding. Closing it releases all of its channels.
+abstract interface class SshManagedConnection {
+  Future<bool> probe();
+  Future<SshCommandProcess> openCommand();
+  Future<SshShellSession> openTerminal();
+  Future<void> close();
 }
 
 abstract interface class SshCommandProcess {

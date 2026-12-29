@@ -67,6 +67,28 @@ void main() {
         },
       );
 
+      test(
+        'verified peer follows the live target, including through a jump',
+        () async {
+          final ssh = service();
+          final route = profile('ctr', jump: true);
+          expect(ssh.peerFor(route.sessionId), isNull);
+          final shell = await ssh.openShell(route);
+          final peer = ssh.peerFor(route.sessionId)!;
+          expect(peer.username, route.username);
+          expect(peer.hostKey.hostId, route.hostId);
+          expect(peer.hostKey.port, route.port);
+          expect(peer.hostKey.fingerprint, fixture['fingerprint']);
+          expect(ssh.peerFor(route.sessionId), same(peer));
+          await shell.close();
+          expect(ssh.peerFor(route.sessionId), isNull);
+          final again = await ssh.openShell(route);
+          expect(ssh.peerFor(route.sessionId), isNotNull);
+          expect(ssh.peerFor(route.sessionId), isNot(same(peer)));
+          await again.close();
+        },
+      );
+
       for (final cipher in ['gcm', 'chacha', 'ctr', 'cbc']) {
         for (final zmodem in [false, true]) {
           test(

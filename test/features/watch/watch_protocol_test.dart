@@ -13,6 +13,114 @@ void main() {
     signer = TestSigner();
   });
 
+  test('Worker registrations are private to each endpoint after restoring the pair', () async {
+    final room = watchId(24);
+    final signal = watchId(24);
+    final key = watchId(32);
+    final mac = await WatchRoute.ticketFor(
+      key,
+      room,
+      workerSide: WatchSide.mac,
+    );
+    final phone = await WatchRoute.ticketFor(
+      key,
+      room,
+      workerSide: WatchSide.phone,
+    );
+    expect(mac, isNot(phone));
+    expect(mac, isNot(await WatchRoute.ticketFor(key, room)));
+    final route = WatchRoute(
+      room: room,
+      relay: 'wss://relay.example.org:443',
+      ticket: mac,
+      worker: true,
+      relayAlertRoom: signal,
+    );
+    await expectLater(
+      WatchOffer.create(route, now),
+      throwsA(isA<WatchException>()),
+    );
+    await expectLater(
+      WatchOffer.create(route, now, phoneTicket: mac),
+      throwsA(isA<WatchException>()),
+    );
+    final offer = await WatchOffer.create(route, now, phoneTicket: phone);
+    final scanned = WatchInvitation.read(offer.invitation.qr, now);
+    expect(scanned.route.ticket, phone);
+    expect(scanned.route.alertRoom, signal);
+    expect(jsonEncode(scanned.route.toJson()), isNot(contains(mac)));
+    expect(jsonEncode(scanned.route.toJson()), isNot(contains(key)));
+    offer.close();
+    final clients = await pairDevices(
+      now,
+      signer,
+      route: route,
+      phoneTicket: phone,
+    );
+    expect(clients.phone.code, clients.mac.code);
+    for (final client in [clients.phone, clients.mac]) {
+      final data = await client.pair.serialize('partition');
+      final isMac = client.pair.side == WatchSide.mac;
+      expect(utf8.decode(data), isNot(contains(isMac ? phone : mac)));
+      expect(utf8.decode(data), isNot(contains(key)));
+      final restored = WatchPair.restore(data, client.pair.side, 'partition');
+      final local = restored.route;
+      expect(local.worker, isTrue);
+      expect(local.ticket, isMac ? mac : phone);
+      expect(local.alertRoom, signal);
+      final proof = await local.authorization(client.pair.side, now);
+      expect(proof, startsWith('Serlink-V2 ${now.millisecondsSinceEpoch}.'));
+      expect(proof, isNot(contains(local.ticket!)));
+      expect(proof, isNot(await local.authorization(client.pair.side, now)));
+      client.pair.close();
+      restored.close();
+    }
+  });
+
+  test(
+    'only locally entered HTTPS origins can be converted to secure WebSockets',
+    () {
+      expect(
+        WatchRoute.normalizeRelay(' https://My-Room.Example.org/ '),
+        'wss://my-room.example.org',
+      );
+      expect(
+        WatchRoute.normalizeRelay('wss://[::1]:9443/'),
+        'wss://[::1]:9443',
+      );
+      for (final url in [
+        'ws://example.org',
+        'http://example.org',
+        'https://example.org/room',
+        'wss://admin:pw@example.org',
+        'wss://example.org:0',
+        'wss://example.org:65536',
+        'wss://./',
+        'https://example.org/..',
+        'https://example.org#token',
+        'https://example.org?secret',
+        'https://a%2fb',
+        'wss://example..org',
+        'wss://@example.org',
+        'wss://example.org/\nother',
+        'wss://example.org//',
+      ]) {
+        expect(WatchRoute.normalizeRelay(url), isNull, reason: url);
+      }
+      final room = watchId(24);
+      expect(
+        () => WatchRoute(
+          room: room,
+          relay: 'wss://example.org',
+          ticket: watchId(32),
+          relayAlertRoom: room,
+        ),
+        throwsA(isA<WatchException>()),
+      );
+      expect(() => watchDecode('x'), throwsA(isA<WatchException>()));
+    },
+  );
+
   test(
     'both devices see the same comparison and open only peer frames',
     () async {

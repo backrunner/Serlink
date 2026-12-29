@@ -1,0 +1,21 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "serlink-watch-official",
+  "main": "src/official.ts",
+  "compatibility_date": "2026-09-30",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "relay.serlink.alkinum.com", "custom_domain": true }],
+  "secrets": { "required": ["SERLINK_RELAY_KEY"] },
+  "observability": { "enabled": false },
+  "tail_consumers": [],
+  "durable_objects": {
+    "bindings": [{ "name": "ROOMS", "class_name": "WatchRoom" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["WatchRoom"] }],
+  "ratelimits": [
+    { "name": "UPGRADES", "namespace_id": "7101931", "simple": { "limit": 60, "period": 60 } },
+    { "name": "ENROLLMENTS", "namespace_id": "7101932", "simple": { "limit": 6, "period": 60 } },
+    { "name": "REGION", "namespace_id": "7101933", "simple": { "limit": 120, "period": 60 } }
+  ]
+}

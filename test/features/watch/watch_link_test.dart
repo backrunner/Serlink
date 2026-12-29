@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:serlink/features/sync/domain/sync_provider.dart';
 import 'package:serlink/features/watch/application/watch_link.dart';
 import 'package:serlink/features/watch/data/watch_ledger.dart';
+import 'package:serlink/features/watch/data/watch_official_relay.dart';
 import 'package:serlink/features/watch/data/watch_wire.dart';
 import 'package:serlink/features/watch/domain/watch_protocol.dart';
 import 'package:serlink/platform/flutter_secure_storage_secret_store.dart';
@@ -30,13 +31,44 @@ class _Store extends InMemorySecretStore {
   }
 }
 
+class _CheckingWire implements WatchWire {
+  final started = Completer<void>();
+  final checked = Completer<void>();
+  bool closed = false;
+  @override
+  bool get realtime => true;
+  @override
+  Stream<List<int>> get incoming => const Stream.empty();
+  @override
+  Future<void> refresh() {
+    if (!started.isCompleted) started.complete();
+    return checked.future;
+  }
+
+  @override
+  Future<void> send(List<int> bytes, {bool alert = false}) async {
+    fail('No pairing frame is allowed while checking the relay.');
+  }
+
+  @override
+  Future<void> close({bool erase = false}) async => closed = true;
+}
+
 class _Cloud implements BatchSyncProvider {
   final records = <String, List<int>>{};
   bool loseReceipt = false;
+  int alerts = 0;
+  Completer<void>? pendingAlert;
+  bool failAlert = false;
   Completer<Map<String, List<int>>>? pendingRead;
   Completer<void>? pendingWrite;
   @override
   Future<void> writeObject(RemoteObjectRef ref, List<int> bytes) async {
+    if (ref.path.endsWith('/2')) {
+      alerts++;
+      await pendingAlert?.future;
+      if (failAlert) throw StateError('test failure');
+    }
     if (pendingWrite != null) await pendingWrite!.future;
     records[ref.path] = bytes;
     if (loseReceipt && ref.path.endsWith('/1')) {
@@ -65,6 +97,89 @@ class _Cloud implements BatchSyncProvider {
 }
 
 void main() {
+  test(
+    'locking while the relay connects closes the socket and withholds the QR',
+    () async {
+      final preflight = _CheckingWire();
+      final link = WatchLink(
+        side: WatchSide.mac,
+        crypto: TestSigner(),
+        secrets: _Store(),
+        readState: () => {},
+        dispatch: (_) => fail('no operations before pairing'),
+        onRevoked: () {},
+        openWire: (route, side) => preflight,
+      );
+      addTearDown(link.dispose);
+      final pending = link.invite(
+        'vault',
+        relay: 'wss://relay.example.org',
+        relayKey: watchId(32),
+        worker: true,
+      );
+      await preflight.started.future;
+      expect(link.offering, isTrue);
+      expect(link.qr, isNull);
+      link.lock();
+      expect(preflight.closed, isTrue);
+      preflight.checked.complete();
+      await pending;
+      expect(link.offering, isFalse);
+      expect(link.qr, isNull);
+      expect(await link.hasPair(), isFalse);
+    },
+  );
+
+  test('only a new official invitation can issue tickets and a lock invalidates it', () async {
+    final pending = Completer<OfficialWatchRoom>();
+    var issued = 0;
+    final link = WatchLink(
+      side: WatchSide.mac,
+      crypto: TestSigner(),
+      secrets: _Store(),
+      readState: () => {},
+      dispatch: (_) => fail('no operations before pairing'),
+      onRevoked: () {},
+      openWire: (_, _) => fail('no late connection after lock'),
+      issueRoom: () {
+        issued++;
+        return pending.future;
+      },
+    );
+    addTearDown(link.dispose);
+    for (final worker in [false, true]) {
+      await expectLater(
+        link.invite(
+          'vault',
+          relay: WatchRoute.officialRelay,
+          relayKey: worker ? watchId(32) : null,
+          worker: worker,
+        ),
+        throwsA(isA<WatchException>()),
+      );
+    }
+    expect(issued, 0);
+    Future<void> invite() =>
+        link.invite('vault', relay: WatchRoute.officialRelay, worker: true);
+    final result = invite();
+    expect(link.offering, isTrue);
+    await expectLater(invite(), throwsA(isA<WatchException>()));
+    expect(issued, 1);
+    expect(link.qr, isNull);
+    link.lock(erase: true);
+    pending.complete(
+      OfficialWatchRoom(
+        room: watchId(24),
+        mac: watchId(32),
+        phone: watchId(32),
+      ),
+    );
+    await result;
+    expect(link.offering, isFalse);
+    expect(link.qr, isNull);
+    expect(await link.hasPair(), isFalse);
+  });
+
   late _Cloud cloud;
   late TestSigner signer;
   late _Store macStore;
@@ -73,6 +188,7 @@ void main() {
   late List<WatchAction> dispatched;
   late bool revoked;
   late String status;
+  String? review;
 
   setUp(() {
     cloud = _Cloud();
@@ -81,13 +197,17 @@ void main() {
     dispatched = [];
     revoked = false;
     status = 'idle';
+    review = null;
     now = DateTime.utc(2026, 12, 29);
     WatchLink build(WatchSide side) => WatchLink(
       side: side,
       crypto: signer,
       secrets: side == WatchSide.mac ? macStore : InMemorySecretStore(),
       clock: () => now,
-      readState: () => {'status': status},
+      readState: () => {
+        'status': status,
+        if (review != null) 'review': {'id': review},
+      },
       onRevoked: () => revoked = true,
       dispatch: (intent) {
         if (intent.action == WatchAction.manual) {
@@ -162,6 +282,103 @@ void main() {
     expect(seen, [
       [2],
     ]);
+  });
+
+  test('a notification test uses only a random signal and does not hold up an approval', () async {
+    final route = WatchRoute(room: watchId(24));
+    final wire = CloudWatchWire(route, WatchSide.mac, cloud);
+    final phone = CloudWatchWire(route, WatchSide.phone, cloud);
+    expect(phone.alerts, isNull);
+    final gate = cloud.pendingAlert = Completer<void>();
+    final pending = wire.alerts!.test();
+    expect(wire.alerts!.canTest, isFalse);
+    await expectLater(wire.alerts!.test(), throwsA(isA<WatchException>()));
+    await wire.send([1, 2, 3], alert: true);
+    await wire.send([4, 5, 6], alert: true);
+    expect(cloud.records, {
+      watchPath(route, 0): [4, 5, 6],
+    });
+    expect(cloud.alerts, 1);
+    gate.complete();
+    await pending;
+    await Future<void>.delayed(Duration.zero);
+    expect(cloud.alerts, 2);
+    expect(cloud.records[watchPath(route, 2)], hasLength(24));
+    expect(wire.alerts!.canTest, isFalse);
+    expect(wire.alerts!.delayed, isFalse);
+    await wire.close(erase: true);
+    await phone.close();
+    expect(cloud.records, isEmpty);
+  });
+
+  test(
+    'a failed notification can recover and unpair cancels the queued signal',
+    () async {
+      final wire = CloudWatchWire(
+        WatchRoute(room: watchId(24)),
+        WatchSide.mac,
+        cloud,
+      );
+      cloud.failAlert = true;
+      await expectLater(wire.alerts!.test(), throwsA(isA<WatchException>()));
+      expect(wire.alerts!.delayed, isTrue);
+      cloud.failAlert = false;
+      await wire.send([1], alert: true);
+      await Future<void>.delayed(Duration.zero);
+      expect(wire.alerts!.delayed, isFalse);
+      final gate = cloud.pendingAlert = Completer<void>();
+      await wire.send([2], alert: true);
+      await wire.send([3], alert: true);
+      expect(cloud.alerts, 3);
+      final closing = wire.close(erase: true);
+      gate.complete();
+      await closing;
+      expect(cloud.alerts, 3);
+      expect(cloud.records, isEmpty);
+    },
+  );
+
+  test('a missed push is recovered by a fresh query and reminders target only the pending review', () async {
+    await connect();
+    phone.lock();
+    now = now.add(const Duration(seconds: 46));
+    mac.tick(push: true);
+    await Future<void>.delayed(Duration.zero);
+    review = 'pending';
+    mac.publish(alert: true);
+    await mac.flush();
+    expect(cloud.alerts, 1);
+    cloud.records.remove('watch/${mac.room}/2');
+    mac.remind('done');
+    await mac.flush();
+    expect(cloud.alerts, 1);
+    mac.remind('pending');
+    await mac.flush();
+    expect(cloud.alerts, 2);
+    cloud.records.remove('watch/${mac.room}/2');
+    await phone.unlock();
+    await Future<void>.delayed(const Duration(milliseconds: 70));
+    expect(phone.remote, isNull);
+    // An offline, idle Mac would normally poll at 20s. With a pending
+    // approval it sees this foreground query on the next 2s poll.
+    now = now.add(const Duration(seconds: 2));
+    mac.tick();
+    await pump();
+    phone.tick(push: true);
+    await pump();
+    expect(phone.currentStatus, isTrue);
+    expect(watchJson(phone.remote!['review'])['id'], 'pending');
+    expect(dispatched, isEmpty);
+    mac.remind('pending');
+    await mac.flush();
+    expect(cloud.alerts, 2);
+    phone.lock();
+    now = now.add(const Duration(seconds: 46));
+    mac.remind('pending');
+    review = null;
+    await mac.flush();
+    expect(cloud.alerts, 2);
+    expect(dispatched, isEmpty);
   });
 
   test('a blocked write cannot build an unbounded backlog', () async {

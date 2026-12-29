@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:serlink/core/ids/entity_id.dart';
 import 'package:serlink/features/hosts/application/host_repository.dart';
@@ -24,7 +23,6 @@ import 'package:serlink/features/watch/application/watch_tunnel.dart';
 import 'package:serlink/features/watch/data/watch_connection.dart';
 import 'package:serlink/features/watch/data/watch_ledger.dart';
 import 'package:serlink/features/watch/data/watch_planner.dart';
-import 'package:serlink/features/watch/data/watch_platform.dart';
 import 'package:serlink/features/watch/domain/watch_plan.dart';
 import 'package:serlink/features/watch/domain/watch_protocol.dart';
 import 'package:serlink/platform/flutter_secure_storage_secret_store.dart';
@@ -33,35 +31,6 @@ import '../../../cli/serlink_watch_relay.dart';
 import 'watch_fixtures.dart';
 import 'watch_live_fixtures.dart';
 import 'watch_tls_fixture.dart';
-
-class _Device extends WatchPlatform {
-  final signer = TestSigner();
-  @override
-  void listen(Future<void> Function(MethodCall)? handler) {}
-  @override
-  Future<bool> ready() async => false;
-  @override
-  Future<void> viewing(bool value) async {}
-  @override
-  Future<void> active(bool value) async {}
-  @override
-  Future<({Uint8List publicKey, Uint8List handle})> generate() =>
-      signer.generate();
-  @override
-  Future<Uint8List> sign(Uint8List key, Uint8List message, String reason) =>
-      signer.sign(key, message, reason);
-  @override
-  Future<bool> verify(Uint8List key, Uint8List message, Uint8List signature) =>
-      signer.verify(key, message, signature);
-}
-
-class _LocalTrust extends HttpOverrides {
-  _LocalTrust(this.trust);
-  final SecurityContext trust;
-  @override
-  HttpClient createHttpClient(SecurityContext? context) =>
-      super.createHttpClient(trust);
-}
 
 class _Adviser implements WatchPlanner {
   @override
@@ -294,7 +263,7 @@ void main() {
             final secrets = InMemorySecretStore();
             final result = WatchController(
               side: side,
-              platform: _Device(),
+              platform: SigningWatchDevice(),
               secrets: secrets,
               guard: CommandDecisionGuard(
                 secrets: secrets,
@@ -395,7 +364,7 @@ void main() {
           expect(await mobile.link.hasPair(), isFalse);
           expect(await mac.mcpAllowed(host.id), isFalse);
           expect(vault.state, VaultState.locked);
-        }, _LocalTrust(trust));
+        }, WatchLocalTrust(trust));
       }, skip: root == null || !File('/usr/bin/openssl').existsSync());
 
       for (final separate in [false, true]) {

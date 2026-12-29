@@ -3,13 +3,14 @@ part of 'watch_screen.dart';
 class _Choice extends StatelessWidget {
   const _Choice({
     required this.title,
-    required this.description,
+    this.description,
     required this.selected,
     required this.onTap,
     this.icon,
     super.key,
   });
-  final String title, description;
+  final String title;
+  final String? description;
   final bool selected;
   final VoidCallback onTap;
   final IconData? icon;
@@ -33,7 +34,9 @@ class _Choice extends StatelessWidget {
           onTap: onTap,
           padding: const EdgeInsets.all(14),
           child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: description == null
+                ? CrossAxisAlignment.center
+                : CrossAxisAlignment.start,
             children: [
               if (icon != null) ...[
                 Icon(
@@ -47,7 +50,10 @@ class _Choice extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   spacing: 6,
-                  children: [_Heading(title), _Hint(description)],
+                  children: [
+                    _Heading(title),
+                    if (description case final detail?) _Hint(detail),
+                  ],
                 ),
               ),
               const SizedBox(width: 12),

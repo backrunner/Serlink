@@ -20,6 +20,8 @@ class WatchPlatform implements WatchSigner {
       _channel.invokeMethod<void>('viewing', value);
   Future<void> active(bool value) =>
       _channel.invokeMethod<void>('active', value);
+  Future<bool> openNotificationSettings() async =>
+      await _channel.invokeMethod<bool>('openNotificationSettings') ?? false;
   Future<String> alertStatus(String room) async =>
       await _channel.invokeMethod<String>('alertStatus', {'room': room}) ??
       'off';

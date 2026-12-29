@@ -33,10 +33,13 @@ class AgentAccessPrompt {
   final bool rememberClient;
 }
 
+/// For the activity record only. Closing the mirror never grants a command.
+enum ReviewClosure { cancelled, approvedOnMac, deniedOnMac, timedOut }
+
 /// A second view of the active dialog. It cannot grant a longer-lived scope.
 abstract interface class RemoteCommandReview {
   Future<bool> get answer;
-  void withdraw();
+  void withdraw({ReviewClosure reason = ReviewClosure.cancelled});
 }
 
 typedef CommandReviewMirror = RemoteCommandReview? Function(

@@ -35,6 +35,17 @@ class WatchReceipt {
   final WatchOutcome outcome;
   final int? exit;
 
+  // A decision is distinct from the eventual result of executing a job.
+  // These combinations also recognize approval receipts from older Macs.
+  bool get isApproval =>
+      (run == WatchRun.mcp ||
+          run == WatchRun.proposal ||
+          run == WatchRun.repair) &&
+      (outcome == WatchOutcome.approved ||
+          outcome == WatchOutcome.declined ||
+          outcome == WatchOutcome.expired ||
+          outcome == WatchOutcome.stopped);
+
   WatchJson toJson() => {
     'id': id,
     'at': at,
@@ -56,6 +67,8 @@ class WatchReceipt {
 /// command, model text, credential, objective or terminal output fields.
 class WatchLedger {
   WatchLedger(this._secrets);
+  static const historyLimit = 24;
+  static const approvalLimit = 8;
   final SecretStore _secrets;
   SecretRef? _ref;
   Future<void> _tail = Future.value();
@@ -83,7 +96,9 @@ class WatchLedger {
       if (_ref != key) return;
       if (raw != null) {
         final stored = jsonDecode(utf8.decode(raw)) as List;
-        _rows = [for (final row in stored.take(24)) _restore(watchJson(row))];
+        _rows = [
+          for (final row in stored.take(historyLimit)) _restore(watchJson(row)),
+        ];
       }
       _ready = true;
     } on Object {
@@ -106,7 +121,17 @@ class WatchLedger {
     final ref = ready ? _ref : null;
     final operation = _tail.then((_) async {
       if (ref == null || _ref != ref) throw const WatchException('ledger');
-      final rows = [item, ..._rows.where((e) => e.id != item.id).take(23)];
+      final rows = [item, ..._rows.where((e) => e.id != item.id)];
+      if (rows.length > historyLimit) {
+        // Keep recent decisions through unattended periods with many checks,
+        // without growing the Keychain item or changing its wire format.
+        if (rows.last.isApproval &&
+            rows.where((r) => r.isApproval).length <= approvalLimit) {
+          rows.removeAt(rows.lastIndexWhere((r) => !r.isApproval));
+        } else {
+          rows.removeLast();
+        }
+      }
       try {
         final encoded = utf8.encode(jsonEncode(rows));
         await _secrets.write(ref, encoded);

@@ -8,6 +8,7 @@ import '../../mcp/application/command_decision_guard.dart';
 import '../../sync/data/cloudkit_sync_provider.dart';
 import '../data/watch_connection.dart';
 import '../data/watch_ledger.dart';
+import '../data/watch_official_relay.dart';
 import '../data/watch_pauses.dart';
 import '../data/watch_planner.dart';
 import '../data/watch_platform.dart';
@@ -26,6 +27,7 @@ class WatchController extends ChangeNotifier with WidgetsBindingObserver {
     required void Function(HostId) pauseMcp,
     required void Function(HostId) resumeMcp,
     WatchWireFactory openWire = openWatchWire,
+    WatchRoomIssuer issueRoom = requestOfficialWatchRoom,
     WatchPlanner? planner,
     Future<bool> Function()? cloudAvailable,
   }) : _secrets = secrets,
@@ -38,6 +40,7 @@ class WatchController extends ChangeNotifier with WidgetsBindingObserver {
         planner: planner ?? CodexWatchPlanner(),
         openTunnel: (id) => link.openTunnel(id),
         changed: _changed,
+        remind: (id) => link.remind(id),
         canEnroll: () => unlocked && !_disposed && _pausesReady,
         persistPause: (host, paused) => _pauses!.change(host, paused),
         pauseMcp: pauseMcp,
@@ -48,10 +51,11 @@ class WatchController extends ChangeNotifier with WidgetsBindingObserver {
       side: side,
       crypto: platform,
       secrets: secrets,
-      readState: () => _engine!.snapshot(),
+      readState: _macStatus,
       dispatch: (intent) => _engine!.handle(intent.action, intent.arguments),
       onRevoked: _revoked,
       openWire: openWire,
+      issueRoom: issueRoom,
     );
     link.addListener(_update);
     platform.listen((call) async {
@@ -96,10 +100,24 @@ class WatchController extends ChangeNotifier with WidgetsBindingObserver {
   String? error;
   VoidCallback? _openView;
   bool _visible = false;
+  bool _approvals = false;
+  bool get approvals => phone && _approvals;
+
+  void showApprovals(bool value) {
+    if (!phone || _disposed) return;
+    _approvals = value;
+    if (!visible) return;
+    if (value && !_background && link.paired) link.checkStatus();
+    _emit();
+  }
+
   bool get visible => _visible;
   set visible(bool value) {
     if (_visible == value) return;
     _visible = value;
+    // A manual open can win the race with the post-frame notification tap.
+    if (value) _openRequested = false;
+    if (!value) _approvals = false;
     if (phone) unawaited(platform.viewing(value).catchError((Object _) {}));
   }
 
@@ -118,7 +136,11 @@ class WatchController extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void _open() {
-    if (_disposed || !phone || visible) return;
+    if (_disposed || !phone) return;
+    if (visible) {
+      showApprovals(true);
+      return;
+    }
     _openRequested = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!_openRequested || _disposed || visible || _openView == null) return;
@@ -126,6 +148,17 @@ class WatchController extends ChangeNotifier with WidgetsBindingObserver {
       _openView!();
     });
     WidgetsBinding.instance.scheduleFrame();
+  }
+
+  WatchJson _macStatus() {
+    final engine = _engine!;
+    final state = engine.snapshot();
+    // During Keychain restore a missing history is not an empty history.
+    if (!engine.ledger.ready) {
+      state.remove('log');
+      if (error == 'ledger') state['error'] = 'ledger';
+    }
+    return state;
   }
 
   void _changed({bool alert = false, bool reset = false}) {
@@ -146,7 +179,7 @@ class WatchController extends ChangeNotifier with WidgetsBindingObserver {
 
   void _update() {
     if (link.paired) {
-      _cloudRoom = link.realtime ? null : link.room;
+      _cloudRoom = link.alertRoom;
       stored = true;
       if (!phone && _bound != link.room) unawaited(restoreLedger());
     } else if (link.error == 'pair') {
@@ -170,6 +203,7 @@ class WatchController extends ChangeNotifier with WidgetsBindingObserver {
     } on Object {
       if (_disposed || _bound != room) return;
       error = 'ledger';
+      link.publish();
       _emit();
     }
   }
@@ -251,7 +285,7 @@ class WatchController extends ChangeNotifier with WidgetsBindingObserver {
       return;
     }
     if (!_unlocked) {
-      if (link.pairing) link.lock(erase: true);
+      _cancelInvitation();
       _engine!.vaultLocked();
     }
     if (partition != null && old != partition) {
@@ -260,10 +294,17 @@ class WatchController extends ChangeNotifier with WidgetsBindingObserver {
     _emit();
   }
 
+  void _cancelInvitation() {
+    // A CloudKit availability check can complete after a lock and quick
+    // unlock, before the link has even begun the relay preflight.
+    if (!loading && !link.paired) _revision++;
+    if (link.offering) link.lock(erase: true);
+  }
+
   void locked() {
     _unlocked = false;
     if (!phone) {
-      if (link.pairing) link.lock(erase: true);
+      _cancelInvitation();
       _engine!.vaultLocked();
     }
     _emit();
@@ -299,18 +340,33 @@ class WatchController extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
-  Future<void> invite({String? relay, String? relayKey}) async {
+  Future<void> invite({
+    String? relay,
+    String? relayKey,
+    bool worker = false,
+    bool relayAlerts = false,
+  }) async {
     final revision = _revision;
     if (phone || !unlocked || !visible || stored || loading || link.revoking) {
       throw const WatchException('scope');
     }
-    if (relay == null && !await _cloudAvailable()) {
+    if ((relay == null || relayAlerts) &&
+        !await _cloudAvailable().timeout(
+          const Duration(seconds: 10),
+          onTimeout: () => false,
+        )) {
       throw const WatchException('cloud');
     }
     if (revision != _revision || !visible || !unlocked) {
       throw const WatchException('stale');
     }
-    await link.invite(_partition!, relay: relay, relayKey: relayKey);
+    await link.invite(
+      _partition!,
+      relay: relay,
+      relayKey: relayKey,
+      worker: worker,
+      relayAlerts: relayAlerts,
+    );
     if ((!unlocked || !visible) && link.pairing) link.lock(erase: true);
   }
 
@@ -326,6 +382,35 @@ class WatchController extends ChangeNotifier with WidgetsBindingObserver {
       throw const WatchException('stale');
     }
     await link.join(invitation, reason);
+  }
+
+  Future<void> testAlerts() async {
+    if (phone || !visible || !unlocked || _disposed || !link.paired) {
+      throw const WatchException('scope');
+    }
+    await link.testAlerts();
+  }
+
+  Future<bool> changeAlerts(
+    String room, {
+    required bool enabled,
+    required String body,
+  }) async {
+    if (!phone ||
+        !visible ||
+        _background ||
+        _disposed ||
+        room != link.alertRoom) {
+      throw const WatchException('scope');
+    }
+    final saved = await platform.alerts(room, enabled: enabled, body: body);
+    // The permission prompt can outlive the route. A locked phone keeps its
+    // subscription. An old approval must not resubscribe a revoked pairing.
+    if (enabled && saved && _cloudRoom != room) {
+      await platform.alerts(room, enabled: false);
+      return false;
+    }
+    return saved;
   }
 
   Future<void> request(
@@ -358,7 +443,7 @@ class WatchController extends ChangeNotifier with WidgetsBindingObserver {
       if (_resets == 1) {
         // Invalidate a pending invitation without abandoning a pair lookup.
         if (!loading) _revision++;
-        if (link.pairing) link.lock(erase: true);
+        if (link.offering) link.lock(erase: true);
         _engine!.stop(outcome: WatchOutcome.changed);
         _emit();
       }

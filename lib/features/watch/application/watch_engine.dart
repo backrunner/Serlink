@@ -15,24 +15,64 @@ import 'watch_terminal.dart';
 import 'watch_tunnel.dart';
 
 class _Review implements RemoteCommandReview {
-  _Review(this.data, this.onWithdraw, this.validate, Duration lifetime) {
-    _timer = Timer(lifetime, withdraw);
+  _Review(
+    this.data,
+    this.onFinish,
+    this.validate,
+    this.expired,
+    this.lifetime,
+  ) {
+    _timer = Timer(lifetime, () => withdraw(reason: ReviewClosure.timedOut));
   }
 
   final WatchJson data;
-  final void Function(_Review) onWithdraw;
+  final void Function(_Review, WatchOutcome) onFinish;
   final void Function() validate;
+  final bool Function() expired;
+  final Duration lifetime;
   final _decision = Completer<bool>();
   late final Timer _timer;
+  bool _reminded = false;
+  bool timedOut = false;
+
   @override
   Future<bool> get answer => _decision.future;
-  @override
-  void withdraw() => decide(false);
 
-  void decide(bool allow) {
+  // One reminder for a request with enough time to act. The normal MCP
+  // minute includes the time already spent queuing and opening its dialog.
+  bool takeReminder(DateTime now) {
+    if (_reminded || _decision.isCompleted || lifetime.inSeconds < 45) {
+      return false;
+    }
+    final left = (data['deadline'] as int) - now.millisecondsSinceEpoch;
+    if (left > 30000 || left < 10000) return false;
+    _reminded = true;
+    return true;
+  }
+
+  @override
+  void withdraw({ReviewClosure reason = ReviewClosure.cancelled}) {
+    if (_decision.isCompleted) return;
+    final outcome = switch (reason) {
+      ReviewClosure.approvedOnMac => WatchOutcome.approved,
+      ReviewClosure.deniedOnMac => WatchOutcome.declined,
+      ReviewClosure.timedOut => WatchOutcome.expired,
+      ReviewClosure.cancelled =>
+        expired() ? WatchOutcome.expired : WatchOutcome.stopped,
+    };
+    // A dialog outcome is metadata only. Withdrawal always closes the
+    // remote answer as false, including when the Mac approved locally.
+    _finish(false, outcome);
+  }
+
+  void decide(bool allow) =>
+      _finish(allow, allow ? WatchOutcome.approved : WatchOutcome.declined);
+
+  void _finish(bool allow, WatchOutcome outcome) {
     if (_decision.isCompleted) return;
     _timer.cancel();
-    onWithdraw(this);
+    timedOut = outcome == WatchOutcome.expired;
+    onFinish(this, outcome);
     _decision.complete(allow);
   }
 }
@@ -53,6 +93,7 @@ class WatchEngine {
     required this.resumeMcp,
     this.persistPause,
     this.openTunnel,
+    this.remind,
     DateTime Function()? clock,
     CommandRiskPolicy? risk,
   }) : _now = clock ?? DateTime.now,
@@ -65,6 +106,7 @@ class WatchEngine {
   final CommandDecisionGuard guard;
   final WatchPlanner planner;
   final WatchChanged changed;
+  final void Function(String reviewId)? remind;
   final bool Function() canEnroll;
   final void Function(HostId) pauseMcp, resumeMcp;
   final Future<void> Function(HostId host, bool paused)? persistPause;
@@ -295,6 +337,9 @@ class WatchEngine {
         review.validate();
       } on Object {
         review.withdraw();
+      }
+      if (review.takeReminder(_now())) {
+        remind?.call(review.data['id'] as String);
       }
     }
     if (_active &&
@@ -631,7 +676,6 @@ class WatchEngine {
             throw const McpApprovalException('request_cancelled');
           }
         };
-        _record(WatchRun.mcp, WatchOutcome.approved);
       }),
     );
     return review;
@@ -669,24 +713,29 @@ class WatchEngine {
       binding,
       data,
     ]);
+    final lifetime = until.difference(start);
+    bool expired() => !_now().isBefore(until) || elapsed.elapsed >= lifetime;
     final review = _Review(
       data,
-      (review) {
+      (review, outcome) {
         if (identical(_review, review)) {
           _review = null;
+          _record(switch (source) {
+            'mcp' => WatchRun.mcp,
+            'codex' => WatchRun.proposal,
+            _ => WatchRun.repair,
+          }, outcome);
           _notify();
         }
       },
       () {
-        if (!armed ||
-            _expired ||
-            !_now().isBefore(until) ||
-            elapsed.elapsed >= remaining) {
+        if (!armed || _expired || expired()) {
           throw const WatchException('stale');
         }
         check();
       },
-      until.difference(start),
+      expired,
+      lifetime,
     );
     _review = review;
     _notify(alert: true);
@@ -722,13 +771,13 @@ class WatchEngine {
           _halted = true;
           _next = null;
         }
-        if (_error != 'unknown') {
+        if (_error != 'unknown' &&
+            _error != 'declined' &&
+            _error != 'expired') {
           _record(
             WatchRun.shift,
             _error == 'blocked'
                 ? WatchOutcome.blocked
-                : _error == 'declined'
-                ? WatchOutcome.declined
                 : WatchOutcome.unavailable,
           );
         }
@@ -859,12 +908,10 @@ class WatchEngine {
         if (source == 'codex') 'reason': _summary,
       },
     );
-    if (!await review.answer) throw const WatchException('declined');
+    if (!await review.answer) {
+      throw WatchException(review.timedOut ? 'expired' : 'declined');
+    }
     review.validate();
-    _record(
-      source == 'codex' ? WatchRun.proposal : WatchRun.repair,
-      WatchOutcome.approved,
-    );
     return review;
   }
 

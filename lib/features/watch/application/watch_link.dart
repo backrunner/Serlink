@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 
 import '../../../platform/secret_store.dart';
+import '../data/watch_official_relay.dart';
 import '../data/watch_wire.dart';
 import '../domain/watch_protocol.dart';
 import 'watch_tunnel.dart';
@@ -19,6 +20,7 @@ class WatchLink extends ChangeNotifier {
     required this.dispatch,
     required this.onRevoked,
     this.openWire = openWatchWire,
+    this.issueRoom = requestOfficialWatchRoom,
     DateTime Function()? clock,
   }) : _now = clock ?? DateTime.now;
 
@@ -26,6 +28,7 @@ class WatchLink extends ChangeNotifier {
   final WatchSigner crypto;
   final SecretStore secrets;
   final WatchWireFactory openWire;
+  final WatchRoomIssuer issueRoom;
   final WatchJson Function() readState;
   final void Function(WatchIntent intent) dispatch;
   final VoidCallback onRevoked;
@@ -49,6 +52,9 @@ class WatchLink extends ChangeNotifier {
       : SecretProtection.biometricCurrentSet;
   int _revision = 0;
   WatchOffer? _offer;
+  WatchWire? _checking;
+  bool _offering = false;
+  bool get offering => _offering || pairing;
   WatchCandidate? _candidate;
   WatchInvitation? _invitation;
   WatchPair? _pair;
@@ -66,6 +72,12 @@ class WatchLink extends ChangeNotifier {
   Completer<void>? _flushed;
   bool _changed = false;
   bool _notifyPhone = false;
+  String? _reminder;
+  bool _checkingStatus = false;
+  bool _hasReview = false;
+  DateTime? _lastCheck;
+  Object? _stateSocket;
+  Object? _probeSocket;
   Future<void> _storage = Future.value();
   int _inflight = 0;
   String? _echo;
@@ -90,9 +102,71 @@ class WatchLink extends ChangeNotifier {
   bool get waiting => _waiting != null;
   bool get signing => waiting && _waitingSince == null;
   bool get realtime => _wire?.realtime ?? false;
+  WatchAlerts? get _alerts => switch (_wire) {
+    WatchAlertWire(:final alerts) => alerts,
+    _ => null,
+  };
+
+  bool get alertDelayed {
+    if (side == WatchSide.phone) return _remote?['alertDelayed'] == true;
+    return _alerts?.delayed ?? false;
+  }
+
+  bool get canTestAlerts =>
+      paired && side == WatchSide.mac && _alerts?.canTest == true;
+
+  Future<void> testAlerts() async {
+    if (!canTestAlerts || readState()['review'] != null) {
+      throw const WatchException('busy');
+    }
+    final pair = _pair;
+    try {
+      await _alerts!.test();
+    } finally {
+      if (pair == _pair) {
+        publish();
+        _emit();
+      }
+    }
+  }
+
+  bool get checkingStatus => _checkingStatus;
+  bool get currentStatus => online && !checkingStatus && _error != 'offline';
+
+  // Wait for a reply to a live challenge. A cached state or an old push
+  // is never evidence that the approval list is empty.
+  void checkStatus() {
+    if (side != WatchSide.phone || !paired || waiting) return;
+    final now = _now();
+    if (_lastCheck != null &&
+        watchFresh(
+          _lastCheck!.millisecondsSinceEpoch,
+          now,
+          const Duration(seconds: 2),
+        )) {
+      return;
+    }
+    _lastCheck = now;
+    // An unanswered heartbeat may predate this user-initiated check.
+    // Further retries can keep using the new challenge on a slow network.
+    if (!_checkingStatus) _probe = null;
+    _checkingStatus = true;
+    _lastPing = null;
+    tick(push: true, probe: true);
+    _emit();
+  }
+
+  bool get _sameSocket {
+    final wire = _wire;
+    return side != WatchSide.phone ||
+        wire is! LiveWatchWire ||
+        _stateSocket != null && identical(_stateSocket, wire.connection);
+  }
+
   DateTime? get lastSeen => _lastSeen;
   bool get online =>
       paired &&
+      _sameSocket &&
       _lastSeen != null &&
       watchFresh(
         _lastSeen!.millisecondsSinceEpoch,
@@ -103,7 +177,11 @@ class WatchLink extends ChangeNotifier {
   String? get qr => _offer?.invitation.qr;
   String? get comparison => _candidate?.code;
   String? get room => _pair?.route.room;
-  String? get relay => (_pair?.route ?? _invitation?.route)?.relay;
+  String? get alertRoom => _pair?.route.alertRoom;
+  WatchRoute? get _route => _pair?.route ?? _invitation?.route;
+  bool get worker => _route?.worker ?? false;
+  bool get official => _route?.official ?? false;
+  String? get relay => _route?.relay;
   DateTime? get invitationEnd => _invitation == null
       ? null
       : DateTime.fromMillisecondsSinceEpoch(_invitation!.issued)
@@ -138,33 +216,93 @@ class WatchLink extends ChangeNotifier {
     String partition, {
     String? relay,
     String? relayKey,
+    bool worker = false,
+    bool relayAlerts = false,
   }) async {
     if (side != WatchSide.mac ||
         partition.isEmpty ||
         _revoking ||
         paired ||
-        pairing ||
+        offering ||
         _disposed) {
       throw const WatchException('pair');
     }
     final revision = ++_revision;
-    final room = watchId(24);
-    final route = WatchRoute(
-      room: room,
-      relay: relay,
-      ticket: relay == null
-          ? null
-          : await WatchRoute.ticketFor(relayKey ?? '', room),
-    );
-    final offer = await WatchOffer.create(route, _now());
-    if (revision != _revision) {
-      offer.close();
-      return;
+    _offering = true;
+    try {
+      final String room;
+      String? macTicket, phoneTicket;
+      if (relay == WatchRoute.officialRelay) {
+        if (!worker || relayKey != null) throw const WatchException('relay');
+        final issued = await issueRoom();
+        if (revision != _revision) return;
+        room = issued.room;
+        macTicket = issued.mac;
+        phoneTicket = issued.phone;
+      } else {
+        room = watchId(24);
+        if (relay != null) {
+          macTicket = await WatchRoute.ticketFor(
+            relayKey ?? '',
+            room,
+            workerSide: worker ? WatchSide.mac : null,
+          );
+          if (worker) {
+            phoneTicket = await WatchRoute.ticketFor(
+              relayKey ?? '',
+              room,
+              workerSide: WatchSide.phone,
+            );
+          }
+        }
+      }
+      final route = WatchRoute(
+        room: room,
+        relay: relay,
+        worker: worker,
+        relayAlertRoom: relayAlerts ? watchId(24) : null,
+        ticket: macTicket,
+      );
+      if (revision != _revision) return;
+      // Never show a code until the actual endpoint accepts this room.
+      // Keep that socket so a probe cannot block the real connection.
+      if (!route.cloud) {
+        final wire = _checking = openWire(route, side);
+        try {
+          await wire.refresh().timeout(const Duration(seconds: 12));
+          if (wire is LiveWatchWire && wire.connection == null) {
+            throw const WatchException('relay');
+          }
+        } on Object {
+          if (revision != _revision) return;
+          throw WatchException(
+            route.official ? 'officialRelay' : 'relayConnect',
+          );
+        }
+      }
+      if (revision != _revision) return;
+      final offer = await WatchOffer.create(
+        route,
+        _now(),
+        phoneTicket: phoneTicket,
+      );
+      if (revision != _revision) {
+        offer.close();
+        return;
+      }
+      _partition = partition;
+      _offer = offer;
+      _invitation = offer.invitation;
+      final checked = _checking;
+      _checking = null;
+      _connect(route, checked: checked);
+    } finally {
+      if (revision == _revision) {
+        _offering = false;
+        unawaited(_checking?.close().catchError((Object _) {}));
+        _checking = null;
+      }
     }
-    _partition = partition;
-    _offer = offer;
-    _invitation = offer.invitation;
-    _connect(route);
   }
 
   Future<void> join(WatchInvitation invitation, String reason) async {
@@ -241,9 +379,9 @@ class WatchLink extends ChangeNotifier {
     _emit();
   }
 
-  void _connect(WatchRoute route) {
+  void _connect(WatchRoute route, {WatchWire? checked}) {
     _error = null;
-    final wire = openWire(route, side);
+    final wire = checked ?? openWire(route, side);
     _wire = wire;
     _listener = wire.incoming.listen((frame) {
       if (!identical(_wire, wire) ||
@@ -258,7 +396,11 @@ class WatchLink extends ChangeNotifier {
       }
       _inflight++;
       unawaited(
-        _receive(frame, _revision)
+        _receive(
+              frame,
+              _revision,
+              wire is LiveWatchWire ? wire.connection : null,
+            )
             .catchError((Object _) {
               // Invalid or stale traffic is not a user decision. Never surface
               // peer-controlled error text or abort the local approval dialog.
@@ -288,8 +430,10 @@ class WatchLink extends ChangeNotifier {
           now,
           Duration(seconds: seconds),
         );
-    if (push ||
-        due(_lastPoll, side == WatchSide.mac && !online && paired ? 20 : 2)) {
+    // A locked phone can miss the wake entirely. Poll the return slot
+    // promptly while its user still has time to review a live request.
+    final idleMac = side == WatchSide.mac && !online && paired && !_hasReview;
+    if (push || due(_lastPoll, idleMac ? 20 : 2)) {
       _lastPoll = now;
       unawaited(
         wire.refresh().timeout(const Duration(seconds: 12)).catchError((
@@ -306,10 +450,17 @@ class WatchLink extends ChangeNotifier {
       _error = 'unknown';
       _emit();
     }
+    final socket = wire is LiveWatchWire ? wire.connection : null;
+    final reconnected =
+        socket != null &&
+        !identical(socket, _stateSocket) &&
+        !identical(socket, _probeSocket);
     if (side == WatchSide.phone &&
         !waiting &&
         !_saving &&
-        (due(_lastPing, online ? 15 : 5) || probe && due(_lastPing, 2))) {
+        (reconnected ||
+            due(_lastPing, _checkingStatus || !online ? 5 : 15) ||
+            probe && due(_lastPing, 2))) {
       _lastPing = now;
       unawaited(
         _ping(wire).catchError((Object _) {
@@ -324,19 +475,35 @@ class WatchLink extends ChangeNotifier {
     if (_candidate case final candidate?) {
       await wire.send([0, ...utf8.encode(jsonEncode(candidate.join))]);
     } else if (_pair case final pair?) {
+      // Only a reply to a challenge sent on this connection can establish
+      // its status. The relay may deliver an old frame after reconnecting.
+      Object? socket;
+      if (wire is LiveWatchWire) {
+        await wire.refresh();
+        if (!identical(_wire, wire) || waiting) return;
+        socket = wire.connection;
+        if (socket == null) throw const WatchException('offline');
+        if (!identical(socket, _probeSocket)) _probe = null;
+        _probeSocket = socket;
+      }
       // Reuse the challenge until answered. A slow CloudKit round-trip
       // must not make the expected answer obsolete every five seconds.
-      _probe ??= watchId();
+      final nonce = _probe ??= watchId();
       final frame = await pair.seal({
         'type': 'ping',
-        'nonce': _probe,
+        'nonce': nonce,
         'issued': _now().millisecondsSinceEpoch,
       });
-      if (identical(_wire, wire) && !waiting) await wire.send([1, ...frame]);
+      if (!identical(_wire, wire) || waiting || _probe != nonce) return;
+      if (wire is LiveWatchWire) {
+        wire.sendLive(socket!, [1, ...frame]);
+      } else {
+        await wire.send([1, ...frame]);
+      }
     }
   }
 
-  Future<void> _receive(List<int> frame, int revision) async {
+  Future<void> _receive(List<int> frame, int revision, Object? socket) async {
     if (frame.first == 0 && side == WatchSide.mac && frame.length <= 1024) {
       if (paired) {
         // A phone can miss the first welcome, e.g. while reconnecting.
@@ -359,6 +526,11 @@ class WatchLink extends ChangeNotifier {
     final data = await pair.open(frame.sublist(1));
     if (revision != _revision) return;
     if (side == WatchSide.phone) {
+      final wire = _wire;
+      if (wire is LiveWatchWire &&
+          (socket == null || !identical(wire.connection, socket))) {
+        return;
+      }
       if (data['type'] == 'revoked' &&
           _disconnect != null &&
           data['id'] == _disconnect &&
@@ -391,11 +563,17 @@ class WatchLink extends ChangeNotifier {
       }
       final boot = watchString(data['boot']);
       final sequence = watchInt(data['seq']);
-      final answered = _probe != null && data['echo'] == _probe;
-      if (boot != _remoteBoot && !answered) return;
+      final answered =
+          _probe != null &&
+          data['echo'] == _probe &&
+          identical(socket, _probeSocket);
+      if ((boot != _remoteBoot || !_sameSocket) && !answered) return;
       if (boot == _remoteBoot && sequence <= _lastSequence) return;
       if (answered) {
+        _checkingStatus = false;
+        _stateSocket = socket;
         _probe = null;
+        _probeSocket = null;
         _echo = data['echo'] as String;
       } else if (data['echo'] != _echo || _echo == null) {
         return;
@@ -495,7 +673,11 @@ class WatchLink extends ChangeNotifier {
       if (!removed) _error = 'pair';
     } finally {
       pair.close();
-      unawaited(wire.close().catchError((Object _) {}));
+      unawaited(
+        wire
+            .close(erase: removed && pair.route.relayAlertRoom != null)
+            .catchError((Object _) {}),
+      );
       _revoking = false;
       _emit();
     }
@@ -508,7 +690,11 @@ class WatchLink extends ChangeNotifier {
   ) async {
     final pair = _pair;
     final epoch = _remoteEpoch;
-    if (side != WatchSide.phone || pair == null || !online || epoch == null) {
+    if (side != WatchSide.phone ||
+        pair == null ||
+        !online ||
+        !action.interrupts && !currentStatus ||
+        epoch == null) {
       throw const WatchException('offline');
     }
     if (waiting && !action.interrupts) {
@@ -572,6 +758,12 @@ class WatchLink extends ChangeNotifier {
     publish();
   }
 
+  void remind(String id) {
+    if (side != WatchSide.mac || !paired || alertRoom == null || online) return;
+    _reminder = id;
+    publish();
+  }
+
   /// Coalesce output; never publish an old snapshot after a newer one.
   void publish({bool alert = false}) {
     if (side != WatchSide.mac || !paired) return;
@@ -606,9 +798,16 @@ class WatchLink extends ChangeNotifier {
     final wire = _wire;
     if (pair == null || wire == null) return;
     final alert = _notifyPhone;
+    final reminder = _reminder;
+    _reminder = null;
     _notifyPhone = _changed = false;
     _publishing = true;
     try {
+      final status = readState();
+      _hasReview = status['review'] != null;
+      if (!_hasReview && pair.route.relayAlertRoom != null) {
+        _alerts?.discardQueued();
+      }
       final frame = await pair.seal({
         'type': 'state',
         'seq': ++_sequence,
@@ -617,11 +816,22 @@ class WatchLink extends ChangeNotifier {
         'echo': _echo,
         'epoch': _gate.epoch,
         'ack': _ack,
-        'status': readState(),
+        'status': alertDelayed ? {...status, 'alertDelayed': true} : status,
       });
       if (pair != _pair) return;
+      // A relay alert is only a hint to fetch a pending review. Don't wake
+      // a locked phone for a routine status update or a withdrawn prompt.
+      final current = (alert || reminder != null)
+          ? readState()['review'] as WatchJson?
+          : null;
+      final wake =
+          alert && pair.route.cloud ||
+          current != null &&
+              current['id'] == (status['review'] as WatchJson?)?['id'] &&
+              (alert && pair.route.relayAlertRoom != null ||
+                  reminder != null && reminder == current['id'] && !online);
       await wire
-          .send([1, ...frame], alert: alert)
+          .send([1, ...frame], alert: wake)
           .timeout(const Duration(seconds: 15));
     } on Object {
       if (pair == _pair) _fail('offline');
@@ -653,11 +863,18 @@ class WatchLink extends ChangeNotifier {
     _ticker?.cancel();
     _publishTimer?.cancel();
     _publishTimer = null;
-    _notifyPhone = _changed = _saving = false;
+    _notifyPhone = _changed = _saving = _checkingStatus = false;
+    _reminder = null;
+    _stateSocket = _probeSocket = null;
+    _lastCheck = null;
+    _hasReview = false;
     _finishPublish();
     unawaited(_listener?.cancel());
     unawaited(_wire?.close(erase: erase).catchError((Object _) {}));
     _wire = null;
+    _offering = false;
+    unawaited(_checking?.close().catchError((Object _) {}));
+    _checking = null;
     _offer?.close();
     _offer = null;
     _candidate?.pair.close();

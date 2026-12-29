@@ -3526,7 +3526,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsMcpBypassDescription =>
-      'Run commands and scripts automatically; confirm detected system-damaging or remote-lockout operations.';
+      'Run commands and scripts automatically. Serlink blocks detected system credential reads and asks before actions that could damage the system or cut off access.';
 
   @override
   String get settingsMcpBypassUnavailable =>
@@ -3818,8 +3818,65 @@ class AppLocalizationsEn extends AppLocalizations {
       'Pair your iPhone to review commands and start a time-limited watch.';
 
   @override
+  String get watchInbox => 'Watch approvals';
+
+  @override
+  String get watchOverview => 'Overview';
+
+  @override
+  String get watchInboxTab => 'Approvals';
+
+  @override
+  String get watchInboxLocked =>
+      'Authenticate to check pending requests and recent decisions on your Mac. Your iPhone vault can stay locked.';
+
+  @override
+  String get watchInboxWaiting =>
+      'Waiting for a reply from your Mac. Pending requests can’t be confirmed yet.';
+
+  @override
+  String get watchInboxEmpty => 'No pending approvals on your Mac.';
+
+  @override
+  String get watchReviewHistory => 'Recent decisions';
+
+  @override
+  String get watchNoReviews => 'No recent decisions on this pairing.';
+
+  @override
+  String get watchHistoryHint =>
+      'Up to 8 recent results. Commands are omitted. Approval alone doesn’t confirm execution.';
+
+  @override
+  String get watchReviewExpired =>
+      'This request expired and can no longer be approved.';
+
+  @override
+  String get watchReviewDenied => 'Declined';
+
+  @override
+  String get watchReviewClosed => 'Withdrawn';
+
+  @override
+  String get watchTestAlert => 'Send test notification';
+
+  @override
+  String get watchTestSending => 'Sending…';
+
+  @override
+  String get watchTestHint =>
+      'Enable notifications on the paired iPhone, lock its screen and send a test. You can test once a minute.';
+
+  @override
+  String get watchTestSubmitted =>
+      'Test submitted to iCloud. Check your iPhone for delivery. You can retry after one minute.';
+
+  @override
+  String get watchCheckAlerts => 'Check notification settings';
+
+  @override
   String get watchPhoneHint =>
-      'Send tasks, review commands and take control of your Mac’s watch.';
+      'Check approvals, send tasks and take control of your Mac’s watch.';
 
   @override
   String get watchPairPhone => 'Pair an iPhone';
@@ -3850,6 +3907,35 @@ class AppLocalizationsEn extends AppLocalizations {
   String get watchLock => 'Lock watch';
 
   @override
+  String get watchTransport => 'Connection method';
+
+  @override
+  String get watchChangeTransport => 'Change';
+
+  @override
+  String get watchRelayAlertsOff =>
+      'Open Approvals on iPhone to check for requests. Lock screen alerts require the same iCloud account on both devices.';
+
+  @override
+  String get watchOfficial => 'Serlink relay';
+
+  @override
+  String get watchOfficialHint =>
+      'Connect to a live terminal without a relay key. Messages are end-to-end encrypted. The relay can see IP addresses and connection times.';
+
+  @override
+  String get watchOfficialError =>
+      'Could not connect to the Serlink relay. Check the network and device clock, then try again.';
+
+  @override
+  String get watchOfficialBusy =>
+      'The Serlink relay is busy. Wait a minute before requesting another QR code.';
+
+  @override
+  String get watchOfficialOnly =>
+      'Choose Serlink relay to use this address. No relay key is needed.';
+
+  @override
   String get watchCloud => 'Private iCloud';
 
   @override
@@ -3857,11 +3943,58 @@ class AppLocalizationsEn extends AppLocalizations {
       'Use the same iCloud account on both devices. Delivery may take a few seconds. Watch messages are encrypted separately from vault sync.';
 
   @override
-  String get watchRelay => 'Self-hosted relay';
+  String get watchRelay => 'Other WSS relay (v1)';
 
   @override
   String get watchRelayHint =>
-      'Connect over WSS for a live terminal. The phone must stay open to receive updates. The server key is used only to issue this pairing ticket.';
+      'Use an existing Serlink v1 relay for a live terminal. Both devices share one pairing ticket.';
+
+  @override
+  String get watchWorker => 'Self-hosted Cloudflare Worker';
+
+  @override
+  String get watchWorkerHint =>
+      'Deploy a relay in your Cloudflare account for a live terminal. Each device gets its own connection ticket.';
+
+  @override
+  String get watchWorkerGuide => 'Deployment guide';
+
+  @override
+  String get watchRelayTrust =>
+      'Check this address against the one on your Mac. Connect only to a relay you trust.';
+
+  @override
+  String get watchRelayKeyHint =>
+      'Enter the 43-character base64url key on this Mac only. Serlink uses it to issue tickets and does not save it.';
+
+  @override
+  String get watchRelayAlerts => 'Send approval alerts via iCloud';
+
+  @override
+  String get watchRelayAlertHint =>
+      'Both devices need the same iCloud account. The Mac sends only a random signal to iCloud when a review is needed. Enable notifications on iPhone after pairing.';
+
+  @override
+  String get watchRelayForeground =>
+      'Updates appear only while AI Watch is open. To get approval alerts, pair again with iCloud alerts enabled on the Mac.';
+
+  @override
+  String get watchRelayCheck => 'Verify and show QR code';
+
+  @override
+  String get watchRelayConnectError =>
+      'Could not connect to the relay. Check the address, protocol version, key and device clock.';
+
+  @override
+  String get watchReviewAlertBody => 'Open Serlink to check watch approvals.';
+
+  @override
+  String get watchRelayPhoneAlerts =>
+      'Use the same iCloud account as the Mac to receive approval alerts.';
+
+  @override
+  String get watchRelayAlertDelayed =>
+      'The Mac could not send the last alert to iCloud on time. Check its iCloud connection and keep AI Watch open for updates.';
 
   @override
   String get watchRelayAddress => 'Relay address';
@@ -3939,14 +4072,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get watchAlerts => 'Enable notifications';
 
   @override
-  String get watchAlertsOn => 'Notifications enabled';
+  String get watchAlertsOn =>
+      'Notification permission and iCloud subscription are active.';
 
   @override
-  String get watchAlertBody => 'Open AI Watch to check a new update.';
+  String get watchAlertBody =>
+      'Open Serlink to check watch approvals or updates.';
 
   @override
   String get watchAlertHint =>
-      'Alerts contain no commands or host details. Delivery can be delayed. Expired requests are declined.';
+      'Notifications hide hosts and commands. If an alert is missed, open the bell on Hosts to check your Mac. Expired requests can’t be approved.';
 
   @override
   String get watchReady => 'Ready to set up';
@@ -4330,7 +4465,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get watchRelayError =>
-      'Check the WSS address and the 32-byte base64url relay key.';
+      'Enter a WSS or HTTPS origin and a 43-character base64url relay key.';
 
   @override
   String get watchBiometryError =>

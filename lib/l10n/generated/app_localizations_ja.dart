@@ -3335,7 +3335,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get settingsMcpBypassDescription =>
-      'コマンドとスクリプトを自動実行し、システム破損や接続喪失のおそれがある操作を検出した場合のみ確認します。';
+      'コマンドとスクリプトを自動実行します。システム認証情報の読み取りを検出するとブロックし、システムの破損や接続喪失の恐れがある場合は確認を求めます。';
 
   @override
   String get settingsMcpBypassUnavailable => 'コマンド承認設定を読み込みまたは保存できません';
@@ -3613,7 +3613,62 @@ class AppLocalizationsJa extends AppLocalizations {
   String get watchMacHint => 'iPhone をペアリングして、コマンドの承認や時間を限った見守りを設定します。';
 
   @override
-  String get watchPhoneHint => 'Mac に作業を依頼し、コマンドを承認して、必要なときに操作を引き継げます。';
+  String get watchInbox => '見守りの承認';
+
+  @override
+  String get watchOverview => '概要';
+
+  @override
+  String get watchInboxTab => '承認';
+
+  @override
+  String get watchInboxLocked =>
+      '本人確認後に Mac から承認待ちの依頼と最近の結果を取得します。iPhone のボールトはロックしたままで構いません。';
+
+  @override
+  String get watchInboxWaiting => 'Mac の応答を待っています。承認待ちの依頼があるかどうかはまだ確認できません。';
+
+  @override
+  String get watchInboxEmpty => 'Mac に承認待ちの依頼はありません。';
+
+  @override
+  String get watchReviewHistory => '最近の承認履歴';
+
+  @override
+  String get watchNoReviews => 'このペアリングの承認履歴はまだありません。';
+
+  @override
+  String get watchHistoryHint =>
+      '直近の結果を最大8件表示します。コマンド本文は保存しません。承認済みでも実行されたとは限りません。';
+
+  @override
+  String get watchReviewExpired => 'この依頼は期限切れのため承認できません。';
+
+  @override
+  String get watchReviewDenied => '拒否済み';
+
+  @override
+  String get watchReviewClosed => '取り下げ済み';
+
+  @override
+  String get watchTestAlert => 'テスト通知を送信';
+
+  @override
+  String get watchTestSending => '送信中…';
+
+  @override
+  String get watchTestHint =>
+      'ペアリング済みの iPhone で通知を有効にし、画面をロックしてからテストします。1分に1回送信できます。';
+
+  @override
+  String get watchTestSubmitted =>
+      'iCloud にテストを送信しました。iPhone に届いたか確認してください。1分後に再試行できます。';
+
+  @override
+  String get watchCheckAlerts => '通知設定を確認';
+
+  @override
+  String get watchPhoneHint => '承認待ちの依頼や履歴を確認し、Mac にタスクを依頼したり操作を引き継いだりできます。';
 
   @override
   String get watchPairPhone => 'iPhone をペアリング';
@@ -3642,6 +3697,34 @@ class AppLocalizationsJa extends AppLocalizations {
   String get watchLock => '表示をロック';
 
   @override
+  String get watchTransport => '接続方法を選択';
+
+  @override
+  String get watchChangeTransport => '変更';
+
+  @override
+  String get watchRelayAlertsOff =>
+      'オフの場合も iPhone の「承認」で依頼を確認できます。ロック画面の通知には両方で同じ iCloud アカウントが必要です。';
+
+  @override
+  String get watchOfficial => 'Serlink 公式中継';
+
+  @override
+  String get watchOfficialHint =>
+      '中継キーの設定なしで対話型端末を使えます。メッセージはエンドツーエンドで暗号化されます。中継側では IP アドレスと接続時刻が分かります。';
+
+  @override
+  String get watchOfficialError =>
+      'Serlink 公式中継に接続できません。ネットワークと端末の時刻を確認してから再試行してください。';
+
+  @override
+  String get watchOfficialBusy => '公式中継が混み合っています。1 分待ってから QR コードを再発行してください。';
+
+  @override
+  String get watchOfficialOnly =>
+      'このアドレスを使うには「Serlink 公式中継」を選んでください。中継キーは不要です。';
+
+  @override
   String get watchCloud => 'プライベート iCloud';
 
   @override
@@ -3649,11 +3732,56 @@ class AppLocalizationsJa extends AppLocalizations {
       '両方のデバイスで同じ iCloud アカウントを使います。配信に数秒かかる場合があります。ボールト同期とは別に暗号化します。';
 
   @override
-  String get watchRelay => '自分の中継サーバー';
+  String get watchRelay => 'ほかの WSS 中継（v1）';
 
   @override
   String get watchRelayHint =>
-      'WSS 経由で対話型端末を使えます。更新を受け取るには画面を開いたままにします。サーバーキーは今回の接続券の発行だけに使います。';
+      '既存の Serlink v1 中継で対話型端末を使います。両方の端末で同じ接続チケットを使います。';
+
+  @override
+  String get watchWorker => '自分でホストする Cloudflare Worker';
+
+  @override
+  String get watchWorkerHint =>
+      '自分の Cloudflare アカウントに中継をデプロイし、対話型端末を使えます。端末ごとに別の接続チケットを発行します。';
+
+  @override
+  String get watchWorkerGuide => 'デプロイ手順';
+
+  @override
+  String get watchRelayTrust => 'Mac に表示されているアドレスと照合し、信頼できる中継にのみ接続してください。';
+
+  @override
+  String get watchRelayKeyHint =>
+      '43 文字の base64url キーはこの Mac にだけ入力してください。接続チケットの発行に使い、保存しません。';
+
+  @override
+  String get watchRelayAlerts => 'iCloud 経由で承認を通知';
+
+  @override
+  String get watchRelayAlertHint =>
+      '同じ iCloud アカウントが必要です。承認待ちになると Mac はランダムな値だけを iCloud に送ります。ペアリング後に iPhone で通知を有効にしてください。';
+
+  @override
+  String get watchRelayForeground =>
+      '更新を受け取れるのは AI 見守りを開いている間だけです。承認通知を受け取るには、Mac で iCloud 通知を有効にして再度ペアリングしてください。';
+
+  @override
+  String get watchRelayCheck => '確認して QR コードを表示';
+
+  @override
+  String get watchRelayConnectError =>
+      '中継に接続できません。アドレス、プロトコルのバージョン、キー、端末の時刻を確認してください。';
+
+  @override
+  String get watchReviewAlertBody => 'Serlink を開いて見守りの承認状況を確認してください。';
+
+  @override
+  String get watchRelayPhoneAlerts => '承認通知を受け取るには Mac と同じ iCloud アカウントを使います。';
+
+  @override
+  String get watchRelayAlertDelayed =>
+      'Mac から iCloud への前回の通知が遅れています。Mac の iCloud 接続を確認し、AI 見守りを開いたままにしてください。';
 
   @override
   String get watchRelayAddress => '中継先';
@@ -3729,13 +3857,14 @@ class AppLocalizationsJa extends AppLocalizations {
   String get watchAlerts => '通知を有効にする';
 
   @override
-  String get watchAlertsOn => '通知を有効にしました';
+  String get watchAlertsOn => 'システム通知の許可と iCloud のサブスクリプションは有効です。';
 
   @override
-  String get watchAlertBody => 'AI 見守りを開いて最新の状況を確認してください。';
+  String get watchAlertBody => '承認依頼や見守りの更新を Serlink で確認してください。';
 
   @override
-  String get watchAlertHint => '通知にはコマンドやホスト情報を表示しません。配信が遅れても期限切れの申請は拒否されます。';
+  String get watchAlertHint =>
+      '通知にホストやコマンドは表示されません。通知が届かない場合はホスト画面のベルから Mac に問い合わせてください。期限切れの依頼は承認できません。';
 
   @override
   String get watchReady => '設定できます';
@@ -4099,7 +4228,8 @@ class AppLocalizationsJa extends AppLocalizations {
       'iCloud のサインインと CloudKit の権限を確認してください。両方で同じ iCloud アカウントが必要です。';
 
   @override
-  String get watchRelayError => 'WSS アドレスと base64url 形式の 32 バイトの中継キーを確認してください。';
+  String get watchRelayError =>
+      'WSS または HTTPS のオリジンと 43 文字の base64url 中継キーを入力してください。';
 
   @override
   String get watchBiometryError => '生体認証が完了しませんでした。生体認証を登録したデバイスでもう一度お試しください。';

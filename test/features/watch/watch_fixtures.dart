@@ -1,6 +1,6 @@
-import 'dart:typed_data';
-
 import 'package:cryptography/cryptography.dart';
+import 'package:flutter/services.dart';
+import 'package:serlink/features/watch/data/watch_platform.dart';
 import 'package:serlink/features/watch/domain/watch_protocol.dart';
 
 // The native P-256 operation is tested separately. Use a real asymmetric
@@ -56,14 +56,48 @@ class TestSigner implements WatchSigner {
   }
 }
 
+class SigningWatchDevice extends WatchPlatform {
+  final signer = TestSigner();
+  final removedAlerts = <String>[];
+  @override
+  Future<bool> alerts(
+    String room, {
+    required bool enabled,
+    String? body,
+  }) async {
+    if (!enabled) removedAlerts.add(room);
+    return true;
+  }
+
+  @override
+  void listen(Future<void> Function(MethodCall)? handler) {}
+  @override
+  Future<bool> ready() async => false;
+  @override
+  Future<void> viewing(bool value) async {}
+  @override
+  Future<void> active(bool value) async {}
+  @override
+  Future<({Uint8List publicKey, Uint8List handle})> generate() =>
+      signer.generate();
+  @override
+  Future<Uint8List> sign(Uint8List key, Uint8List message, String reason) =>
+      signer.sign(key, message, reason);
+  @override
+  Future<bool> verify(Uint8List key, Uint8List message, Uint8List signature) =>
+      signer.verify(key, message, signature);
+}
+
 Future<({WatchCandidate phone, WatchCandidate mac})> pairDevices(
   DateTime now,
   TestSigner signer, {
   WatchRoute? route,
+  String? phoneTicket,
 }) async {
   final offer = await WatchOffer.create(
     route ?? WatchRoute(room: watchId(24)),
     now,
+    phoneTicket: phoneTicket,
   );
   final key = await signer.generate();
   final phone = await WatchCandidate.scan(

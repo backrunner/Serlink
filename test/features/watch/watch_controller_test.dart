@@ -196,6 +196,31 @@ void main() {
   });
 
   test(
+    'a fast relock and unlock cancels a pending relay alert check',
+    () async {
+      watch.vault(partition: 'active', unlocked: true);
+      await watch.mcpAllowed(host);
+      await Future<void>.delayed(Duration.zero);
+      watch.visible = true;
+      final invitation = watch.invite(
+        relay: 'wss://relay.example.org',
+        relayKey: watchId(32),
+        worker: true,
+        relayAlerts: true,
+      );
+      watch.locked();
+      watch.vault(partition: 'active', unlocked: true);
+      cloud.complete(true);
+      await expectLater(
+        invitation,
+        throwsA(isA<WatchException>().having((e) => e.code, 'code', 'stale')),
+      );
+      expect(watch.link.offering, isFalse);
+      expect(watch.link.qr, isNull);
+    },
+  );
+
+  test(
     'leaving enrollment before CloudKit responds cannot expose a pairing code',
     () async {
       watch.vault(partition: 'A', unlocked: true);

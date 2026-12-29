@@ -123,6 +123,7 @@ void main() {
       await tester.pump();
       expect(cover, findsOneWidget);
       expect(container.read(watchControllerProvider).visible, isTrue);
+      expect(container.read(watchControllerProvider).approvals, isTrue);
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pump();
       expect(cover, findsNothing);
@@ -136,6 +137,51 @@ void main() {
       expect(find.byKey(const ValueKey('watch-scan')), findsNothing);
       expect(container.read(watchControllerProvider).visible, isFalse);
       expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'iPhone approval bell remains available on unlocked Hosts and Settings',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 640);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      await _pumpLockedVaultApp(
+        tester,
+        capabilities: const PlatformCapabilities(
+          operatingSystem: 'ios',
+          targetPlatform: TargetPlatform.iOS,
+        ),
+      );
+      await _submitVaultPassphrase(tester, 'correct horse battery staple');
+      await tester.pumpAndSettle();
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(SerlinkApp)),
+      );
+      final watch = container.read(watchControllerProvider);
+      expect(
+        container.read(vaultSessionControllerProvider).value?.vaultState,
+        VaultState.unlocked,
+      );
+      expect(find.byKey(const ValueKey('add-host-button')), findsOneWidget);
+      for (final settings in [false, true]) {
+        if (settings) {
+          await tester.tap(find.text('Settings'));
+          await tester.pumpAndSettle();
+        }
+        final bell = find.byKey(const ValueKey('watch-phone-entry'));
+        expect(tester.getSize(bell).width, greaterThanOrEqualTo(44));
+        await tester.tap(bell);
+        await tester.pumpAndSettle();
+        expect(watch.approvals, isTrue);
+        expect(watch.link.paired, isFalse);
+        expect(find.byKey(const ValueKey('watch-scan')), findsOneWidget);
+        await tester.tap(find.byIcon(Icons.close).last);
+        await tester.pumpAndSettle();
+        expect(watch.approvals, isFalse);
+        expect(tester.takeException(), isNull);
+      }
     },
   );
 

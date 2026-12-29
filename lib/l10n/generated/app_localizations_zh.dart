@@ -3287,7 +3287,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsMcpBypassTitle => 'Bypass 命令审批';
 
   @override
-  String get settingsMcpBypassDescription => '自动执行命令和脚本，仅在检测到系统损坏或远程失联风险时确认';
+  String get settingsMcpBypassDescription =>
+      '自动执行命令和脚本。检测到读取系统凭据时拦截，有系统损坏或远程失联风险时请求确认。';
 
   @override
   String get settingsMcpBypassUnavailable => '无法读取或保存命令审批设置';
@@ -3560,7 +3561,58 @@ class AppLocalizationsZh extends AppLocalizations {
   String get watchMacHint => '配对 iPhone，远程审批命令或安排一段时间的值守。';
 
   @override
-  String get watchPhoneHint => '给 Mac 派活、审批命令，随时接管。';
+  String get watchInbox => '值守审批';
+
+  @override
+  String get watchOverview => '概览';
+
+  @override
+  String get watchInboxTab => '审批';
+
+  @override
+  String get watchInboxLocked => '验证身份后向 Mac 查询待审批请求和最近结果，无需解锁手机上的保险库。';
+
+  @override
+  String get watchInboxWaiting => '正在等待 Mac 响应，暂时无法确认是否有待审批请求。';
+
+  @override
+  String get watchInboxEmpty => 'Mac 上暂无待审批请求。';
+
+  @override
+  String get watchReviewHistory => '最近审批记录';
+
+  @override
+  String get watchNoReviews => '本次配对还没有审批记录。';
+
+  @override
+  String get watchHistoryHint => '最多显示最近 8 条结果，不含命令正文。已批准不代表已执行。';
+
+  @override
+  String get watchReviewExpired => '请求已过期，无法再审批。';
+
+  @override
+  String get watchReviewDenied => '已拒绝';
+
+  @override
+  String get watchReviewClosed => '已撤回';
+
+  @override
+  String get watchTestAlert => '发送测试通知';
+
+  @override
+  String get watchTestSending => '发送中…';
+
+  @override
+  String get watchTestHint => '先在已配对的 iPhone 上开启通知，再锁屏测试。每分钟可测试一次。';
+
+  @override
+  String get watchTestSubmitted => '测试已提交到 iCloud，请在 iPhone 上确认是否收到。可在一分钟后重试。';
+
+  @override
+  String get watchCheckAlerts => '检查通知设置';
+
+  @override
+  String get watchPhoneHint => '查看待审批和最近结果，给 Mac 派活或接管值守。';
 
   @override
   String get watchPairPhone => '配对 iPhone';
@@ -3587,6 +3639,31 @@ class AppLocalizationsZh extends AppLocalizations {
   String get watchLock => '锁定值守页面';
 
   @override
+  String get watchTransport => '选择连接方式';
+
+  @override
+  String get watchChangeTransport => '更改';
+
+  @override
+  String get watchRelayAlertsOff =>
+      '关闭时可在 iPhone 上打开“审批”查看请求。锁屏提醒需要两端登录同一 iCloud 账号。';
+
+  @override
+  String get watchOfficial => 'Serlink 官方中继';
+
+  @override
+  String get watchOfficialHint => '无需配置密钥，支持实时终端。消息端到端加密，中继可见 IP 地址和连接时间。';
+
+  @override
+  String get watchOfficialError => '无法连接 Serlink 官方中继。请检查网络和设备时间后重试。';
+
+  @override
+  String get watchOfficialBusy => '官方中继请求较多，请稍等一分钟再生成配对码。';
+
+  @override
+  String get watchOfficialOnly => '请直接选择“Serlink 官方中继”，无需填写中继密钥。';
+
+  @override
   String get watchCloud => 'iCloud 私有空间';
 
   @override
@@ -3594,11 +3671,54 @@ class AppLocalizationsZh extends AppLocalizations {
       '两台设备使用同一 iCloud 账号，消息可能延迟几秒。值守消息独立加密，无需开启保险库同步。';
 
   @override
-  String get watchRelay => '自建中继';
+  String get watchRelay => '其他 WSS 中继（v1）';
 
   @override
-  String get watchRelayHint =>
-      '通过 WSS 使用实时终端。手机需停留在此页面才能收到更新。服务器密钥仅用于生成本次配对凭证。';
+  String get watchRelayHint => '使用已有的 Serlink v1 中继连接实时终端。两台设备共用一份配对凭证。';
+
+  @override
+  String get watchWorker => '自建 Cloudflare Worker';
+
+  @override
+  String get watchWorkerHint =>
+      '用自己的 Cloudflare 账号部署中继，支持实时终端。两台设备分别使用独立的连接凭证。';
+
+  @override
+  String get watchWorkerGuide => '查看部署指南';
+
+  @override
+  String get watchRelayTrust => '请与 Mac 上的地址核对，只连接你信任的中继。';
+
+  @override
+  String get watchRelayKeyHint =>
+      '只在这台 Mac 输入 43 个字符的 base64url 密钥。Serlink 用它签发连接凭证，用完不保存。';
+
+  @override
+  String get watchRelayAlerts => '通过 iCloud 发送审批提醒';
+
+  @override
+  String get watchRelayAlertHint =>
+      '两台设备需使用同一 iCloud 账号。待审批时 Mac 只向 iCloud 写入随机信号。配对后请在 iPhone 上开启通知。';
+
+  @override
+  String get watchRelayForeground =>
+      '仅在打开值守页面时接收更新。要接收审批提醒，请在 Mac 上开启 iCloud 提醒并重新配对。';
+
+  @override
+  String get watchRelayCheck => '验证并显示二维码';
+
+  @override
+  String get watchRelayConnectError => '无法连接中继，请检查地址、协议版本、密钥和设备时间。';
+
+  @override
+  String get watchReviewAlertBody => '请打开 Serlink 查看值守审批。';
+
+  @override
+  String get watchRelayPhoneAlerts => '接收审批提醒需要与 Mac 使用同一 iCloud 账号。';
+
+  @override
+  String get watchRelayAlertDelayed =>
+      'Mac 未能及时将上一次提醒写入 iCloud。请检查 Mac 的 iCloud 连接，并打开值守页面接收更新。';
 
   @override
   String get watchRelayAddress => '中继地址';
@@ -3672,13 +3792,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get watchAlerts => '开启值守通知';
 
   @override
-  String get watchAlertsOn => '值守通知已开启';
+  String get watchAlertsOn => '系统通知权限和 iCloud 订阅均已开启。';
 
   @override
-  String get watchAlertBody => '值守有新进展，请打开 Serlink 查看。';
+  String get watchAlertBody => '请打开 Serlink 查看审批或值守更新。';
 
   @override
-  String get watchAlertHint => '通知不显示命令或主机详情，送达可能延迟。审批过期会自动拒绝。';
+  String get watchAlertHint => '通知不显示主机和命令。漏收提醒时，点主机页的铃铛即可向 Mac 查询。过期请求无法审批。';
 
   @override
   String get watchReady => '可以安排值守';
@@ -4034,7 +4154,7 @@ class AppLocalizationsZh extends AppLocalizations {
       '请检查 iCloud 登录状态和 CloudKit 权限。两台设备需使用同一 iCloud 账号。';
 
   @override
-  String get watchRelayError => '请检查 WSS 地址和以 base64url 编码的 32 字节中继密钥。';
+  String get watchRelayError => '请输入 WSS 或 HTTPS 域名地址和 43 个字符的 base64url 中继密钥。';
 
   @override
   String get watchBiometryError => '身份验证未完成。请在已设置生物识别的设备上重试。';

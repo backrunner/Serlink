@@ -2,7 +2,17 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-Future<(SecurityContext, SecurityContext)> watchTestCertificates() async {
+class WatchLocalTrust extends HttpOverrides {
+  WatchLocalTrust(this.trust);
+  final SecurityContext trust;
+  @override
+  HttpClient createHttpClient(SecurityContext? context) =>
+      super.createHttpClient(trust);
+}
+
+Future<(SecurityContext, SecurityContext)> watchTestCertificates({
+  void Function(String certificate, String privateKey)? onFiles,
+}) async {
   // Generate a disposable trust root for this test zone only. Production
   // connections still use the operating system's normal trust evaluation.
   final dir = await Directory.systemTemp.createTemp('serlink-watch-tls-');
@@ -81,6 +91,7 @@ subjectAltName = IP:127.0.0.1,DNS:localhost
     leaf,
   ]);
   expect(issued.exitCode, 0);
+  onFiles?.call(leaf, secret);
   final tls = SecurityContext()
     ..useCertificateChain(leaf)
     ..usePrivateKey(secret);

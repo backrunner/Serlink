@@ -33,7 +33,7 @@ class SerlinkApp extends ConsumerWidget {
         watch.openView = () {
           final context = key.currentState?.overlay?.context;
           if (context != null && context.mounted) {
-            unawaited(WatchScreen.open(context));
+            unawaited(WatchScreen.open(context, approvals: true));
           }
         };
       }

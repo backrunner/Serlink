@@ -5,6 +5,10 @@ String _message(AppLocalizations l, String? code) => switch (code) {
   'camera' => l.watchCameraError,
   'cloud' => l.watchCloudError,
   'relay' || 'frame' => l.watchRelayError,
+  'relayConnect' => l.watchRelayConnectError,
+  'officialRelay' => l.watchOfficialError,
+  'relayBusy' => l.watchOfficialBusy,
+  'officialOnly' => l.watchOfficialOnly,
   'pair' || 'invitation' => l.watchPairError,
   'planner' => l.watchPlannerError,
   'trust' => l.watchTrustError,
@@ -21,7 +25,8 @@ String _message(AppLocalizations l, String? code) => switch (code) {
   'ledger' => l.watchLedgerError,
   'pauses' => l.watchPauseSaveError,
   'alerts' => l.watchNotificationError,
-  'declined' => l.watchDeclined,
+  'declined' => l.watchReviewDenied,
+  'expired' => l.watchReviewExpired,
   'blocked' => l.watchBlocked,
   'offline' => l.watchTransportError,
   _ => l.watchUnavailable,
@@ -153,7 +158,7 @@ class _Hint extends StatelessWidget {
 }
 
 class _Notice extends StatelessWidget {
-  const _Notice(this.text, {this.warning = false, this.icon});
+  const _Notice(this.text, {this.warning = false, this.icon, super.key});
   final String text;
   final bool warning;
   final IconData? icon;
@@ -229,10 +234,14 @@ class _Code extends StatelessWidget {
 }
 
 class _Actions extends StatelessWidget {
-  const _Actions(this.children);
+  const _Actions(this.children) : alignment = WrapAlignment.end;
+  const _Actions.inline(this.children) : alignment = WrapAlignment.start;
+
   final List<Widget> children;
+  final WrapAlignment alignment;
   @override
   Widget build(BuildContext context) => Wrap(
+    alignment: alignment,
     spacing: 10,
     runSpacing: 10,
     crossAxisAlignment: WrapCrossAlignment.center,

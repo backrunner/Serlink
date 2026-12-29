@@ -5,6 +5,7 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:xterm/xterm.dart';
 
 import '../../../app/app_dependencies.dart';
@@ -44,11 +45,15 @@ class WatchScreen extends ConsumerStatefulWidget {
         : l.watchReview;
   }
 
-  static Future<void> open(BuildContext context) async {
+  static Future<void> open(
+    BuildContext context, {
+    bool approvals = false,
+  }) async {
     final navigator = Navigator.of(context, rootNavigator: true);
     final controller = ProviderScope.containerOf(context)
         .read(watchControllerProvider);
     if (controller.visible) return;
+    controller.showApprovals(approvals);
     controller.visible = true;
     try {
       await navigator.push<void>(
@@ -138,11 +143,13 @@ class _WatchBodyState extends State<_WatchBody> {
   bool get _working => _operations > 0;
   String? _error;
   String? _review;
+  bool _approvals = false;
   Timer? _timer;
 
   @override
   void initState() {
     super.initState();
+    _approvals = w.approvals;
     w.addListener(_update);
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted && (w.link.pairing || w.link.paired && !_editing)) {
@@ -154,13 +161,14 @@ class _WatchBodyState extends State<_WatchBody> {
   void _update() {
     if (!mounted) return;
     final review = (w.status?['review'] as WatchJson?)?['id'] as String?;
-    final jump = _review != review;
+    final jump = _review != review || _approvals != w.approvals;
+    _approvals = w.approvals;
     _review = review;
     if (!w.canConfigure || w.engine?.armed == true) _editing = false;
     if (!w.link.paired && !w.link.pairing) _error = null;
     setState(() {});
     if (jump) {
-      if (review != null) FocusScope.of(context).unfocus();
+      FocusScope.of(context).unfocus();
       _top();
     }
   }
@@ -230,6 +238,15 @@ class _WatchBodyState extends State<_WatchBody> {
     final stop = active && (!w.phone || link.online);
     final locked = !w.phone && !w.unlocked;
     final error = _error ?? w.error ?? link.error;
+    final contentWidth = _editing || active ? 780.0 : 610.0;
+    // Keep navigation in reach after scrolling a long command. Let it
+    // scroll with the page in landscape and when a keyboard takes over.
+    final pinSections =
+        w.phone &&
+        link.paired &&
+        MediaQuery.sizeOf(context).height -
+                MediaQuery.viewInsetsOf(context).bottom >=
+            440;
     return Scaffold(
       backgroundColor: t.surfaceBase,
       body: SafeArea(
@@ -259,7 +276,9 @@ class _WatchBodyState extends State<_WatchBody> {
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
-                      l.watchTitle,
+                      w.approvals && (w.stored || link.paired)
+                          ? l.watchInbox
+                          : l.watchTitle,
                       style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.w600,
@@ -296,13 +315,22 @@ class _WatchBodyState extends State<_WatchBody> {
                 ],
               ),
             ),
+            if (pinSections)
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: contentWidth),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: _WatchSections(watch: w),
+                  ),
+                ),
+              ),
             Expanded(
               child: Align(
                 alignment: Alignment.topCenter,
                 child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: _editing || active ? 780 : 610,
-                  ),
+                  constraints: BoxConstraints(maxWidth: contentWidth),
                   child: SerlinkScrollView(
                     controller: _scroll,
                     padding: EdgeInsets.fromLTRB(
@@ -376,7 +404,14 @@ class _WatchBodyState extends State<_WatchBody> {
                             },
                           )
                         else ...[
+                          if (w.phone && !pinSections) _WatchSections(watch: w),
                           _ConnectionStrip(watch: w),
+                          if (w.approvals && status == null)
+                            _Notice(
+                              l.watchInboxWaiting,
+                              key: const ValueKey('watch-inbox-waiting'),
+                              icon: Icons.sync,
+                            ),
                           if (w.phone && !link.online && status != null)
                             _Notice(l.watchLastKnown, warning: true),
                           if (link.waiting)
@@ -402,7 +437,11 @@ class _WatchBodyState extends State<_WatchBody> {
                                     }
                                   : null,
                             ),
-                          _PairedDevice(watch: w, run: _act),
+                          _PairedDevice(
+                            key: ValueKey(link.room),
+                            watch: w,
+                            run: _act,
+                          ),
                         ],
                         if (!locked && !w.phone && !_editing)
                           for (final host in w.engine!.paused.entries)
@@ -435,8 +474,100 @@ class _Pairing extends StatefulWidget {
   State<_Pairing> createState() => _PairingState();
 }
 
+enum _Transport {
+  official(Icons.hub_outlined),
+  cloud(Icons.cloud_outlined),
+  worker(Icons.dns_outlined),
+  relay(Icons.settings_ethernet);
+
+  const _Transport(this.icon);
+  final IconData icon;
+
+  String title(AppLocalizations l) => switch (this) {
+    official => l.watchOfficial,
+    cloud => l.watchCloud,
+    worker => l.watchWorker,
+    relay => l.watchRelay,
+  };
+
+  String detail(AppLocalizations l) => switch (this) {
+    official => '${l.watchOfficialHint}\n${WatchRoute.officialHost}',
+    cloud => l.watchCloudHint,
+    worker => l.watchWorkerHint,
+    relay => l.watchRelayHint,
+  };
+}
+
+String _relayLabel(AppLocalizations l, bool worker, bool official) {
+  if (official) return l.watchOfficial;
+  return worker ? l.watchWorker : l.watchRelay;
+}
+
 class _PairingState extends State<_Pairing> {
-  bool _custom = false;
+  _Transport _route = _Transport.official;
+  bool _relayAlerts = false;
+  bool get _custom => _route == _Transport.worker || _route == _Transport.relay;
+  bool get _realtime => _route != _Transport.cloud;
+
+  Future<void> _chooseTransport() async {
+    final l = context.l10n;
+    final route = await showSerlinkDialog<_Transport>(
+      context: context,
+      useSafeArea: true,
+      builder: (dialog) => SerlinkDialog(
+        title: Text(l.watchTransport),
+        maxWidth: 540,
+        content: SerlinkScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 10,
+            children: [
+              for (final item in _Transport.values)
+                _Choice(
+                  key: ValueKey('watch-route-${item.name}'),
+                  title: item.title(l),
+                  selected: item == _route,
+                  icon: item.icon,
+                  onTap: () => Navigator.pop(dialog, item),
+                ),
+            ],
+          ),
+        ),
+        actions: [
+          SerlinkTextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: Text(l.cancelAction),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || widget.working || route == null || _route == route) return;
+    _key.clear();
+    _address.clear();
+    setState(() {
+      _route = route;
+      _relayAlerts = false;
+    });
+  }
+
+  Future<void> _guide() async {
+    final locale = switch (Localizations.localeOf(context).languageCode) {
+      'zh' => '/zh',
+      'ja' => '/ja',
+      _ => '',
+    };
+    if (!await launchUrl(
+      Uri.https(
+        'serlink.alkinum.com',
+        '/docs$locale/watch/',
+      ).replace(fragment: 'cloudflare-worker'),
+      mode: LaunchMode.externalApplication,
+    )) {
+      throw const WatchException('unavailable');
+    }
+  }
+
   final _address = TextEditingController();
   final _key = TextEditingController();
   String? _qr;
@@ -461,8 +592,27 @@ class _PairingState extends State<_Pairing> {
         !await _confirm(
           context,
           l.watchConnect,
-          l.watchRelayHint,
-          detail: _Code(relay),
+          l.watchRelayTrust,
+          detail: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 10,
+            children: [
+              _Heading(
+                _relayLabel(
+                  l,
+                  invitation.route.worker,
+                  invitation.route.official,
+                ),
+              ),
+              _Code(relay),
+              _Hint(
+                invitation.route.alertRoom == null
+                    ? l.watchRelayAlertsOff
+                    : l.watchRelayPhoneAlerts,
+              ),
+            ],
+          ),
         )) {
       return;
     }
@@ -472,9 +622,22 @@ class _PairingState extends State<_Pairing> {
   Future<void> _invite() async {
     final key = _key.text.trim();
     _key.clear();
+    final relay = switch (_route) {
+      _Transport.official => WatchRoute.officialRelay,
+      _Transport.cloud => null,
+      _ => WatchRoute.normalizeRelay(_address.text),
+    };
+    if (_custom && relay == WatchRoute.officialRelay) {
+      throw const WatchException('officialOnly');
+    }
+    if (_custom && (relay == null || key.length != 43)) {
+      throw const WatchException('relay');
+    }
     await widget.watch.invite(
-      relay: _custom ? _address.text.trim() : null,
+      relay: relay,
       relayKey: _custom ? key : null,
+      worker: _route == _Transport.official || _route == _Transport.worker,
+      relayAlerts: _realtime && _relayAlerts,
     );
   }
 
@@ -491,6 +654,10 @@ class _PairingState extends State<_Pairing> {
     }
     if (link.pairing) {
       return _Panel(compare == null ? l.watchScan : l.watchCompare, [
+        if (link.relay case final relay?) ...[
+          _Heading(_relayLabel(l, link.worker, link.official)),
+          _Code(relay, key: const ValueKey('watch-pairing-address')),
+        ],
         if (compare == null && _image != null) ...[
           _Hint(l.watchScanSteps),
           Center(
@@ -560,7 +727,13 @@ class _PairingState extends State<_Pairing> {
     }
     if (w.stored) {
       return _Panel(w.phone ? l.watchView : l.watchDevice, [
-        _Hint(w.phone ? l.watchPhoneLocked : l.watchPairError),
+        _Hint(
+          w.approvals
+              ? l.watchInboxLocked
+              : w.phone
+              ? l.watchPhoneLocked
+              : l.watchPairError,
+        ),
         _Actions([
           SerlinkFilledButton(
             key: const ValueKey('watch-authenticate'),
@@ -587,32 +760,84 @@ class _PairingState extends State<_Pairing> {
     }
     return _Panel(l.watchPairPhone, [
       _Hint(l.watchPairExplain),
-      _Choice(
-        title: l.watchCloud,
-        description: l.watchCloudHint,
-        selected: !_custom,
-        icon: Icons.cloud_outlined,
-        onTap: () => setState(() => _custom = false),
-      ),
-      _Choice(
-        title: l.watchRelay,
-        description: l.watchRelayHint,
-        selected: _custom,
-        icon: Icons.settings_ethernet,
-        onTap: () => setState(() => _custom = true),
+      DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: SerlinkRadii.control,
+          border: Border.all(color: context.tokens.borderSubtle),
+          color: context.tokens.surfaceRaised,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 6,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    _route.icon,
+                    size: 20,
+                    color: context.tokens.accentPrimary,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(child: _Heading(_route.title(l))),
+                  const SizedBox(width: 8),
+                  SerlinkOutlinedButton(
+                    key: const ValueKey('watch-choose-route'),
+                    onPressed: widget.working ? null : _chooseTransport,
+                    child: Text(l.watchChangeTransport),
+                  ),
+                ],
+              ),
+              _Hint(_route.detail(l)),
+              if (_route == _Transport.worker)
+                _Actions([
+                  SerlinkTextButton(
+                    key: const ValueKey('watch-worker-guide'),
+                    onPressed: widget.working ? null : () => widget.run(_guide),
+                    child: Text(l.watchWorkerGuide),
+                  ),
+                ]),
+            ],
+          ),
+        ),
       ),
       if (_custom) ...[
         _Heading(l.watchRelayAddress),
-        _Input(_address, 'wss://relay.example.com'),
+        _Input(
+          _address,
+          _route == _Transport.worker
+              ? 'https://relay.example.workers.dev'
+              : 'wss://relay.example.com',
+          key: const ValueKey('watch-relay-address'),
+          enabled: !widget.working,
+        ),
         _Heading(l.watchRelayKey),
-        _Input(_key, l.watchRelayKey, secret: true),
+        _Input(
+          _key,
+          l.watchRelayKey,
+          key: const ValueKey('watch-relay-key'),
+          enabled: !widget.working,
+          secret: true,
+        ),
+        _Hint(l.watchRelayKeyHint),
       ],
+      if (_realtime)
+        _Toggle(
+          l.watchRelayAlerts,
+          _relayAlerts,
+          widget.working
+              ? null
+              : (value) => setState(() => _relayAlerts = value),
+          key: const ValueKey('watch-relay-alerts'),
+          hint: _relayAlerts ? l.watchRelayAlertHint : l.watchRelayAlertsOff,
+        ),
       _Actions([
         SerlinkFilledButton.icon(
           key: const ValueKey('watch-qr'),
           onPressed: widget.working ? null : () => widget.run(_invite),
           icon: const Icon(Icons.qr_code),
-          label: Text(l.watchShowCode),
+          label: Text(_realtime ? l.watchRelayCheck : l.watchShowCode),
         ),
       ]),
     ], icon: Icons.phone_iphone_outlined);
@@ -705,7 +930,7 @@ class _ForgetButton extends StatelessWidget {
 }
 
 class _PairedDevice extends StatefulWidget {
-  const _PairedDevice({required this.watch, required this.run});
+  const _PairedDevice({required this.watch, required this.run, super.key});
   final WatchController watch;
   final _Run run;
   @override
@@ -714,6 +939,25 @@ class _PairedDevice extends StatefulWidget {
 
 class _PairedDeviceState extends State<_PairedDevice> {
   String? _alerts;
+  bool _testing = false;
+  bool _testSubmitted = false;
+
+  Future<void> _test() async {
+    if (_testing) return;
+    setState(() {
+      _testing = true;
+      _testSubmitted = false;
+    });
+    try {
+      await widget.watch.testAlerts();
+      if (mounted) setState(() => _testSubmitted = true);
+    } on Object catch (error) {
+      if (mounted) _toast(context, _message(context.l10n, _errorCode(error)));
+    } finally {
+      if (mounted) setState(() => _testing = false);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -722,31 +966,41 @@ class _PairedDeviceState extends State<_PairedDevice> {
 
   Future<void> _load() async {
     final w = widget.watch;
-    final room = w.link.room;
-    if (!w.phone || w.link.realtime || room == null) return;
+    final room = w.link.alertRoom;
+    if (!w.phone || room == null) return;
     final status = await w.platform
         .alertStatus(room)
         .timeout(const Duration(seconds: 10))
         .catchError((Object _) => 'error');
-    if (mounted && w.link.room == room) setState(() => _alerts = status);
+    if (mounted && w.link.alertRoom == room) setState(() => _alerts = status);
   }
 
   Future<void> _toggle() async {
     final w = widget.watch;
-    final room = w.link.room;
-    if (room == null) return;
-    if (_alerts == 'error') return _load();
-    final enabled = _alerts == 'off';
-    final saved = await w.platform.alerts(
-      room,
-      enabled: enabled,
-      body: context.l10n.watchAlertBody,
-    );
-    if (!saved) throw const WatchException('alerts');
-    if (mounted && w.link.room == room) {
-      setState(() => _alerts = enabled ? 'on' : 'off');
-    } else if (enabled && !w.stored) {
-      await w.platform.alerts(room, enabled: false);
+    final room = w.link.alertRoom;
+    final status = _alerts;
+    if (room == null || status == null) return;
+    setState(() => _alerts = null);
+    if (status == 'error') return _load();
+    final enabled = status == 'off';
+    final body = w.link.realtime
+        ? context.l10n.watchReviewAlertBody
+        : context.l10n.watchAlertBody;
+    try {
+      final saved = await w.changeAlerts(room, enabled: enabled, body: body);
+      if (!mounted || w.link.alertRoom != room) return;
+      await _load();
+      if (mounted && !saved && _alerts != 'blocked' && _alerts != 'muted') {
+        setState(() => _alerts = 'error');
+      }
+    } on Object {
+      if (mounted) setState(() => _alerts = 'error');
+    }
+  }
+
+  Future<void> _settings() async {
+    if (!await widget.watch.platform.openNotificationSettings()) {
+      throw const WatchException('alerts');
     }
   }
 
@@ -772,25 +1026,65 @@ class _PairedDeviceState extends State<_PairedDevice> {
     final l = context.l10n;
     final link = w.link;
     return _Panel(l.watchDevice, [
+      if (link.realtime) _Heading(_relayLabel(l, link.worker, link.official)),
       _Hint(link.relay ?? l.watchCloud),
-      if (w.phone && !link.realtime) ...[
-        _Hint(l.watchAlertHint),
-        if (_alerts == 'on') _Hint(l.watchAlertsOn),
-        if (_alerts == 'muted') _Hint(l.watchAlertsMuted, warning: true),
-        if (_alerts == 'error') _Hint(l.watchNotificationError, warning: true),
+      if (link.realtime && link.alertRoom == null)
+        _Hint(l.watchRelayForeground),
+      if (link.realtime && link.alertRoom != null)
+        _Hint(w.phone ? l.watchRelayPhoneAlerts : l.watchRelayAlertHint),
+      if (link.alertDelayed && (!w.phone || _alerts == 'on'))
+        _Hint(l.watchRelayAlertDelayed, warning: true),
+      if (!w.phone && link.alertRoom != null) ...[
+        _Hint(
+          _testSubmitted && !link.alertDelayed
+              ? l.watchTestSubmitted
+              : l.watchTestHint,
+        ),
         _Actions([
           SerlinkOutlinedButton(
-            key: const ValueKey('watch-alerts'),
-            onPressed: _alerts == null ? null : () => widget.run(_toggle),
-            child: Text(switch (_alerts) {
-              'on' || 'muted' => l.watchAlertsOff,
-              'error' => l.retryAction,
-              _ => l.watchAlerts,
-            }),
+            key: const ValueKey('watch-test-alert'),
+            onPressed:
+                !_testing && link.canTestAlerts && w.status?['review'] == null
+                ? _test
+                : null,
+            child: Text(_testing ? l.watchTestSending : l.watchTestAlert),
           ),
         ]),
       ],
-      if (w.phone && link.realtime) _Hint(l.watchRelayHint),
+      if (w.phone && link.alertRoom != null) ...[
+        _Hint(l.watchAlertHint),
+        if (_alerts == 'on') _Hint(l.watchAlertsOn),
+        if (_alerts == 'blocked' || _alerts == 'muted')
+          _Hint(l.watchAlertsMuted, warning: true),
+        if (_alerts == 'error') _Hint(l.watchNotificationError, warning: true),
+        _Actions([
+          if (_alerts == 'blocked' || _alerts == 'muted')
+            SerlinkOutlinedButton(
+              key: const ValueKey('watch-notification-settings'),
+              onPressed: () => widget.run(_settings),
+              child: Text(l.mcpApprovalSystemSettingsAction),
+            ),
+          if (_alerts == 'on')
+            SerlinkOutlinedButton(
+              key: const ValueKey('watch-check-alerts'),
+              onPressed: () {
+                setState(() => _alerts = null);
+                unawaited(_load());
+              },
+              child: Text(l.watchCheckAlerts),
+            ),
+          if (_alerts != 'blocked')
+            SerlinkOutlinedButton(
+              key: const ValueKey('watch-alerts'),
+              onPressed: _alerts == null ? null : _toggle,
+              child: Text(switch (_alerts) {
+                'on' || 'muted' => l.watchAlertsOff,
+                'error' => l.retryAction,
+                _ => l.watchAlerts,
+              }),
+            ),
+        ]),
+      ],
       _Actions([
         if (w.phone && link.online)
           SerlinkOutlinedButton(

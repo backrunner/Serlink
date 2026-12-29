@@ -6100,7 +6100,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsMcpBypassDescription.
   ///
   /// In en, this message translates to:
-  /// **'Run commands and scripts automatically; confirm detected system-damaging or remote-lockout operations.'**
+  /// **'Run commands and scripts automatically. Serlink blocks detected system credential reads and asks before actions that could damage the system or cut off access.'**
   String get settingsMcpBypassDescription;
 
   /// No description provided for @settingsMcpBypassUnavailable.
@@ -6595,10 +6595,112 @@ abstract class AppLocalizations {
   /// **'Pair your iPhone to review commands and start a time-limited watch.'**
   String get watchMacHint;
 
+  /// No description provided for @watchInbox.
+  ///
+  /// In en, this message translates to:
+  /// **'Watch approvals'**
+  String get watchInbox;
+
+  /// No description provided for @watchOverview.
+  ///
+  /// In en, this message translates to:
+  /// **'Overview'**
+  String get watchOverview;
+
+  /// No description provided for @watchInboxTab.
+  ///
+  /// In en, this message translates to:
+  /// **'Approvals'**
+  String get watchInboxTab;
+
+  /// No description provided for @watchInboxLocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Authenticate to check pending requests and recent decisions on your Mac. Your iPhone vault can stay locked.'**
+  String get watchInboxLocked;
+
+  /// No description provided for @watchInboxWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for a reply from your Mac. Pending requests can’t be confirmed yet.'**
+  String get watchInboxWaiting;
+
+  /// No description provided for @watchInboxEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No pending approvals on your Mac.'**
+  String get watchInboxEmpty;
+
+  /// No description provided for @watchReviewHistory.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent decisions'**
+  String get watchReviewHistory;
+
+  /// No description provided for @watchNoReviews.
+  ///
+  /// In en, this message translates to:
+  /// **'No recent decisions on this pairing.'**
+  String get watchNoReviews;
+
+  /// No description provided for @watchHistoryHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Up to 8 recent results. Commands are omitted. Approval alone doesn’t confirm execution.'**
+  String get watchHistoryHint;
+
+  /// No description provided for @watchReviewExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'This request expired and can no longer be approved.'**
+  String get watchReviewExpired;
+
+  /// No description provided for @watchReviewDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'Declined'**
+  String get watchReviewDenied;
+
+  /// No description provided for @watchReviewClosed.
+  ///
+  /// In en, this message translates to:
+  /// **'Withdrawn'**
+  String get watchReviewClosed;
+
+  /// No description provided for @watchTestAlert.
+  ///
+  /// In en, this message translates to:
+  /// **'Send test notification'**
+  String get watchTestAlert;
+
+  /// No description provided for @watchTestSending.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending…'**
+  String get watchTestSending;
+
+  /// No description provided for @watchTestHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable notifications on the paired iPhone, lock its screen and send a test. You can test once a minute.'**
+  String get watchTestHint;
+
+  /// No description provided for @watchTestSubmitted.
+  ///
+  /// In en, this message translates to:
+  /// **'Test submitted to iCloud. Check your iPhone for delivery. You can retry after one minute.'**
+  String get watchTestSubmitted;
+
+  /// No description provided for @watchCheckAlerts.
+  ///
+  /// In en, this message translates to:
+  /// **'Check notification settings'**
+  String get watchCheckAlerts;
+
   /// No description provided for @watchPhoneHint.
   ///
   /// In en, this message translates to:
-  /// **'Send tasks, review commands and take control of your Mac’s watch.'**
+  /// **'Check approvals, send tasks and take control of your Mac’s watch.'**
   String get watchPhoneHint;
 
   /// No description provided for @watchPairPhone.
@@ -6649,6 +6751,54 @@ abstract class AppLocalizations {
   /// **'Lock watch'**
   String get watchLock;
 
+  /// No description provided for @watchTransport.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection method'**
+  String get watchTransport;
+
+  /// No description provided for @watchChangeTransport.
+  ///
+  /// In en, this message translates to:
+  /// **'Change'**
+  String get watchChangeTransport;
+
+  /// No description provided for @watchRelayAlertsOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Approvals on iPhone to check for requests. Lock screen alerts require the same iCloud account on both devices.'**
+  String get watchRelayAlertsOff;
+
+  /// No description provided for @watchOfficial.
+  ///
+  /// In en, this message translates to:
+  /// **'Serlink relay'**
+  String get watchOfficial;
+
+  /// No description provided for @watchOfficialHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect to a live terminal without a relay key. Messages are end-to-end encrypted. The relay can see IP addresses and connection times.'**
+  String get watchOfficialHint;
+
+  /// No description provided for @watchOfficialError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not connect to the Serlink relay. Check the network and device clock, then try again.'**
+  String get watchOfficialError;
+
+  /// No description provided for @watchOfficialBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'The Serlink relay is busy. Wait a minute before requesting another QR code.'**
+  String get watchOfficialBusy;
+
+  /// No description provided for @watchOfficialOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose Serlink relay to use this address. No relay key is needed.'**
+  String get watchOfficialOnly;
+
   /// No description provided for @watchCloud.
   ///
   /// In en, this message translates to:
@@ -6664,14 +6814,92 @@ abstract class AppLocalizations {
   /// No description provided for @watchRelay.
   ///
   /// In en, this message translates to:
-  /// **'Self-hosted relay'**
+  /// **'Other WSS relay (v1)'**
   String get watchRelay;
 
   /// No description provided for @watchRelayHint.
   ///
   /// In en, this message translates to:
-  /// **'Connect over WSS for a live terminal. The phone must stay open to receive updates. The server key is used only to issue this pairing ticket.'**
+  /// **'Use an existing Serlink v1 relay for a live terminal. Both devices share one pairing ticket.'**
   String get watchRelayHint;
+
+  /// No description provided for @watchWorker.
+  ///
+  /// In en, this message translates to:
+  /// **'Self-hosted Cloudflare Worker'**
+  String get watchWorker;
+
+  /// No description provided for @watchWorkerHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Deploy a relay in your Cloudflare account for a live terminal. Each device gets its own connection ticket.'**
+  String get watchWorkerHint;
+
+  /// No description provided for @watchWorkerGuide.
+  ///
+  /// In en, this message translates to:
+  /// **'Deployment guide'**
+  String get watchWorkerGuide;
+
+  /// No description provided for @watchRelayTrust.
+  ///
+  /// In en, this message translates to:
+  /// **'Check this address against the one on your Mac. Connect only to a relay you trust.'**
+  String get watchRelayTrust;
+
+  /// No description provided for @watchRelayKeyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the 43-character base64url key on this Mac only. Serlink uses it to issue tickets and does not save it.'**
+  String get watchRelayKeyHint;
+
+  /// No description provided for @watchRelayAlerts.
+  ///
+  /// In en, this message translates to:
+  /// **'Send approval alerts via iCloud'**
+  String get watchRelayAlerts;
+
+  /// No description provided for @watchRelayAlertHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Both devices need the same iCloud account. The Mac sends only a random signal to iCloud when a review is needed. Enable notifications on iPhone after pairing.'**
+  String get watchRelayAlertHint;
+
+  /// No description provided for @watchRelayForeground.
+  ///
+  /// In en, this message translates to:
+  /// **'Updates appear only while AI Watch is open. To get approval alerts, pair again with iCloud alerts enabled on the Mac.'**
+  String get watchRelayForeground;
+
+  /// No description provided for @watchRelayCheck.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify and show QR code'**
+  String get watchRelayCheck;
+
+  /// No description provided for @watchRelayConnectError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not connect to the relay. Check the address, protocol version, key and device clock.'**
+  String get watchRelayConnectError;
+
+  /// No description provided for @watchReviewAlertBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Open Serlink to check watch approvals.'**
+  String get watchReviewAlertBody;
+
+  /// No description provided for @watchRelayPhoneAlerts.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the same iCloud account as the Mac to receive approval alerts.'**
+  String get watchRelayPhoneAlerts;
+
+  /// No description provided for @watchRelayAlertDelayed.
+  ///
+  /// In en, this message translates to:
+  /// **'The Mac could not send the last alert to iCloud on time. Check its iCloud connection and keep AI Watch open for updates.'**
+  String get watchRelayAlertDelayed;
 
   /// No description provided for @watchRelayAddress.
   ///
@@ -6808,19 +7036,19 @@ abstract class AppLocalizations {
   /// No description provided for @watchAlertsOn.
   ///
   /// In en, this message translates to:
-  /// **'Notifications enabled'**
+  /// **'Notification permission and iCloud subscription are active.'**
   String get watchAlertsOn;
 
   /// No description provided for @watchAlertBody.
   ///
   /// In en, this message translates to:
-  /// **'Open AI Watch to check a new update.'**
+  /// **'Open Serlink to check watch approvals or updates.'**
   String get watchAlertBody;
 
   /// No description provided for @watchAlertHint.
   ///
   /// In en, this message translates to:
-  /// **'Alerts contain no commands or host details. Delivery can be delayed. Expired requests are declined.'**
+  /// **'Notifications hide hosts and commands. If an alert is missed, open the bell on Hosts to check your Mac. Expired requests can’t be approved.'**
   String get watchAlertHint;
 
   /// No description provided for @watchReady.
@@ -7486,7 +7714,7 @@ abstract class AppLocalizations {
   /// No description provided for @watchRelayError.
   ///
   /// In en, this message translates to:
-  /// **'Check the WSS address and the 32-byte base64url relay key.'**
+  /// **'Enter a WSS or HTTPS origin and a 43-character base64url relay key.'**
   String get watchRelayError;
 
   /// No description provided for @watchBiometryError.

@@ -11,6 +11,7 @@ final class WatchChannel: NSObject, UNUserNotificationCenterDelegate {
   private static weak var current: WatchChannel?
   private var channel: FlutterMethodChannel?
   private var opening = false
+  private var lastOpened: (id: String, date: Date)?
   private var scanning = false
   private var ready = false
   private var viewing = false
@@ -21,16 +22,20 @@ final class WatchChannel: NSObject, UNUserNotificationCenterDelegate {
     DispatchQueue.main.async { current?.channel?.invokeMethod("wake", arguments: nil) }
   }
 
+  // A notification can launch a scene before Flutter creates its engine.
+  func prepareForNotifications() {
+    Self.current = self
+    UNUserNotificationCenter.current().delegate = self
+  }
+
   func register(with messenger: FlutterBinaryMessenger) {
     let channel = FlutterMethodChannel(name: "serlink/watch", binaryMessenger: messenger)
     channel.setMethodCallHandler { [weak self] call, result in
       self?.handle(call, result: result)
     }
     self.channel = channel
-    Self.current = self
     NotificationCenter.default.addObserver(self, selector: #selector(conceal(_:)),
       name: UIScene.willDeactivateNotification, object: nil)
-    UNUserNotificationCenter.current().delegate = self
   }
 
   // UIKit may snapshot before Flutter gets a frame to redraw. Keep this
@@ -140,6 +145,15 @@ final class WatchChannel: NSObject, UNUserNotificationCenterDelegate {
         }
         DispatchQueue.main.async { result(FlutterStandardTypedData(bytes: signature)) }
       }
+    case "openNotificationSettings":
+      let address: String
+      if #available(iOS 16.0, *) {
+        address = UIApplication.openNotificationSettingsURLString
+      } else {
+        address = UIApplication.openSettingsURLString
+      }
+      guard let url = URL(string: address) else { result(false); return }
+      UIApplication.shared.open(url, options: [:]) { opened in result(opened) }
     case "alerts", "alertStatus":
       alerts(args, lookup: call.method == "alertStatus", result: result)
     default:
@@ -162,18 +176,24 @@ final class WatchChannel: NSObject, UNUserNotificationCenterDelegate {
           DispatchQueue.main.async { result(Self.failure("alerts")) }
           return
         }
-        guard subscription != nil else {
-          DispatchQueue.main.async { result("off") }
-          return
-        }
         UNUserNotificationCenter.current().getNotificationSettings { settings in
           let enabled = settings.authorizationStatus == .authorized && settings.alertSetting == .enabled
-          DispatchQueue.main.async { result(enabled ? "on" : "muted") }
+          let blocked = settings.authorizationStatus == .denied ||
+            (settings.authorizationStatus == .authorized && !enabled)
+          let status = subscription == nil ? (blocked ? "blocked" : "off") : (enabled ? "on" : "muted")
+          DispatchQueue.main.async { result(status) }
         }
       }
       return
     }
     if args["enabled"] as? Bool != true {
+      let center = UNUserNotificationCenter.current()
+      center.getDeliveredNotifications { notifications in
+        let delivered = notifications.compactMap { notification in
+          Self.alertID(notification) == identifier ? notification.request.identifier : nil
+        }
+        center.removeDeliveredNotifications(withIdentifiers: delivered)
+      }
       database.delete(withSubscriptionID: identifier) { _, error in
         DispatchQueue.main.async { result(error == nil || (error as? CKError)?.code == .unknownItem) }
       }
@@ -204,14 +224,33 @@ final class WatchChannel: NSObject, UNUserNotificationCenterDelegate {
     #endif
   }
 
-  private func isAlert(_ notification: UNNotification) -> Bool {
-    CKNotification(fromRemoteNotificationDictionary: notification.request.content.userInfo)?
-      .subscriptionID?.hasPrefix("serlink-watch-") == true
+  private static func alertID(_ notification: UNNotification) -> String? {
+    guard notification.request.trigger is UNPushNotificationTrigger,
+      let identifier = CKNotification(
+        fromRemoteNotificationDictionary: notification.request.content.userInfo)?.subscriptionID,
+      identifier.range(of: "^serlink-watch-[a-zA-Z0-9_-]{32}$", options: .regularExpression) != nil
+    else { return nil }
+    return identifier
+  }
+
+  // The scene and notification delegates may receive the same cold launch.
+  // Only navigate. No payload, approval or URL crosses the channel.
+  static func open(_ response: UNNotificationResponse) {
+    guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
+      alertID(response.notification) != nil else { return }
+    let event = (id: response.notification.request.identifier, date: response.notification.date)
+    DispatchQueue.main.async {
+      guard let target = current else { return }
+      if let previous = target.lastOpened, previous == event { return }
+      target.lastOpened = event
+      if target.ready { target.channel?.invokeMethod("open", arguments: nil) }
+      else { target.opening = true }
+    }
   }
 
   func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
     withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
-    if isAlert(notification) {
+    if Self.alertID(notification) != nil {
       Self.wake()
       completionHandler([.banner, .sound])
     } else {
@@ -221,12 +260,7 @@ final class WatchChannel: NSObject, UNUserNotificationCenterDelegate {
 
   func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
     withCompletionHandler completionHandler: @escaping () -> Void) {
-    if isAlert(response.notification) {
-      DispatchQueue.main.async {
-        if self.ready { self.channel?.invokeMethod("open", arguments: nil) }
-        else { self.opening = true }
-      }
-    }
+    Self.open(response)
     completionHandler()
   }
 }

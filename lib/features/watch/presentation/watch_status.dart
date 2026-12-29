@@ -1,5 +1,32 @@
 part of 'watch_screen.dart';
 
+class _WatchSections extends StatelessWidget {
+  const _WatchSections({required this.watch});
+  final WatchController watch;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = context.l10n;
+    return SerlinkSegmentedControl<bool>(
+      key: const ValueKey('watch-sections'),
+      value: watch.approvals,
+      onChanged: watch.showApprovals,
+      segments: [
+        SerlinkSegment(
+          value: false,
+          label: l.watchOverview,
+          icon: Icons.monitor_heart_outlined,
+        ),
+        SerlinkSegment(
+          value: true,
+          label: l.watchInboxTab,
+          icon: Icons.notifications_none_rounded,
+        ),
+      ],
+    );
+  }
+}
+
 class _ConnectionStrip extends StatelessWidget {
   const _ConnectionStrip({required this.watch});
   final WatchController watch;
@@ -7,7 +34,7 @@ class _ConnectionStrip extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = context.l10n;
     final link = watch.link;
-    final ok = link.online;
+    final ok = watch.phone ? link.currentStatus : link.online;
     final color = ok
         ? context.tokens.statusSuccess
         : context.tokens.textSecondary;
@@ -38,8 +65,11 @@ class _ConnectionStrip extends StatelessWidget {
           ),
         ),
         SerlinkIconButton(
+          key: const ValueKey('watch-refresh'),
           tooltip: l.watchRefresh,
-          onPressed: () => link.tick(push: true, probe: true),
+          onPressed: watch.phone
+              ? (link.waiting ? null : link.checkStatus)
+              : () => link.tick(push: true, probe: true),
           constraints: const BoxConstraints.tightFor(width: 44, height: 44),
           icon: const Icon(Icons.refresh),
         ),
@@ -142,7 +172,7 @@ class _StatusState extends State<_Status> {
   WatchController get w => widget.watch;
   WatchJson get status => widget.data;
   WatchJson get plan => watchJson(status['plan']);
-  bool get ready => !w.phone || w.link.online && !w.link.waiting;
+  bool get ready => !w.phone || w.link.currentStatus && !w.link.waiting;
   bool get busy => status['busy'] == true || status['review'] != null;
 
   @override
@@ -307,6 +337,48 @@ class _StatusState extends State<_Status> {
     final manual = phase == 'manual' || status['pausedByUser'] == true;
     final error = status['error'] as String?;
     final log = status['log'] as List? ?? const [];
+    if (w.approvals) {
+      final history = log
+          .map((row) => WatchReceipt.parse(watchJson(row)))
+          .where((row) => row.isApproval)
+          .take(WatchLedger.approvalLimit);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 14,
+        children: [
+          if (!w.link.currentStatus)
+            _Notice(
+              l.watchInboxWaiting,
+              key: const ValueKey('watch-inbox-waiting'),
+              icon: Icons.sync,
+            )
+          else if (review != null)
+            _review(context, review)
+          else if (!w.link.waiting)
+            _Notice(
+              l.watchInboxEmpty,
+              key: const ValueKey('watch-inbox-empty'),
+              icon: Icons.check_circle_outline,
+            ),
+          if (history.isNotEmpty ||
+              error == 'ledger' ||
+              w.link.currentStatus && status['log'] is List)
+            _Panel(
+              l.watchReviewHistory,
+              [
+                if (error == 'ledger')
+                  _Notice(l.watchLedgerError, warning: true),
+                if (history.isEmpty && error != 'ledger')
+                  _Hint(l.watchNoReviews),
+                for (final row in history) _receipt(context, row),
+                _Hint(l.watchHistoryHint),
+              ],
+              key: const ValueKey('watch-review-history'),
+              icon: Icons.history,
+            ),
+        ],
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 14,
@@ -331,7 +403,7 @@ class _StatusState extends State<_Status> {
           if (review != null) _review(context, review),
           _Panel(plan['name'] as String, [
             _Hint(_target),
-            _Actions([
+            _Actions.inline([
               StatusPill(
                 label: _phase(l, phase),
                 color: phase == 'halted'
@@ -520,10 +592,15 @@ class _StatusState extends State<_Status> {
     final l = context.l10n;
     final mcp = data['source'] == 'mcp';
     final until = data['deadline'] as int;
-    final enabled =
-        ready &&
-        DateTime.now().millisecondsSinceEpoch < until &&
-        (w.phone || !mcp);
+    if (DateTime.now().millisecondsSinceEpoch >= until) {
+      return _Notice(
+        l.watchReviewExpired,
+        key: const ValueKey('watch-expired-review'),
+        icon: Icons.timer_off_outlined,
+        warning: true,
+      );
+    }
+    final enabled = ready && (w.phone ? w.link.currentStatus : !mcp);
     Future<void> decide(bool allow) => _request(
       allow ? WatchAction.allow : WatchAction.deny,
       allow ? l.watchApprove : l.denyAction,
@@ -532,7 +609,7 @@ class _StatusState extends State<_Status> {
     return _Panel(
       l.watchReview,
       [
-        _Actions([
+        _Actions.inline([
           StatusPill(
             label: switch (data['source']) {
               'codex' => 'Codex',
@@ -611,10 +688,12 @@ Widget _receipt(BuildContext context, WatchReceipt row) {
     WatchOutcome.ok => l.watchSucceeded,
     WatchOutcome.failed => l.watchFailed,
     WatchOutcome.blocked => l.watchBlocked,
-    WatchOutcome.declined => l.watchDeclined,
+    WatchOutcome.declined =>
+      row.isApproval ? l.watchReviewDenied : l.watchDeclined,
     WatchOutcome.approved => l.watchApproved,
     WatchOutcome.expired => l.watchExpired,
-    WatchOutcome.stopped => l.watchStopped,
+    WatchOutcome.stopped =>
+      row.isApproval ? l.watchReviewClosed : l.watchStopped,
     WatchOutcome.takeover => l.watchManual,
     WatchOutcome.started => l.watchStarted,
     WatchOutcome.changed => l.watchChanged,
@@ -628,6 +707,7 @@ Widget _receipt(BuildContext context, WatchReceipt row) {
     WatchOutcome.failed,
     WatchOutcome.unavailable,
     WatchOutcome.interrupted,
+    WatchOutcome.expired,
   }.contains(row.outcome);
   return Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,

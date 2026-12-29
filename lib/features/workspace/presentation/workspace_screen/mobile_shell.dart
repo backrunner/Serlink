@@ -203,9 +203,9 @@ class _MobileHeaderActions extends ConsumerWidget {
     }
     return _MobileHeaderIconButton(
       key: const ValueKey('watch-phone-entry'),
-      tooltip: context.l10n.watchTitle,
-      icon: Icons.monitor_heart_outlined,
-      onPressed: () => WatchScreen.open(context),
+      tooltip: context.l10n.watchInbox,
+      icon: Icons.notifications_none_rounded,
+      onPressed: () => WatchScreen.open(context, approvals: true),
     );
   }
 
@@ -219,6 +219,10 @@ class _MobileHeaderActions extends ConsumerWidget {
       action: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (ref.watch(platformCapabilitiesProvider).watch) ...[
+            _watchButton(context, ref),
+            const SizedBox(width: _mobileHeaderControlGap),
+          ],
           _HostSortMenuButton(
             selectedOrder: sortOrder,
             onSelected: ref.read(_hostSortOrderProvider.notifier).setOrder,

@@ -45,7 +45,9 @@ String watchEncode(List<int> bytes) =>
     base64Url.encode(bytes).replaceAll('=', '');
 
 Uint8List watchDecode(Object? encoded, {int? length}) {
-  if (encoded is! String || !RegExp(r'^[a-zA-Z0-9_-]+$').hasMatch(encoded)) {
+  if (encoded is! String ||
+      encoded.length % 4 == 1 ||
+      !RegExp(r'^[a-zA-Z0-9_-]+$').hasMatch(encoded)) {
     throw const WatchException('frame');
   }
   final bytes = base64Url.decode(base64Url.normalize(encoded));
@@ -88,45 +90,84 @@ bool watchFresh(int issued, DateTime now, Duration age) {
       difference < age.inMilliseconds;
 }
 
-/// Only the room-specific relay ticket, never the operator key, travels in
-/// an invitation. No query, userinfo, fragments, redirects or cleartext URLs.
+/// A Worker invitation contains only the phone's role ticket. The two
+/// devices persist their own credential, never the operator's root secret.
 class WatchRoute {
-  WatchRoute({required this.room, this.relay, this.ticket}) {
+  WatchRoute({
+    required this.room,
+    this.relay,
+    this.ticket,
+    this.worker = false,
+    this.relayAlertRoom,
+  }) {
     watchDecode(room, length: 24);
-    if (relay == null && ticket == null) return;
+    if (relay == null && ticket == null && !worker && relayAlertRoom == null) {
+      return;
+    }
     if (relay == null || ticket == null || !validRelay(relay!)) {
       throw const WatchException('relay');
     }
     watchDecode(ticket, length: 32);
+    if (relayAlertRoom != null) {
+      watchDecode(relayAlertRoom, length: 24);
+      if (relayAlertRoom == room) throw const WatchException('relay');
+    }
   }
 
+  static const officialHost = 'relay.serlink.alkinum.com';
+  static const officialRelay = 'wss://$officialHost';
+  bool get official => worker && relay == officialRelay;
+
   static bool validRelay(String address) {
+    // Reject ambiguous authorities and paths before Uri normalizes them.
+    if (address.length > 384) return false;
+    final origin = RegExp(
+      r'^wss://([A-Za-z0-9.-]+|\[[0-9A-Fa-f:.]+\])(?::([0-9]{1,5}))?/?$',
+    ).firstMatch(address);
+    if (origin == null) return false;
+    // Dart treats :0 as the default for schemes other than HTTP(S).
+    final port = origin[2];
+    if (port != null && (int.parse(port) == 0 || int.parse(port) > 65535)) {
+      return false;
+    }
     final url = Uri.tryParse(address);
-    return address.length <= 384 &&
-        url != null &&
-        url.scheme == 'wss' &&
-        url.hasAuthority &&
-        url.host.isNotEmpty &&
-        url.userInfo.isEmpty &&
-        !address.contains('@') &&
-        !url.hasQuery &&
-        !url.hasFragment &&
-        (url.path == '/' || url.path.isEmpty) &&
-        (!url.hasPort || url.port > 0 && url.port <= 65535) &&
-        !address.contains(RegExp(r'[\s\\]'));
+    if (url == null || url.host.isEmpty) return false;
+    if (origin[1]!.startsWith('[')) return true;
+    return url.host.length <= 253 &&
+        url.host
+            .split('.')
+            .every(
+              (label) =>
+                  label.isNotEmpty &&
+                  label.length <= 63 &&
+                  !label.startsWith('-') &&
+                  !label.endsWith('-'),
+            );
+  }
+
+  // Wrangler prints an HTTPS origin. Only convert the scheme for a secure
+  // origin entered locally. Invitations always require an explicit WSS URL.
+  static String? normalizeRelay(String address) {
+    final value = address.trim().replaceFirst(RegExp('^https://'), 'wss://');
+    if (!validRelay(value)) return null;
+    final uri = Uri.parse(value);
+    return 'wss://${uri.authority}';
   }
 
   final String room;
   final String? relay;
   final String? ticket;
+  final bool worker;
+  final String? relayAlertRoom;
   bool get cloud => relay == null;
+  String? get alertRoom => cloud ? room : relayAlertRoom;
 
-  static Future<String> ticketFor(String key, String room) async {
+  static Future<String> _mac(String key, String message) async {
     final secret = SecretKey(watchDecode(key, length: 32));
     try {
       return watchEncode(
         (await Hmac.sha256().calculateMac(
-          utf8.encode('serlink-watch-relay/v1/$room'),
+          utf8.encode(message),
           secretKey: secret,
         )).bytes,
       );
@@ -135,14 +176,43 @@ class WatchRoute {
     }
   }
 
+  static Future<String> ticketFor(
+    String key,
+    String room, {
+    WatchSide? workerSide,
+  }) => _mac(
+    key,
+    workerSide == null
+        ? 'serlink-watch-relay/v1/$room'
+        : 'serlink-watch-relay/v2/$room/${workerSide.name}',
+  );
+
+  Future<String> authorization(WatchSide side, DateTime now) async {
+    if (cloud) throw const WatchException('relay');
+    if (!worker) return 'Bearer $ticket';
+    final endpoint = Uri.parse(relay!);
+    final host = endpoint.replace(scheme: 'https').authority;
+    final time = now.millisecondsSinceEpoch;
+    final nonce = watchId();
+    final proof = await _mac(
+      ticket!,
+      'serlink-watch-connect/v2/$host/$room/${side.name}/$time/$nonce',
+    );
+    return 'Serlink-V2 $time.$nonce.$proof';
+  }
+
   WatchJson toJson() => {
     'room': room,
     if (!cloud) ...{'relay': relay, 'ticket': ticket},
+    if (worker) 'worker': true,
+    if (relayAlertRoom != null) 'alerts': relayAlertRoom,
   };
   factory WatchRoute.fromJson(WatchJson json) => WatchRoute(
     room: watchString(json['room']),
     relay: json['relay'] as String?,
     ticket: json['ticket'] as String?,
+    worker: json['worker'] as bool? ?? false,
+    relayAlertRoom: json['alerts'] as String?,
   );
 }
 
@@ -184,19 +254,38 @@ class WatchInvitation {
 /// compare the transcript on both screens before the Mac saves any phone key.
 /// A photograph alone does not contain a decryption or approval key.
 class WatchOffer {
-  WatchOffer._(this.invitation, this._key);
+  WatchOffer._(this.invitation, this._key, this._macRoute);
+  final WatchRoute _macRoute;
   final WatchInvitation invitation;
   final SimpleKeyPair _key;
 
-  static Future<WatchOffer> create(WatchRoute route, DateTime now) async {
+  static Future<WatchOffer> create(
+    WatchRoute route,
+    DateTime now, {
+    String? phoneTicket,
+  }) async {
+    if (route.worker != (phoneTicket != null) ||
+        route.worker && phoneTicket == route.ticket) {
+      throw const WatchException('relay');
+    }
+    final publicRoute = route.worker
+        ? WatchRoute(
+            room: route.room,
+            relay: route.relay,
+            ticket: phoneTicket,
+            worker: true,
+            relayAlertRoom: route.relayAlertRoom,
+          )
+        : route;
     final key = await X25519().newKeyPair();
     return WatchOffer._(
       WatchInvitation._(
-        route,
+        publicRoute,
         watchEncode((await key.extractPublicKey()).bytes),
         now.millisecondsSinceEpoch,
       ),
       key,
+      route,
     );
   }
 
@@ -220,7 +309,14 @@ class WatchOffer {
     )) {
       throw const WatchException('invitation');
     }
-    return WatchCandidate._derive(invitation, _key, phone, signer, null);
+    return WatchCandidate._derive(
+      invitation,
+      _key,
+      phone,
+      signer,
+      null,
+      localRoute: _macRoute,
+    );
   }
 
   void close() => _key.destroy();
@@ -277,8 +373,9 @@ class WatchCandidate {
     SimpleKeyPair key,
     String phone,
     String signer,
-    String? handle,
-  ) async {
+    String? handle, {
+    WatchRoute? localRoute,
+  }) async {
     watchDecode(signer, length: 65); // Secure Enclave P-256 X9.63 public key
     final transcript = ['serlink-watch/v1', invitation.qr, phone, signer];
     final salt = watchDecode(watchDigest(transcript), length: 32);
@@ -309,7 +406,7 @@ class WatchCandidate {
               .toString()
               .padLeft(8, '0');
       return WatchCandidate._(
-        WatchPair._(invitation.route, signer, handle, root),
+        WatchPair._(localRoute ?? invitation.route, signer, handle, root),
         code,
         {
           'type': 'join',

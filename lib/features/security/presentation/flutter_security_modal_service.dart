@@ -291,6 +291,8 @@ class FlutterSecurityModalService
     AgentCommandPrompt? command,
   }) async {
     RemoteCommandReview? review;
+    var closure = ReviewClosure.cancelled;
+    var answeredOnPhone = false;
     final waitingTimeout = timeout ?? approvalTimeout;
     final request = McpRequestContext.current;
     request?.checkActive();
@@ -373,6 +375,7 @@ class FlutterSecurityModalService
                 unawaited(
                   review?.answer.then((allow) {
                     if (!result.isCompleted) {
+                      answeredOnPhone = true;
                       result.complete(allow ? allowed : denied);
                     }
                   }),
@@ -408,11 +411,21 @@ class FlutterSecurityModalService
       if (watch.elapsed >= waitingTimeout) {
         throw McpApprovalException('approval_timeout', reason: timeoutReason);
       }
+      // Report the local disposition only after the request and its deadline
+      // have been rechecked. A previously answered mirror ignores this close.
+      if (review != null && !answeredOnPhone) {
+        closure = value == denied
+            ? ReviewClosure.deniedOnMac
+            : ReviewClosure.approvedOnMac;
+      }
       return value;
+    } on McpApprovalException catch (error) {
+      if (error.code == 'approval_timeout') closure = ReviewClosure.timedOut;
+      rethrow;
     } finally {
       timer.cancel();
       validityTimer?.cancel();
-      review?.withdraw();
+      review?.withdraw(reason: closure);
       request?.onApprovalFinished?.call();
       final activeRoute = route;
       if (activeRoute != null && activeRoute.isActive) {
@@ -818,7 +831,7 @@ class _AgentUploadDialog extends StatelessWidget {
                   files.join('\n'),
                   textDirection: TextDirection.ltr,
                 ),
-              ] else if(prompt.continuation)
+              ] else if (prompt.continuation)
                 Text(l10n.agentContinueUpload)
               else
                 Text(l10n.securityAgentUploadWarning),

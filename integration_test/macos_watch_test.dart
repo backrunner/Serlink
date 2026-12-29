@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:serlink/features/watch/domain/watch_protocol.dart';
 
 import '../test/features/watch/watch_screen_fixture.dart';
 
@@ -32,15 +33,72 @@ void main() {
     final h = WatchScreenHarness();
     await h.prepare(tester, phone: false, paired: false);
     await h.show(tester, language: 'zh', native: true);
+    expect(h.roomsIssued, 0);
+    expect(find.textContaining(WatchRoute.officialHost), findsOneWidget);
+    expect(find.byKey(const ValueKey('watch-relay-key')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('watch-qr')).hitTestable(),
+      findsOneWidget,
+    );
     await capture(tester, 'pairing');
     await tapWatchControl(tester, 'watch-qr');
     await pumpWatchView(tester);
     expect(h.controller.link.qr, isNotNull);
+    expect(h.controller.link.official, isTrue);
+    expect(h.roomsIssued, 1);
+    expect(h.cloudChecks, 0);
+    expect(h.openedRoute!.ticket, h.issued!.mac);
+    final invitation = WatchInvitation.read(
+      h.controller.link.qr!,
+      DateTime.now(),
+    );
+    expect(invitation.route.ticket, h.issued!.phone);
+    expect(invitation.route.relay, WatchRoute.officialRelay);
     expect(find.byType(Image), findsOneWidget);
     h.controller.locked();
     await pumpWatchView(tester);
     expect(h.controller.link.qr, isNull);
     expect(find.byType(Image), findsNothing);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  }, skip: !Platform.isMacOS);
+
+  testWidgets('Mac creates the Worker QR after checking the selected route', (
+    tester,
+  ) async {
+    final h = WatchScreenHarness();
+    await h.prepare(tester, phone: false, paired: false);
+    await h.show(tester, language: 'zh', native: true);
+    await chooseWatchRoute(tester, 'worker');
+    Future<void> enter(String key, String value) async {
+      final input = find.descendant(
+        of: find.byKey(ValueKey(key)),
+        matching: find.byType(EditableText),
+      );
+      await tester.ensureVisible(input);
+      await tester.enterText(input, value);
+      await pumpWatchView(tester);
+    }
+
+    await enter('watch-relay-address', 'https://relay.example.workers.dev');
+    await tester.ensureVisible(find.byKey(const ValueKey('watch-qr')));
+    await pumpWatchView(tester);
+    await capture(tester, 'worker');
+    await enter('watch-relay-key', watchId(32));
+    await tapWatchControl(tester, 'watch-qr');
+    await pumpWatchView(tester);
+    final route = WatchInvitation.read(
+      h.controller.link.qr!,
+      DateTime.now(),
+    ).route;
+    expect(route.worker, isTrue);
+    expect(find.byKey(const ValueKey('watch-pairing-address')), findsOneWidget);
+    expect(route.relay, 'wss://relay.example.workers.dev');
+    expect(h.cloudChecks, 0);
+    expect(find.byType(Image), findsOneWidget);
+    h.controller.locked();
+    await pumpWatchView(tester);
+    expect(h.controller.link.qr, isNull);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   }, skip: !Platform.isMacOS);

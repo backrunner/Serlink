@@ -24,12 +24,109 @@ WatchWire openWatchWire(WatchRoute route, WatchSide side) => route.cloud
 
 String watchPath(WatchRoute route, int slot) => 'watch/${route.room}/$slot';
 
+/// A wake-up contains fresh randomness only. Both transports use the same
+/// path for a real alert and for a user-initiated delivery check. The signal
+/// never carries a command, arbitrary notification text or approval data.
+class WatchAlerts {
+  WatchAlerts(this._cloud, String room)
+    : _ref = RemoteObjectRef('watch/$room/2');
+
+  final BatchSyncProvider _cloud;
+  final RemoteObjectRef _ref;
+  Future<bool>? _writing;
+  bool _again = false;
+  bool _failed = false;
+  bool _closed = false;
+  final _clock = Stopwatch();
+  final _cooldown = Stopwatch();
+
+  bool get delayed =>
+      _failed ||
+      _clock.isRunning && _clock.elapsed >= const Duration(seconds: 12);
+
+  bool get canTest =>
+      !_closed &&
+      _writing == null &&
+      (!_cooldown.isRunning || _cooldown.elapsed >= const Duration(minutes: 1));
+
+  Future<void> test() async {
+    if (!canTest) throw const WatchException('busy');
+    _cooldown
+      ..reset()
+      ..start();
+    if (!await _start().timeout(
+      const Duration(seconds: 12),
+      onTimeout: () => false,
+    )) {
+      throw const WatchException('alerts');
+    }
+  }
+
+  // A stalled write must never hold up a state update. Coalesce any alerts
+  // behind it into one successor and cancel that successor on revocation.
+  void signal() {
+    if (_closed) return;
+    if (_writing != null) {
+      _again = true;
+    } else {
+      unawaited(_start());
+    }
+  }
+
+  // A relay wake-up for a withdrawn approval must not follow a stalled
+  // write. An already submitted CloudKit operation cannot be recalled.
+  void discardQueued() => _again = false;
+
+  Future<bool> _start() {
+    _clock
+      ..reset()
+      ..start();
+    return _writing =
+        Future<void>.sync(() => _cloud.writeObject(_ref, watchId().codeUnits))
+            .then<bool>(
+              (_) {
+                _failed = false;
+                return true;
+              },
+              onError: (Object _) {
+                _failed = true;
+                return false;
+              },
+            )
+            .whenComplete(() {
+              _clock.stop();
+              _writing = null;
+              if (_again) {
+                _again = false;
+                signal();
+              }
+            });
+  }
+
+  Future<void> close({bool erase = false}) async {
+    _closed = true;
+    _again = false;
+    if (erase) {
+      await _writing;
+      await _cloud.deleteObjects([_ref]);
+    }
+  }
+}
+
+abstract interface class WatchAlertWire implements WatchWire {
+  WatchAlerts? get alerts;
+}
+
 /// Two replaceable outboxes plus a generic wake-up record. The phone waits
 /// for an authenticated receipt before writing another action. Re-reading a
 /// slot after a reconnect never authorizes a second execution. These objects
 /// share only the deployed record type, never the manifest, vault, or keys.
-class CloudWatchWire implements WatchWire {
-  CloudWatchWire(this._route, this._side, this._cloud);
+class CloudWatchWire implements WatchAlertWire {
+  CloudWatchWire(this._route, this._side, this._cloud)
+    : alerts = _side == WatchSide.mac ? WatchAlerts(_cloud, _route.room) : null;
+
+  @override
+  final WatchAlerts? alerts;
 
   final WatchRoute _route;
   final WatchSide _side;
@@ -92,14 +189,7 @@ class CloudWatchWire implements WatchWire {
             throw const WatchException('offline');
           }
           await _cloud.writeObject(_ref(_side.index), bytes);
-          if (alert && !_closed && _side == WatchSide.mac) {
-            // Notifications carry no snapshot, even encrypted. A random change
-            // signal is sufficient to trigger the generic subscription.
-            await _cloud
-                .writeObject(_ref(2), watchId().codeUnits)
-                .timeout(const Duration(seconds: 12))
-                .catchError((Object _) {});
-          }
+          if (alert && !_closed) alerts?.signal();
         })
         .whenComplete(() {
           _pendingWrites--;
@@ -111,11 +201,18 @@ class CloudWatchWire implements WatchWire {
   @override
   Future<void> close({bool erase = false}) async {
     _closed = true;
-    await _events.close();
-    if (erase) {
-      await _writing;
-      await _cloud.deleteObjects([_ref(0), _ref(1), _ref(2)]);
-    }
+    await Future.wait<void>([
+      _events.close(),
+      if (alerts != null) alerts!.close(erase: erase),
+      if (erase)
+        _writing.then(
+          (_) => _cloud.deleteObjects([
+            _ref(0),
+            _ref(1),
+            if (alerts == null) _ref(2),
+          ]),
+        ),
+    ]);
   }
 }
 
@@ -141,9 +238,17 @@ abstract interface class LiveWatchWire implements WatchWire {
   void sendLive(Object socket, List<int> data);
 }
 
-class RelayWatchWire implements LiveWatchWire {
-  RelayWatchWire(this._route, this._side);
+class RelayWatchWire implements LiveWatchWire, WatchAlertWire {
+  RelayWatchWire(this._route, this._side, {BatchSyncProvider? notifications})
+    : alerts = _side == WatchSide.mac && _route.relayAlertRoom != null
+          ? WatchAlerts(
+              notifications ?? CloudKitSyncProvider(),
+              _route.relayAlertRoom!,
+            )
+          : null;
 
+  @override
+  final WatchAlerts? alerts;
   final WatchRoute _route;
   final WatchSide _side;
   final _events = StreamController<List<int>>.broadcast();
@@ -179,14 +284,17 @@ class RelayWatchWire implements LiveWatchWire {
   Future<void> _connect() async {
     final client = _RelayHttpClient();
     try {
+      final version = _route.worker ? 'v2' : 'v1';
       final url = Uri.parse(_route.relay!)
-          .replace(path: '/watch/v1/${_route.room}/${_side.name}');
+          .replace(path: '/watch/$version/${_route.room}/${_side.name}');
+      final authorization = await _route.authorization(_side, DateTime.now());
+      if (_closed) return;
       final socket = await WebSocket.connect(
         url.toString(),
         customClient: client,
         compression: CompressionOptions.compressionOff,
         maxPayloadLength: watchMaxFrame,
-        headers: {HttpHeaders.authorizationHeader: 'Bearer ${_route.ticket}'},
+        headers: {HttpHeaders.authorizationHeader: authorization},
       ).timeout(const Duration(seconds: 10));
       if (_closed) {
         await socket.close();
@@ -199,7 +307,10 @@ class RelayWatchWire implements LiveWatchWire {
 
       socket.listen(
         (Object? data) {
-          if (!_closed && data is List<int> && data.length <= watchMaxFrame) {
+          if (!_closed &&
+              identical(socket, _socket) &&
+              data is List<int> &&
+              data.length <= watchMaxFrame) {
             _events.add(data);
           }
         },
@@ -217,10 +328,13 @@ class RelayWatchWire implements LiveWatchWire {
 
   @override
   Future<void> send(List<int> bytes, {bool alert = false}) async {
+    if (_closed || bytes.isEmpty || bytes.length > watchMaxFrame) {
+      throw const WatchException('offline');
+    }
+    // Wake a suspended phone even when there is no active WebSocket.
+    if (alert) alerts?.signal();
     await refresh();
-    if (_closed ||
-        _socket?.readyState != WebSocket.open ||
-        bytes.length > watchMaxFrame) {
+    if (_closed || _socket?.readyState != WebSocket.open) {
       throw const WatchException('offline');
     }
     _socket!.add(Uint8List.fromList(bytes));
@@ -231,7 +345,10 @@ class RelayWatchWire implements LiveWatchWire {
     _closed = true;
     final socket = _socket;
     _socket = null;
-    await _events.close();
-    await socket?.close();
+    await Future.wait([
+      _events.close(),
+      if (socket != null) socket.close(),
+      if (alerts != null) alerts!.close(erase: erase),
+    ]);
   }
 }

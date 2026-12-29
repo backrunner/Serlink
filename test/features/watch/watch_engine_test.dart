@@ -241,6 +241,7 @@ void main() {
   late bool unlocked;
   late bool pauseStorageUnavailable;
   late Set<HostId> paused;
+  late List<String> reminders;
   void activate() => engine.handle(WatchAction.activate, {'minutes': 15});
   void inspect() => engine.handle(WatchAction.inspect, {});
   void assign() => engine.handle(WatchAction.assign, {'task': '检查磁盘空间'});
@@ -260,6 +261,7 @@ void main() {
     ssh = lease.ssh;
     planner = _Planner();
     paused = {};
+    reminders = [];
     store = InMemorySecretStore();
     model = _Model();
     ledger = _Ledger(store);
@@ -268,6 +270,7 @@ void main() {
       ledger: ledger,
       guard: CommandDecisionGuard(secrets: store, model: model),
       planner: planner,
+      remind: reminders.add,
       changed: ({alert = false, reset = false}) {},
       persistPause: (host, pause) async {
         if (pauseStorageUnavailable) throw const WatchException('pauses');
@@ -442,6 +445,81 @@ void main() {
       expect(ssh.opened, 0);
     },
   );
+
+  test(
+    'an unseen proposal expires once and leaves a private decision receipt',
+    () async {
+      await engine.arm(_scope());
+      activate();
+      assign();
+      await _turn();
+      final pending = watchJson(engine.snapshot()['review']);
+      now = now.add(const Duration(minutes: 2, seconds: 29));
+      engine.tick();
+      expect(reminders, isEmpty);
+      now = now.add(const Duration(seconds: 1));
+      engine.tick();
+      engine.tick();
+      expect(reminders, [pending['id']]);
+      now = now.add(const Duration(seconds: 30));
+      engine.tick();
+      await _turn();
+      await ledger.settled;
+      expect(engine.snapshot()['review'], isNull);
+      expect(ssh.writes, isEmpty);
+      expect(engine.snapshot()['error'], 'expired');
+      final receipts = ledger.rows.where((e) => e.isApproval);
+      expect(receipts.single.run, WatchRun.proposal);
+      expect(receipts.single.outcome, WatchOutcome.expired);
+      expect(
+        ledger.rows.where((r) => r.outcome == WatchOutcome.declined),
+        isEmpty,
+      );
+      expect(
+        () => engine.handle(WatchAction.allow, pending),
+        throwsA(isA<WatchException>()),
+      );
+      expect(jsonEncode(receipts.single), isNot(contains(pending['command'])));
+      expect(ssh.writes, isEmpty);
+    },
+  );
+
+  test('routine checks preserve the eight newest approval results within a bounded ledger', () async {
+    final at = now.millisecondsSinceEpoch;
+    for (var n = 0; n < 12; n++) {
+      await ledger.record(
+        WatchReceipt('a$n', at + n, WatchRun.mcp, WatchOutcome.expired, null),
+      );
+    }
+    for (var n = 0; n < 55; n++) {
+      await ledger.record(
+        WatchReceipt(
+          'check$n',
+          at + 30 + n,
+          WatchRun.check,
+          WatchOutcome.ok,
+          0,
+        ),
+      );
+    }
+    final restored = WatchLedger(store);
+    await restored.bind('room');
+    expect(restored.rows, hasLength(24));
+    expect(restored.rows.first.id, 'check54');
+    expect(restored.rows.where((row) => row.isApproval).map((r) => r.id), [
+      'a11',
+      'a10',
+      'a9',
+      'a8',
+      'a7',
+      'a6',
+      'a5',
+      'a4',
+    ]);
+    await restored.bind(null, erase: true);
+    await restored.bind('room');
+    expect(restored.rows, isEmpty);
+  });
 
   test('one proposal is bound to exact command, rejects stale replies, no output sharing by default', () async {
     await engine.arm(_scope());
@@ -748,6 +826,53 @@ void main() {
     ),
     user,
   );
+
+  test('MCP records local, remote and missed outcomes without treating a close as consent', () async {
+    await engine.arm(_scope(mode: WatchMode.approvals));
+    const prompt = AgentCommandPrompt(
+      clientName: 'tool',
+      hostDisplayName: 'Alpha',
+      command: 'id',
+      ruleDescription: 'standard_approval',
+    );
+    final active = peer();
+    final context = McpRequestContext()
+      ..authorizedGrantId = 'grant'
+      ..authorizedHostId = _host.id.value
+      ..authorizedSessionId = 'session'
+      ..activePeer = () => active;
+    await context.run(() async {
+      RemoteCommandReview next() =>
+          engine.mirrorCommand(prompt, const Duration(seconds: 25))!;
+      for (final reason in ReviewClosure.values) {
+        final closed = next();
+        closed.withdraw(reason: reason);
+        closed.withdraw(reason: ReviewClosure.approvedOnMac);
+        expect(await closed.answer, isFalse);
+        expect(context.validateRemoteApproval, isNull);
+      }
+      final denied = next();
+      answer(false);
+      denied.withdraw();
+      expect(await denied.answer, isFalse);
+      final missed = next();
+      now = now.add(const Duration(seconds: 26));
+      engine.tick();
+      expect(await missed.answer, isFalse);
+      expect(context.validateRemoteApproval, isNull);
+      expect(reminders, isEmpty);
+      await ledger.settled;
+      expect(ledger.rows.where((r) => r.isApproval).map((r) => r.outcome), [
+        WatchOutcome.expired,
+        WatchOutcome.declined,
+        WatchOutcome.expired,
+        WatchOutcome.declined,
+        WatchOutcome.approved,
+        WatchOutcome.stopped,
+      ]);
+      expect(ssh.writes, isEmpty);
+    });
+  });
 
   test('MCP mirrors only a verified request on this host and rechecks after approval', () async {
     await engine.arm(_scope(mode: WatchMode.approvals));

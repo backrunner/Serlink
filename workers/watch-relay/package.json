@@ -1,0 +1,22 @@
+{
+  "name": "@serlink/watch-relay",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "WebSocket relay for a paired Serlink Mac and iPhone",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "bundle": "wrangler deploy --dry-run --outdir .build",
+    "bundle:official": "wrangler deploy --config wrangler.official.jsonc --dry-run --outdir .build/official",
+    "test": "pnpm check && pnpm bundle && pnpm bundle:official && node --test test/*.test.mjs",
+    "deploy:official": "wrangler deploy --config wrangler.official.jsonc --no-autoconfig",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261217.1",
+    "miniflare": "5.20261217.1",
+    "typescript": "6.0.3",
+    "wrangler": "4.177.0"
+  },
+  "packageManager": "pnpm@12.31.0"
+}

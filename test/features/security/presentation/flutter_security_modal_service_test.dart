@@ -414,9 +414,9 @@ void main() {
     expect(notifications.dismissed, hasLength(1));
   });
 
-  for (final remoteFirst in [true, false]) {
+  for (final decision in ['phone', 'Allow Once', 'Deny']) {
     testWidgets(
-      'one-shot phone review and local dialog resolve once, remote first $remoteFirst',
+      'one-shot phone review and local dialog resolve once via $decision',
       (tester) async {
         final key = GlobalKey<NavigatorState>();
         final notifications = _Notifications();
@@ -446,19 +446,24 @@ void main() {
         await tester.pumpAndSettle();
         expect(mirrored, 'id');
         expect(deadline, greaterThan(Duration.zero));
+        final remoteFirst = decision == 'phone';
         if (remoteFirst) {
           review.decision.complete(true);
         } else {
-          await tester.tap(find.text('Deny'));
+          await tester.tap(find.text(decision));
         }
         await tester.pumpAndSettle();
         expect(
           await result,
-          remoteFirst
-              ? AgentCommandDecision.allowOnce
-              : AgentCommandDecision.deny,
+          decision == 'Deny'
+              ? AgentCommandDecision.deny
+              : AgentCommandDecision.allowOnce,
         );
-        expect(review.withdrawn, isTrue);
+        expect(review.closure, switch (decision) {
+          'phone' => ReviewClosure.cancelled,
+          'Allow Once' => ReviewClosure.approvedOnMac,
+          _ => ReviewClosure.deniedOnMac,
+        });
         if (!remoteFirst) review.decision.complete(true);
         notifications.actions.single.complete('allow');
         await tester.pumpAndSettle();
@@ -1046,12 +1051,12 @@ class _TestApp extends StatelessWidget {
 
 class _Mirror implements RemoteCommandReview {
   final decision = Completer<bool>();
-  bool withdrawn = false;
+  ReviewClosure? closure;
   @override
   Future<bool> get answer => decision.future;
   @override
-  void withdraw() {
-    withdrawn = true;
+  void withdraw({ReviewClosure reason = ReviewClosure.cancelled}) {
+    closure = reason;
   }
 }
 

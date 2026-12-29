@@ -19,6 +19,7 @@ import 'package:serlink/features/snippets/application/snippet_repository.dart';
 import 'package:serlink/features/snippets/domain/snippet.dart';
 import 'package:serlink/features/ssh/application/known_host_repository.dart';
 import 'package:serlink/features/watch/application/watch_controller.dart';
+import 'package:serlink/features/watch/data/watch_official_relay.dart';
 import 'package:serlink/features/watch/data/watch_platform.dart';
 import 'package:serlink/features/watch/data/watch_wire.dart';
 import 'package:serlink/features/watch/domain/watch_protocol.dart';
@@ -30,22 +31,53 @@ import 'package:serlink/platform/secret_store.dart';
 import 'watch_fixtures.dart';
 
 class TestWatchDevice extends WatchPlatform {
+  String? scanResult;
+  @override
+  Future<String?> scan(String title) async => scanResult;
   int prompts = 0;
   bool notifications = false;
+  bool denied = false;
+  int settingsOpened = 0;
+  int checks = 0;
+  Completer<void>? permission;
+  final alertChanges = <bool>[];
+  String? alertRoom;
+  String? alertBody;
+  Future<void> Function(MethodCall)? handler;
+  bool openedByNotification = false;
   @override
-  Future<String> alertStatus(String room) async => notifications ? 'on' : 'off';
+  void listen(Future<void> Function(MethodCall)? callback) =>
+      handler = callback;
+  @override
+  Future<bool> openNotificationSettings() async {
+    settingsOpened++;
+    return true;
+  }
+
+  @override
+  Future<String> alertStatus(String room) async {
+    checks++;
+    if (denied) return notifications ? 'muted' : 'blocked';
+    return notifications ? 'on' : 'off';
+  }
+
   @override
   Future<bool> alerts(
     String room, {
     required bool enabled,
     String? body,
   }) async {
+    alertChanges.add(enabled);
+    if (enabled) await permission?.future;
+    if (enabled && denied) return false;
+    alertRoom = room;
+    alertBody = body;
     notifications = enabled;
     return true;
   }
 
   @override
-  Future<bool> ready() async => false;
+  Future<bool> ready() async => openedByNotification;
   @override
   Future<void> active(bool value) async {}
   @override
@@ -59,14 +91,18 @@ class TestWatchDevice extends WatchPlatform {
   }
 }
 
-class WatchScreenWire implements WatchWire {
+class WatchScreenWire implements WatchAlertWire {
+  @override
+  WatchAlerts? alerts;
+  bool replyToPings = true;
+  int pings = 0;
   WatchScreenWire(this.peer);
   final WatchPair peer;
   final _traffic = StreamController<List<int>>.broadcast(sync: true);
   @override
   Stream<List<int>> get incoming => _traffic.stream;
   @override
-  bool get realtime => false;
+  bool get realtime => !peer.route.cloud;
   @override
   Future<void> refresh() async {}
   final actions = <WatchJson>[];
@@ -92,7 +128,8 @@ class WatchScreenWire implements WatchWire {
     final data = await peer.open(bytes.sublist(1));
     if (data['type'] == 'ping') {
       echo = data['nonce'] as String;
-      await update();
+      pings++;
+      if (replyToPings) await update();
     }
     if (data['type'] == 'intent') {
       final action = watchJson(
@@ -105,6 +142,19 @@ class WatchScreenWire implements WatchWire {
 
   @override
   Future<void> close({bool erase = false}) => _traffic.close();
+}
+
+class WatchScreenRelay extends WatchScreenWire implements LiveWatchWire {
+  WatchScreenRelay(super.peer);
+
+  @override
+  Object? connection = Object();
+
+  @override
+  void sendLive(Object socket, List<int> data) {
+    if (!identical(socket, connection)) throw const WatchException('offline');
+    unawaited(send(data));
+  }
 }
 
 final _created = DateTime.utc(2026);
@@ -235,6 +285,11 @@ Future<void> tapWatchControl(WidgetTester tester, String key) async {
   await pumpWatchView(tester);
 }
 
+Future<void> chooseWatchRoute(WidgetTester tester, String route) async {
+  await tapWatchControl(tester, 'watch-choose-route');
+  await tapWatchControl(tester, 'watch-route-$route');
+}
+
 class WatchScreenHarness {
   WatchScreenHarness({InMemorySecretStore? store})
     : store = store ?? InMemorySecretStore();
@@ -243,18 +298,30 @@ class WatchScreenHarness {
   late final WatchScreenWire wire;
   late final WatchController controller;
   late final CommandDecisionGuard guard;
+  int cloudChecks = 0;
+  int roomsIssued = 0;
+  OfficialWatchRoom? issued;
+  WatchException? issueError;
+  WatchRoute? openedRoute;
+  bool cloudReady = true;
   Future<void> prepare(
     WidgetTester tester, {
     required bool phone,
     bool paired = true,
+    WatchRoute? route,
   }) async {
     final side = phone ? WatchSide.phone : WatchSide.mac;
     final pair = (await tester.runAsync(
-      () => pairDevices(DateTime.now(), TestSigner()),
+      () => pairDevices(
+        DateTime.now(),
+        TestSigner(),
+        route: route,
+        phoneTicket: route?.worker == true ? watchId(32) : null,
+      ),
     ))!;
     final local = phone ? pair.phone.pair : pair.mac.pair;
     final peer = phone ? pair.mac.pair : pair.phone.pair;
-    wire = WatchScreenWire(peer);
+    wire = peer.route.cloud ? WatchScreenWire(peer) : WatchScreenRelay(peer);
     if (paired) {
       await store.write(
         SecretRef('serlink.watch.pair.1.${side.name}'),
@@ -277,8 +344,23 @@ class WatchScreenHarness {
       pauseMcp: (_) {},
       resumeMcp: (_) {},
       connect: (_, _, _) async => null,
-      openWire: (_, _) => wire,
-      cloudAvailable: () async => true,
+      openWire: (route, _) {
+        openedRoute = route;
+        return wire;
+      },
+      issueRoom: () async {
+        roomsIssued++;
+        if (issueError case final error?) throw error;
+        return issued = OfficialWatchRoom(
+          room: watchId(24),
+          mac: watchId(32),
+          phone: watchId(32),
+        );
+      },
+      cloudAvailable: () async {
+        cloudChecks++;
+        return cloudReady;
+      },
     );
     addTearDown(() {
       controller.dispose();

@@ -40,4 +40,6 @@ If the Mac cannot save the pause, it still blocks the host for this session. Che
 
 **End watch** closes the watch connection. Work already submitted may continue remotely. Check the server before retrying an unknown result. Resume paused MCP access separately on the Mac.
 
+When the Mac starts processing a local or remote vault reset, it ends the current watch. Even if the reset fails, you need to set up a new watch on the Mac.
+
 If the phone is lost, remove the pairing on the Mac. An online phone can also choose **Unpair both devices** and wait for confirmation. Removing the pairing only on iPhone leaves the Mac authorization in place.

@@ -169,6 +169,32 @@ void main() {
       expect(await WatchPauses(store, 'B').load(), {host});
     },
   );
+  test('failed reset keeps host pauses and cancels pending pairing', () async {
+    await WatchPauses(store, 'A').change(host, true);
+    watch.vault(partition: 'A', unlocked: true);
+    expect(await watch.mcpAllowed(other), isTrue);
+    await Future<void>.delayed(Duration.zero);
+    watch.visible = true;
+    final invite = watch.invite();
+    await expectLater(
+      watch.duringVaultReset(() async {
+        await watch.duringVaultReset(() async {
+          expect(watch.unlocked, isFalse);
+        });
+        expect(await watch.mcpAllowed(other), isFalse);
+        throw StateError('remote unavailable');
+      }),
+      throwsStateError,
+    );
+    expect(watch.unlocked, isTrue);
+    expect(await watch.mcpAllowed(other), isTrue);
+    expect(await watch.mcpAllowed(host), isFalse);
+    expect(await WatchPauses(store, 'A').load(), {host});
+    cloud.complete(true);
+    await expectLater(invite, throwsA(isA<WatchException>()));
+    expect(watch.link.pairing, isFalse);
+  });
+
   test(
     'leaving enrollment before CloudKit responds cannot expose a pairing code',
     () async {

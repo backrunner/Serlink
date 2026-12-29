@@ -1545,10 +1545,18 @@ class AutoSyncController extends Notifier<AutoSyncStatus> {
         _rerunRequested = false;
         _retryDelayAfterRun = null;
         try {
-          await _publishRemoteResetToOtherProviders(
-            providers,
-            resetProviderKind: providerKind,
-          );
+          await _withWatchStoppedForReset(ref, () async {
+            await _publishRemoteResetToOtherProviders(
+              providers,
+              resetProviderKind: providerKind,
+            );
+            if (!ref.mounted) {
+              return;
+            }
+            await ref
+                .read(vaultSessionControllerProvider.notifier)
+                .applyRemoteReset();
+          });
         } on Object catch (resetError) {
           if (!ref.mounted) {
             return;
@@ -1565,12 +1573,6 @@ class AutoSyncController extends Notifier<AutoSyncStatus> {
           _retryDelayAfterRun = _retryDelay(_failureCount);
           return;
         }
-        if (!ref.mounted) {
-          return;
-        }
-        await ref
-            .read(vaultSessionControllerProvider.notifier)
-            .applyRemoteReset();
         if (!ref.mounted) {
           return;
         }
@@ -3367,13 +3369,23 @@ class VaultSessionController extends AsyncNotifier<VaultSessionState> {
     }
   }
 
-  Future<void> _handleCloudKitRemoteReset({String? vaultId}) async {
-    await _tryQuarantineCurrentDatabase(reason: 'before-remote-reset');
-    if (vaultId != null) {
-      await _clearCloudKitLockedCache(vaultId);
-      await ref.read(cloudKitSyncShadowSettingsStoreProvider).delete(vaultId);
-    }
-    await _clearLocalVaultAfterReset();
+  Future<void> _handleCloudKitRemoteReset({String? vaultId}) {
+    return _withWatchStoppedForReset(ref, () async {
+      final session = ref;
+      await _tryQuarantineCurrentDatabase(reason: 'before-remote-reset');
+      if (!session.mounted) {
+        return;
+      }
+      if (vaultId != null) {
+        await _clearCloudKitLockedCache(vaultId);
+        await session
+            .read(cloudKitSyncShadowSettingsStoreProvider)
+            .delete(vaultId);
+      }
+      if (session.mounted) {
+        await _clearLocalVaultAfterReset();
+      }
+    });
   }
 
   Future<void> _clearCloudKitLockedCache(String vaultId) async {
@@ -3667,7 +3679,9 @@ class VaultSessionController extends AsyncNotifier<VaultSessionState> {
     );
   }
 
-  Future<String?> resetVault() async {
+  Future<String?> resetVault() => _withWatchStoppedForReset(ref, _resetVault);
+
+  Future<String?> _resetVault() async {
     _postUnlockSyncToken += 1;
     _clearBusyReason();
     final previous =
@@ -3708,7 +3722,10 @@ class VaultSessionController extends AsyncNotifier<VaultSessionState> {
     }
   }
 
-  Future<void> applyRemoteReset() async {
+  Future<void> applyRemoteReset() =>
+      _withWatchStoppedForReset(ref, _applyRemoteReset);
+
+  Future<void> _applyRemoteReset() async {
     final session = ref;
     _postUnlockSyncToken += 1;
     _clearBusyReason();
@@ -4242,6 +4259,13 @@ final agentSkillInstallerProvider = Provider<AgentSkillInstaller>((ref) {
         rootBundle.loadString('assets/agent_skills/serlink-mcp/SKILL.md'),
   );
 });
+
+Future<T> _withWatchStoppedForReset<T>(Ref ref, Future<T> Function() reset) {
+  if (!ref.read(watchControllerProvider.exists)) {
+    return reset();
+  }
+  return ref.read(watchControllerProvider).duringVaultReset(reset);
+}
 
 final Provider<WatchController> watchControllerProvider =
     Provider<WatchController>((ref) {

@@ -2,8 +2,13 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:serlink/app/app_dependencies.dart';
 import 'package:serlink/core/ids/entity_id.dart';
+import 'package:serlink/database/serlink_database.dart';
 import 'package:serlink/features/hosts/domain/host.dart';
 import 'package:serlink/features/mcp/application/command_decision_guard.dart';
 import 'package:serlink/features/mcp/application/mcp_request_context.dart';
@@ -12,6 +17,8 @@ import 'package:serlink/features/security/application/security_modal_service.dar
 import 'package:serlink/features/snippets/domain/snippet.dart';
 import 'package:serlink/features/ssh/application/known_host_repository.dart';
 import 'package:serlink/features/ssh/application/ssh_session_service.dart';
+import 'package:serlink/features/vault/application/vault_service.dart';
+import 'package:serlink/features/watch/application/watch_controller.dart';
 import 'package:serlink/features/watch/application/watch_engine.dart';
 import 'package:serlink/features/watch/application/watch_terminal.dart';
 import 'package:serlink/features/watch/application/watch_tunnel.dart';
@@ -21,9 +28,12 @@ import 'package:serlink/features/watch/data/watch_planner.dart';
 import 'package:serlink/features/watch/domain/watch_plan.dart';
 import 'package:serlink/features/watch/domain/watch_protocol.dart';
 import 'package:serlink/platform/flutter_secure_storage_secret_store.dart';
+import 'package:serlink/platform/platform_capabilities.dart';
 
+import '../../app/vault_reset_fixture.dart';
 import 'watch_fixtures.dart';
 import 'watch_live_fixtures.dart';
+import 'watch_screen_fixture.dart';
 
 final _at = DateTime.utc(2026, 1, 1);
 final _host = HostConfig(
@@ -219,6 +229,7 @@ class _Model implements CommandDecisionModel {
 Future<void> _turn() => Future<void>.delayed(Duration.zero);
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   late WatchEngine engine;
   late _Lease lease;
   late _Ledger ledger;
@@ -272,6 +283,86 @@ void main() {
     );
     addTearDown(engine.dispose);
   });
+  for (final origin in ['local', 'remote']) {
+    test('$origin reset revokes a retained watch before quarantine', () async {
+      final database = SerlinkDatabase(NativeDatabase.memory());
+      addTearDown(database.close);
+      final recovery = await temporaryDatabaseRecovery();
+      final started = Completer<void>();
+      final resume = Completer<void>();
+      final watch = WatchController(
+        side: WatchSide.mac,
+        platform: TestWatchDevice(),
+        planner: planner,
+        secrets: store,
+        guard: CommandDecisionGuard(secrets: store, model: model),
+        pauseMcp: paused.add,
+        resumeMcp: paused.remove,
+        connect: (_, _, _) async => lease,
+      );
+      addTearDown(watch.dispose);
+      final container = ProviderContainer(
+        overrides: [
+          serlinkDatabaseProvider.overrideWithValue(database),
+          secretStoreProvider.overrideWithValue(store),
+          vaultCryptoConfigProvider.overrideWithValue(
+            const VaultCryptoConfig.testing(),
+          ),
+          platformCapabilitiesProvider.overrideWithValue(
+            const PlatformCapabilities(
+              operatingSystem: 'macos',
+              targetPlatform: TargetPlatform.macOS,
+            ),
+          ),
+          cloudKitAvailabilityCheckProvider.overrideWithValue(
+            () async => false,
+          ),
+          watchControllerProvider.overrideWithValue(watch),
+          databaseRecoveryServiceProvider.overrideWith((_) async {
+            started.complete();
+            await resume.future;
+            return recovery;
+          }),
+        ],
+      );
+      addTearDown(container.dispose);
+      await container.read(vaultSessionControllerProvider.future);
+      final session = container.read(vaultSessionControllerProvider.notifier);
+      await session.initialize(passphrase: 'passphrase');
+      container
+          .read(watchControllerProvider)
+          .vault(partition: 'test', unlocked: true);
+      expect(await watch.mcpAllowed(_host.id), isTrue);
+      final executor = watch.engine!;
+      await executor.ledger.bind('test');
+      await executor.arm(_scope());
+      executor.handle(WatchAction.activate, {'minutes': 15});
+      expect(executor.armed, isTrue);
+      final pending = origin == 'remote'
+          ? session.applyRemoteReset()
+          : session.resetVault().then((error) => expect(error, isNull));
+      try {
+        await started.future.timeout(const Duration(seconds: 5));
+        expect(
+          () => executor.handle(WatchAction.inspect, {}),
+          throwsA(isA<WatchException>()),
+        );
+        expect(lease.closed, isTrue);
+        expect(await watch.mcpAllowed(_host.id), isFalse);
+        await expectLater(
+          executor.arm(_scope()),
+          throwsA(isA<WatchException>()),
+        );
+      } finally {
+        resume.complete();
+        await pending;
+      }
+      expect(ssh.writes, isEmpty);
+      expect(executor.armed, isFalse);
+      expect(session.service.state, VaultState.uninitialized);
+    });
+  }
+
   test(
     'activation is short, cannot be extended and survives ordinary vault lock',
     () async {

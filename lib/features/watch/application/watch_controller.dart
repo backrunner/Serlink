@@ -80,7 +80,8 @@ class WatchController extends ChangeNotifier with WidgetsBindingObserver {
   WatchEngine? get engine => _engine;
   bool get phone => side == WatchSide.phone;
   bool _unlocked = false;
-  bool get unlocked => _unlocked;
+  int _resets = 0;
+  bool get unlocked => _unlocked && _resets == 0;
   bool _disposed = false;
   bool _activity = false;
   bool _openRequested = false;
@@ -215,9 +216,10 @@ class WatchController extends ChangeNotifier with WidgetsBindingObserver {
   /// hosts with remembered client consent from an earlier app launch.
   Future<bool> mcpAllowed(HostId host) async {
     final partition = _partition;
-    if (partition == null || _disposed || phone) return false;
+    if (partition == null || _disposed || phone || _resets != 0) return false;
     await _pauseLoad;
     return !_disposed &&
+        _resets == 0 &&
         partition == _partition &&
         _pausesReady &&
         !_engine!.paused.containsKey(host);
@@ -343,6 +345,27 @@ class WatchController extends ChangeNotifier with WidgetsBindingObserver {
       error = 'pair';
       _emit();
       throw const WatchException('pair');
+    }
+  }
+
+  /// A reset revokes even a retained connection. End it before contacting
+  /// other sync providers or waiting for a backup. A failed reset must not
+  /// automatically restart the watch or drop the user's existing host pauses.
+  Future<T> duringVaultReset<T>(Future<T> Function() reset) async {
+    if (phone || _disposed) return reset();
+    _resets++;
+    try {
+      if (_resets == 1) {
+        // Invalidate a pending invitation without abandoning a pair lookup.
+        if (!loading) _revision++;
+        if (link.pairing) link.lock(erase: true);
+        _engine!.stop(outcome: WatchOutcome.changed);
+        _emit();
+      }
+      return await reset();
+    } finally {
+      _resets--;
+      if (_resets == 0) _emit();
     }
   }
 

@@ -53,6 +53,24 @@ On the first valid tool call, the stdio helper resolves the app's discovery file
 
 Overrides: `--discovery <path>`, `--connect-timeout <seconds>`, `SERLINK_MCP_DISCOVERY`, `SERLINK_APP_PATH`. The connection timeout (default 60 seconds) applies when a tool needs the app, including HTTP initialization. A launch or connection failure is returned as a tool error; the helper stays available for capability checks and subsequent calls. Closing the MCP client cancels pending startup waits. A failed in-flight tool call is never replayed automatically because it may already have executed; a subsequent call can establish a new backend connection.
 
+## Review a command on iPhone
+
+On a direct-distribution Mac, use [AI Watch](watch.md) to pair an iPhone and
+select one trusted host. Choose **Approvals only** or explicitly enable MCP
+prompts for a longer watch. Only the active command dialog is eligible. The
+phone can deny or allow that command once. Local and phone answers compete for
+the same decision and timeout. The authenticated login, endpoint and host key
+must match the saved target. A reconnect, grant, policy or vault change can
+still stop submission. When the vault locks, forwarding ends. Raw input, host
+trust, uploads, client grants and disconnect-risk prompts stay on the Mac.
+
+Taking control releases agent handles for the host, cancels pending work and
+pauses new agent connections and attachments. Original workspace panes can
+remain open. Resume MCP explicitly on the unlocked Mac after ending the watch.
+Ending the watch alone leaves independently granted MCP access in place.
+MCP has no tool for enrolling, extending, approving or resuming a watch. Keep
+its server on loopback.
+
 ## Approval notifications
 
 In **Settings → Agent access**, enable **Approval notifications**. Enabling the

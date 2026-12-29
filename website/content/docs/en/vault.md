@@ -22,6 +22,8 @@ Locking prevents new access to vault credentials. Existing SSH/SFTP connections 
 
 On supported devices, biometric unlock protects a random device key. It does not save the vault passphrase. You can enable or remove it in **Settings**, and always retain your passphrase or recovery key.
 
+If you enabled [AI Watch](/docs/watch), end the watch to close its separate connection and release any key retained for reconnection.
+
 ## Background privacy
 
 The optional background privacy setting covers the app’s content when it moves out of the foreground. It is a visual privacy control and does not replace vault locking or closing a connection.

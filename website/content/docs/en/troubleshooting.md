@@ -1,7 +1,7 @@
 ---
 title: "Troubleshooting"
 description: "Distinguish network, authentication, transfer and vault failures."
-order: 8
+order: 9
 ---
 
 ## SSH connection failures

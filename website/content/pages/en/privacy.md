@@ -3,7 +3,7 @@ title: "Privacy policy"
 description: "How the app and this website handle information."
 ---
 
-Updated: 29 October 2026
+Updated: 29 December 2026
 
 
 Serlink is an SSH terminal and SFTP workspace. The app does not require a Serlink account. This policy describes the app's current data handling.
@@ -31,6 +31,15 @@ When you connect, authentication data, commands and files are sent to your chose
 iCloud sync uses Apple's CloudKit private database. WebDAV sync uses an endpoint you configure. Sync uploads encrypted vault snapshots and operational object metadata; the app's vault keys are not uploaded by the sync service. Apple or your WebDAV operator may process service and connection metadata under their policies. Disabling sync stops future app sync; it does not erase existing remote copies.
 
 
+
+
+## Optional AI Watch
+
+[AI Watch](/docs/watch) uses the iPhone camera to read a code locally. The app does not save or upload camera frames. Pairing exchanges public keys and random routing identifiers. Pairing secrets use device-local Keychain storage. The iPhone uses a biometric-protected signing key. SSH authentication remains on the Mac. If you allow reconnection, the Mac retains the selected separate key in memory through vault lock until the watch ends.
+
+Watch messages can include host and login details, tasks, commands, output excerpts and approvals. They are encrypted between the paired devices and travel through your private iCloud database or a relay you choose. Providers can see connection and routing metadata, times and sizes. Private iCloud uses replaceable records independent of vault sync. Optional notifications have generic text. Interactive terminal traffic uses the live relay only. Revocation attempts to remove iCloud records and alerts. Offline or failed cleanup can leave data behind.
+
+If you enable Codex, the local CLI sends the task, recent exit status and check counts to the configured model service. Optional output sharing includes a filtered excerpt of up to 1,800 characters. Filtering can miss secrets. Model command protection, when enabled, separately evaluates scripts using its selected provider. The Mac keeps up to 24 local status receipts per pairing without command text or output. Removing the pairing clears this history on the Mac. Paused MCP host identifiers are kept locally across restarts until you resume access or reset the vault.
 
 
 ## Diagnostics and external agents

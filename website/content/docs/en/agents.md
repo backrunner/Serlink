@@ -10,6 +10,8 @@ On macOS, Serlink exposes an authenticated loopback MCP endpoint. External agent
 
 Serlink does not include an AI model. An authorized agent may process terminal contents using its own provider and configuration. Review that agent’s data practices.
 
+To review eligible command requests away from the Mac, see [AI Watch](/docs/watch). The MCP endpoint stays on the Mac.
+
 ## Connect a client
 
 Open **Settings → MCP / Agent access**. Copy the HTTP configuration displayed by the running app into your MCP client. The address and token belong to that app run; do not share the token.

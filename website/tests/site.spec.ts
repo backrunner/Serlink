@@ -60,6 +60,22 @@ for (const locale of locales) {
     await expect(page.locator('main form')).toBeVisible();
     expect(errors).toEqual([]);
   });
+  test(`${locale.code}: watch guide and privacy notice link back to each other`, async ({ page }) => {
+    const guide = `/docs${locale.prefix}/watch/`;
+    const privacy = `${locale.prefix}/privacy/`;
+    const title = locale.code === 'ja' ? 'AI 見守り' : locale.code === 'zh' ? 'AI 值守' : 'AI Watch';
+    await page.goto(guide);
+    await expect(page.locator('h1')).toHaveText(title);
+    await expect(page.locator('html')).toHaveAttribute('lang', locale.lang);
+    await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `https://serlink.alkinum.com${guide}`);
+    await expect(page.locator('link[rel="alternate"][hreflang]')).toHaveCount(4);
+    await page.locator(`main a[href="${privacy}"]`).first().click();
+    await expect(page).toHaveURL((url) => url.pathname.replace(/\/$/, '') === privacy.slice(0, -1));
+    await page.locator(`main a[href="${guide}"]`).first().click();
+    await expect(page.locator('h1')).toHaveText(title);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
+  });
+
   test(`${locale.code}: local scoped search and keyboard dismissal`, async ({ page }) => {
     const external: string[] = [];
     page.on('request', (request) => { if (!request.url().startsWith('http://127.0.0.1:4189')) external.push(request.url()); });
@@ -134,7 +150,7 @@ test('404 remains usable and static discovery files use the official domain', as
   await expect(page.locator('main a').first()).toHaveAttribute('href', '/ja/');
   const sitemap = await request.get('/sitemap.xml');
   const urls = [...(await sitemap.text()).matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => new URL(match[1]).pathname);
-  expect(urls).toHaveLength(39);
+  expect(urls).toHaveLength(42);
   for (const path of urls) { expect((await request.get(path)).status(), path).toBe(200); }
   for (const path of ['/sitemap.xml', '/robots.txt', '/llms.txt', '/llms-full.txt', '/docs/vault/index.md']) {
     const response = await request.get(path);
@@ -146,7 +162,7 @@ test('404 remains usable and static discovery files use the official domain', as
 test('narrow viewports do not hide header actions or overflow', async ({ page }) => {
   for (const width of [320, 768, 1024]) {
     await page.setViewportSize({ width, height: 844 });
-    for (const path of ['/', '/ja/', '/docs/zh/agents/', '/download/', '/ja/support/']) {
+    for (const path of ['/', '/ja/', '/docs/zh/agents/', '/docs/zh/watch/', '/download/', '/ja/support/']) {
       expect((await page.goto(path))?.status(), path).toBe(200);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${width} ${path}`).toBeTruthy();
       await expect(page.locator('.sd-search-trigger')).toBeVisible();

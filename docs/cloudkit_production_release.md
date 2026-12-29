@@ -22,8 +22,18 @@ The current CloudKit schema uses the default private database in:
   - `data`: Asset
 
 The `path` field stores the logical object path used by the Flutter sync layer.
-The `data` field stores opaque encrypted bytes. Do not add plaintext metadata to
-CloudKit records unless the privacy model is reviewed first.
+Vault objects store opaque encrypted bytes in `data`. Optional [AI Watch](watch.md)
+also uses three independent `watch/<random-room>/<slot>` records. An initial
+join contains public keys and a proof of possession. Paired messages use
+device-to-device encryption. A separate random change signal triggers a
+generic alert on an exact-path subscription. Keep `path STRING QUERYABLE`
+for those subscriptions. These records never enter the vault manifest and
+do not change the sync or vault schema version.
+
+For builds with AI Watch, complete the [signed device checklist](watch.md#signed-device-checklist)
+with a direct Mac and iPhone. Include a paired watch with vault sync disabled.
+Confirm a watch notification opens the watch route, does not request a vault
+pull and never contains a host, task or command.
 
 ## Development to Production promotion
 
@@ -32,7 +42,7 @@ TestFlight smoke plan has passed. Before uploading a release distribution:
 
 1. Open CloudKit Console for `iCloud.com.alkinum.serlink`.
 2. Select the Development environment.
-3. Confirm `SerlinkSyncObject` has `path` and `data` with the types above.
+3. Confirm `SerlinkSyncObject` has `path` and `data` with the types above and a queryable `path`.
 4. Deploy the schema changes to Production.
 5. Switch CloudKit Console to Production and confirm the record type exists.
 6. Run the release readiness gate with production confirmation:

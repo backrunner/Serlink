@@ -136,6 +136,7 @@ class _Sidebar extends StatelessWidget {
               onTap: () => onSelected(WorkspaceArea.snippets),
             ),
             const Spacer(),
+            const _WatchShortcut(),
             _NavItem(
               icon: Icons.settings_outlined,
               label: l10n.navSettings,
@@ -145,6 +146,90 @@ class _Sidebar extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Keep the stop control reachable from every Mac workspace area, including
+/// the locked surface. Never put a host, command or account in this label.
+class _WatchShortcut extends ConsumerWidget {
+  const _WatchShortcut();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!ref.watch(platformCapabilitiesProvider).watch) {
+      return const SizedBox.shrink();
+    }
+    final controller = ref.watch(watchControllerProvider);
+    final l = context.l10n;
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        final summary = WatchScreen.indicator(l, controller);
+        if (summary == null) return const SizedBox.shrink();
+        final t = context.tokens;
+        final attention = summary == l.watchReview || summary == l.watchHalted;
+        final color = attention ? t.statusWarning : t.accentPrimary;
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(2, 4, 2, 6),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.08),
+              borderRadius: SerlinkRadii.control,
+            ),
+            child: SerlinkPressable(
+              key: const ValueKey('watch-shortcut'),
+              onTap: () => WatchScreen.open(context),
+              borderRadius: SerlinkRadii.control,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                child: Row(
+                  children: [
+                    Icon(
+                      attention
+                          ? Icons.shield_outlined
+                          : Icons.monitor_heart_outlined,
+                      color: color,
+                      size: 18,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 2,
+                        children: [
+                          Text(
+                            l.watchTitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: t.textPrimary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          Text(
+                            summary,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: t.textSecondary,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Icon(Icons.chevron_right, color: t.textSecondary, size: 16),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

@@ -85,6 +85,61 @@ void main() {
   _mobileTransferSwipeTests();
   _desktopTransferMenuTests();
   testWidgets(
+    'AI Watch is accessible from locked iPhone without unlocking its vault',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 640);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      await _pumpLockedVaultApp(
+        tester,
+        capabilities: const PlatformCapabilities(
+          operatingSystem: 'ios',
+          targetPlatform: TargetPlatform.iOS,
+        ),
+      );
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(SerlinkApp)),
+      );
+      expect(
+        container.read(vaultSessionControllerProvider).value?.vaultState,
+        VaultState.locked,
+      );
+      await tester.tap(find.byKey(const ValueKey('watch-phone-entry')));
+      await tester.pumpAndSettle();
+      final scan = find.byKey(const ValueKey('watch-scan'));
+      expect(scan, findsOneWidget);
+      final before = tester.element(scan);
+      final cover = find.byWidgetPredicate(
+        (widget) =>
+            widget is Icon &&
+            widget.icon == Icons.lock_outline &&
+            widget.size == 42,
+      );
+      // An OS prompt (camera or biometrics) briefly deactivates the app.
+      // Watch always covers its contents, even with global privacy off.
+      expect(cover, findsNothing);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      expect(cover, findsOneWidget);
+      expect(container.read(watchControllerProvider).visible, isTrue);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(cover, findsNothing);
+      expect(tester.element(scan), same(before));
+      expect(
+        container.read(vaultSessionControllerProvider).value?.vaultState,
+        VaultState.locked,
+      );
+      await tester.tap(find.byIcon(Icons.close).last);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('watch-scan')), findsNothing);
+      expect(container.read(watchControllerProvider).visible, isFalse);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'iOS snippet editor uses navigation actions and credentials open in a dialog',
     (tester) async {
       tester.view.devicePixelRatio = 1;

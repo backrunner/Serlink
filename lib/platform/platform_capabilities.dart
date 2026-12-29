@@ -79,6 +79,8 @@ class PlatformCapabilities {
 
   bool get mcpStdioHelper => isMacOS && !isAppStoreDistribution;
 
+  bool get watch => !isDemo && (isIOS || mcpStdioHelper);
+
   /// Hardware keys and smart cards loaded into the local SSH agent.
   bool get hardwareKeyAuth => sshAgentAuth;
 

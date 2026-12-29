@@ -11,6 +11,7 @@ import 'package:mcp_dart/mcp_dart.dart' as mcp;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:serlink/app/app_dependencies.dart';
 import 'package:serlink/core/ids/entity_id.dart';
+import 'package:serlink/core/logging/offline_diagnostic_logger.dart';
 import 'package:serlink/database/serlink_database.dart';
 import 'package:serlink/features/hosts/application/host_repository.dart';
 import 'package:serlink/features/hosts/application/host_store.dart';
@@ -22,6 +23,7 @@ import 'package:serlink/features/mcp/application/mcp_query.dart';
 import 'package:serlink/features/mcp/application/mcp_request_context.dart';
 import 'package:serlink/features/mcp/application/mcp_server_controller.dart';
 import 'package:serlink/features/mcp/data/command_risk_policy.dart';
+import 'package:serlink/features/mcp/data/provider_command_decision_model.dart';
 import 'package:serlink/features/mcp/data/mcp_activity_store.dart';
 import 'package:serlink/features/mcp/domain/agent_session.dart';
 import 'package:serlink/features/mcp/domain/command_decision.dart';
@@ -32,6 +34,7 @@ import 'package:serlink/features/snippets/application/snippet_repository.dart';
 import 'package:serlink/features/snippets/application/snippet_write_service.dart';
 import 'package:serlink/features/snippets/domain/snippet.dart';
 import 'package:serlink/features/ssh/application/connection_profile_resolver.dart';
+import 'package:serlink/features/ssh/application/known_host_repository.dart';
 import 'package:serlink/features/ssh/application/ssh_session_service.dart';
 import 'package:serlink/features/ssh/data/dartssh2_ssh_session_service.dart';
 import 'package:serlink/features/ssh/data/ssh_agent_client.dart';
@@ -44,6 +47,11 @@ import 'package:serlink/features/transfers/data/encrypted_transfer_task_reposito
 import 'package:serlink/features/transfers/domain/transfer_task.dart';
 import 'package:serlink/features/vault/application/in_memory_vault_service.dart';
 import 'package:serlink/features/vault/application/vault_service.dart';
+import 'package:serlink/features/watch/application/watch_engine.dart';
+import 'package:serlink/features/watch/data/watch_ledger.dart';
+import 'package:serlink/features/watch/data/watch_planner.dart';
+import 'package:serlink/features/watch/domain/watch_plan.dart';
+import 'package:serlink/features/watch/domain/watch_protocol.dart';
 import 'package:serlink/features/workspace/application/workspace_runtime_registry.dart';
 import 'package:serlink/features/workspace/application/workspace_tab_controller.dart';
 import 'package:serlink/features/workspace/domain/workspace_tab.dart';
@@ -53,10 +61,12 @@ import 'package:serlink/platform/secret_store.dart';
 
 part 'agent_workflows.dart';
 part 'agent_durability.dart';
+part 'agent_watch.dart';
 
 void main() {
   group('agent workflows', _workflowTests);
   group('agent recovery', _durabilityTests);
+  group('AI Watch', _watchTests);
   group('project task approval', () {
     test(
       'one approval covers known project writes and reads, not dangerous input',
@@ -3139,6 +3149,8 @@ Future<AgentSessionHandle> _openSession(AgentSessionBridge bridge) {
 ProviderContainer _container({
   required SshSessionService service,
   StaticConnectionProfile? loopbackProfile,
+  Future<bool> Function(HostId)? hostAvailable,
+  OfflineDiagnosticLogger? logger,
   McpActivityStore? history,
   TransferTaskRepository? transfers,
   required _FakeSecurityModalService modal,
@@ -3155,6 +3167,8 @@ ProviderContainer _container({
 }) {
   return ProviderContainer(
     overrides: [
+      if (logger != null)
+        offlineDiagnosticLoggerProvider.overrideWithValue(logger),
       platformCapabilitiesProvider.overrideWithValue(
         const PlatformCapabilities(
           operatingSystem: 'macos',
@@ -3227,6 +3241,7 @@ ProviderContainer _container({
       agentSessionBridgeProvider.overrideWith((ref) {
         final bridge = AgentSessionBridge(
           ref: ref,
+          hostAvailable: hostAvailable,
           authorization: ref.watch(mcpAuthorizationServiceProvider),
           riskPolicy: CommandRiskPolicy(),
           commandApproval: ref.watch(mcpCommandApprovalProvider),

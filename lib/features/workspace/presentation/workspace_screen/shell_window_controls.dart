@@ -16,7 +16,11 @@ Future<bool> _confirmCloseWithActiveTerminals(
   final activeTerminalPaneCount = ref
       .read(workspaceTabControllerProvider)
       .activeTerminalPaneCount;
-  if (activeTerminalPaneCount == 0) {
+  final watch = ref.read(platformCapabilitiesProvider).watch
+      ? ref.read(watchControllerProvider)
+      : null;
+  final watching = watch?.engine?.armed == true;
+  if (activeTerminalPaneCount == 0 && !watching) {
     return true;
   }
 
@@ -25,11 +29,18 @@ Future<bool> _confirmCloseWithActiveTerminals(
     final l10n = context.l10n;
     final confirmed = await _confirmDialog(
       context,
-      title: l10n.windowCloseActiveTerminalsTitle,
-      body: l10n.windowCloseActiveTerminalsBody(activeTerminalPaneCount),
+      title: watching ? l10n.watchQuit : l10n.windowCloseActiveTerminalsTitle,
+      body: [
+        if (watching) l10n.watchQuitHint,
+        if (activeTerminalPaneCount > 0)
+          l10n.windowCloseActiveTerminalsBody(activeTerminalPaneCount),
+      ].join('\n\n'),
       confirmLabel: l10n.windowCloseWindowAction,
       destructive: true,
     );
+    if (context.mounted && confirmed && watching) {
+      await watch!.endForQuit();
+    }
     return context.mounted && confirmed;
   } finally {
     _windowCloseConfirmationInFlight = false;

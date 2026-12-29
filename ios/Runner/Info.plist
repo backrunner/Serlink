@@ -28,8 +28,10 @@
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Scan the pairing code on your Mac to connect Serlink Watch.</string>
 	<key>NSFaceIDUsageDescription</key>
-	<string>Serlink uses Face ID to unlock your local vault when biometric unlock is enabled.</string>
+	<string>Use Face ID to unlock your vault, view private watch details and confirm each remote action.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Serlink connects to SSH, SFTP, and WebDAV servers you choose on your local network.</string>
 	<key>UIApplicationSceneManifest</key>

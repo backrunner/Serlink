@@ -60,10 +60,21 @@ class CloudKitSyncChannel: NSObject, FlutterStreamHandler {
     return nil
   }
 
+  // Watch mailboxes are independent from the vault manifest. A heartbeat
+  // must not pull a vault snapshot or trigger an automatic sync.
+  private static func routeWatch(_ notification: CKNotification) -> Bool {
+    guard notification.subscriptionID?.hasPrefix("serlink-watch-") == true ||
+      (notification as? CKQueryNotification)?.recordID?.recordName.hasPrefix("d2F0Y2gv") == true
+    else { return false }
+    WatchChannel.wake()
+    return true
+  }
+
   @discardableResult
   func handleRemoteNotification(_ userInfo: [String: Any]) -> Bool {
-    guard let notification = CKNotification(fromRemoteNotificationDictionary: userInfo),
-      notification.subscriptionID == Self.subscriptionID
+    guard let notification = CKNotification(fromRemoteNotificationDictionary: userInfo) else { return false }
+    if Self.routeWatch(notification) { return true }
+    guard notification.subscriptionID == Self.subscriptionID
     else {
       return false
     }
@@ -73,8 +84,9 @@ class CloudKitSyncChannel: NSObject, FlutterStreamHandler {
 
   @discardableResult
   static func handleRemoteNotification(_ userInfo: [String: Any]) -> Bool {
-    guard let notification = CKNotification(fromRemoteNotificationDictionary: userInfo),
-      notification.subscriptionID == subscriptionID
+    guard let notification = CKNotification(fromRemoteNotificationDictionary: userInfo) else { return false }
+    if routeWatch(notification) { return true }
+    guard notification.subscriptionID == subscriptionID
     else {
       return false
     }
@@ -650,6 +662,16 @@ class CloudKitSyncChannel: NSObject, FlutterStreamHandler {
       .appendingPathComponent(UUID().uuidString)
     try data.write(to: url, options: .atomic)
     return url
+  }
+
+  static func removeWatchAlerts(room: String, result: @escaping FlutterResult) {
+    guard hasCloudKitEntitlements,
+      room.range(of: "^[a-zA-Z0-9_-]{32}$", options: .regularExpression) != nil
+    else { result(false); return }
+    let db = CKContainer(identifier: containerIdentifier).privateCloudDatabase
+    db.delete(withSubscriptionID: "serlink-watch-" + room) { _, error in
+      DispatchQueue.main.async { result(error == nil || (error as? CKError)?.code == .unknownItem) }
+    }
   }
 
   private static var hasCloudKitEntitlements: Bool {

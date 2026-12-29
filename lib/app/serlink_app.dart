@@ -5,10 +5,12 @@ import 'package:forui/forui.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../features/settings/application/app_language_settings.dart';
+import '../features/watch/presentation/watch_screen.dart';
 import '../features/workspace/application/workspace_tab_controller.dart';
 import '../l10n/l10n.dart';
 import '../platform/app_window.dart';
 import 'app_dependencies.dart';
+import 'app_navigator.dart';
 import 'app_router.dart';
 import 'app_theme.dart';
 
@@ -24,6 +26,18 @@ class SerlinkApp extends ConsumerWidget {
     final protectBackground =
         ref.watch(appProtectBackgroundProvider).value ?? false;
     final capabilities = ref.watch(platformCapabilitiesProvider);
+    if (capabilities.watch) {
+      final watch = ref.watch(watchControllerProvider);
+      if (watch.phone) {
+        final key = ref.watch(appNavigatorKeyProvider);
+        watch.openView = () {
+          final context = key.currentState?.overlay?.context;
+          if (context != null && context.mounted) {
+            unawaited(WatchScreen.open(context));
+          }
+        };
+      }
+    }
     if (capabilities.cloudKitSync) {
       ref.watch(cloudKitVaultDiscoveryControllerProvider);
       ref.watch(cloudKitEncryptedSnapshotPrefetchControllerProvider);
@@ -178,7 +192,11 @@ class _LifecycleOverlayState extends ConsumerState<_LifecycleOverlay>
 
   @override
   Widget build(BuildContext context) {
-    if (!widget.protectBackground) {
+    final privateWatch =
+        _hidden &&
+        ref.read(platformCapabilitiesProvider).watch &&
+        ref.read(watchControllerProvider).visible;
+    if (!widget.protectBackground && !privateWatch) {
       return widget.child;
     }
     final colors = Theme.of(context).colorScheme;

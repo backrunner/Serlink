@@ -6,6 +6,30 @@ import 'package:serlink/features/sync/domain/sync_provider.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('vault object enumeration never includes watch mailboxes', () async {
+    const channel = MethodChannel('serlink/cloudkit_test');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final provider = CloudKitSyncProvider(channel: channel);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'listObjects');
+      return [
+        'watch/room/0',
+        'watch/room/1',
+        'watch/room/2',
+        'manifest.json',
+        'objects/watch/host',
+        'objects/entry',
+      ];
+    });
+    final objects = await provider.listRecordObjects();
+    expect(objects.map((item) => item.path), [
+      'objects/entry',
+      'objects/watch/host',
+    ]);
+  });
+
   test(
     'writeManifestIfUnchanged forwards expected bytes to native bridge',
     () async {

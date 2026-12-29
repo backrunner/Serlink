@@ -3546,4 +3546,597 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get securityAgentCommandDisconnectWarningBody =>
       '确认执行后，当前 SSH 会话可能会立即断开，甚至导致无法重新连接该主机。';
+
+  @override
+  String get watchTitle => 'AI 值守';
+
+  @override
+  String get watchMacHint => '配对 iPhone，远程审批命令或安排一段时间的值守。';
+
+  @override
+  String get watchPhoneHint => '给 Mac 派活、审批命令，随时接管。';
+
+  @override
+  String get watchPairPhone => '配对 iPhone';
+
+  @override
+  String get watchPairMac => '连接你的 Mac';
+
+  @override
+  String get watchPairSteps => '在 Mac 的设置中打开「AI 值守」，显示配对码。请只扫描自己 Mac 上的二维码。';
+
+  @override
+  String get watchPairExplain => 'Mac 负责执行，iPhone 逐次签名确认。值守使用的 SSH 凭据留在 Mac 上。';
+
+  @override
+  String get watchMacLocked => '请在这台 Mac 上解锁保险库，再配对设备或调整权限。';
+
+  @override
+  String get watchPhoneLocked => '验证身份后查看值守详情。手机上的保险库可以保持锁定。';
+
+  @override
+  String get watchView => '查看值守';
+
+  @override
+  String get watchLock => '锁定值守页面';
+
+  @override
+  String get watchCloud => 'iCloud 私有空间';
+
+  @override
+  String get watchCloudHint =>
+      '两台设备使用同一 iCloud 账号，消息可能延迟几秒。值守消息独立加密，无需开启保险库同步。';
+
+  @override
+  String get watchRelay => '自建中继';
+
+  @override
+  String get watchRelayHint =>
+      '通过 WSS 使用实时终端。手机需停留在此页面才能收到更新。服务器密钥仅用于生成本次配对凭证。';
+
+  @override
+  String get watchRelayAddress => '中继地址';
+
+  @override
+  String get watchRelayKey => '中继密钥';
+
+  @override
+  String get watchShowCode => '显示配对码';
+
+  @override
+  String get watchScan => '扫描 Mac 配对码';
+
+  @override
+  String get watchScanSteps => '在 iPhone 的 Serlink 设置中打开「AI 值守」，扫描此码。请勿分享二维码。';
+
+  @override
+  String get watchCompare => '核对两端数字';
+
+  @override
+  String get watchCompareMac => '确认手中 iPhone 上的 8 位数字完全一致后，再完成配对。';
+
+  @override
+  String get watchComparePhone => '核对全部 8 位数字，然后在 Mac 上确认。数字不一致请取消。';
+
+  @override
+  String get watchMatch => '数字一致，完成配对';
+
+  @override
+  String get watchConnect => '连接';
+
+  @override
+  String watchExpires(String time) {
+    return '$time 后失效';
+  }
+
+  @override
+  String get watchDevice => '已配对设备';
+
+  @override
+  String get watchOnline => '已连接';
+
+  @override
+  String get watchOffline => '等待 Mac 响应';
+
+  @override
+  String get watchPhoneAway => 'iPhone 暂未查看';
+
+  @override
+  String watchLastSeen(String time) {
+    return '上次响应于 $time';
+  }
+
+  @override
+  String get watchRefresh => '刷新';
+
+  @override
+  String get watchRevoke => '解除配对';
+
+  @override
+  String get watchRevokeHint => '值守将结束，专用 SSH 连接将关闭，手机权限将撤销。已发送的命令仍可能继续运行。';
+
+  @override
+  String get watchForget => '在本机移除 Mac';
+
+  @override
+  String get watchForgetHint =>
+      '只移除此 iPhone 上的配对。请先停止正在执行的任务，并在 Mac 上解除配对以撤销权限。';
+
+  @override
+  String get watchAlerts => '开启值守通知';
+
+  @override
+  String get watchAlertsOn => '值守通知已开启';
+
+  @override
+  String get watchAlertBody => '值守有新进展，请打开 Serlink 查看。';
+
+  @override
+  String get watchAlertHint => '通知不显示命令或主机详情，送达可能延迟。审批过期会自动拒绝。';
+
+  @override
+  String get watchReady => '可以安排值守';
+
+  @override
+  String get watchIdle => '当前未值守';
+
+  @override
+  String get watchIdleHint => '请在 Mac 上选择一台主机并开启值守。';
+
+  @override
+  String get watchSetup => '安排值守';
+
+  @override
+  String get watchChoose => '选择已信任的主机';
+
+  @override
+  String get watchNoHosts => '请先在 Mac 上连接主机并核对主机指纹。';
+
+  @override
+  String get watchMode => '值守方式';
+
+  @override
+  String get watchApprovals => '仅审批';
+
+  @override
+  String get watchApprovalsHint => '审批这台主机上已授权 MCP 会话的单条命令。保险库锁定后值守结束。';
+
+  @override
+  String get watchOnDemand => '按需启用';
+
+  @override
+  String get watchOnDemandHint => '先准备连接。值守期内可用 iPhone 激活 15 或 30 分钟。';
+
+  @override
+  String get watchContinuous => '定时巡检';
+
+  @override
+  String get watchContinuousHint => '开启后立即执行所选检查，Mac 唤醒期间按间隔重复。';
+
+  @override
+  String get watchDuration => '授权期限';
+
+  @override
+  String get watchInterval => '巡检间隔';
+
+  @override
+  String watchHours(int count) {
+    return '$count 小时';
+  }
+
+  @override
+  String get watchNext => '继续';
+
+  @override
+  String get watchBack => '上一步';
+
+  @override
+  String get watchReviewSetup => '核对权限';
+
+  @override
+  String get watchStart => '开启值守';
+
+  @override
+  String get watchSettings => '权限与任务';
+
+  @override
+  String get watchKeep => '保留本次连接';
+
+  @override
+  String get watchKeepHint => '使用此主机的账号认证一次。锁库后保留连接，断线后需在 Mac 上重新安排。';
+
+  @override
+  String get watchDedicated => '使用独立 SSH 密钥';
+
+  @override
+  String get watchDedicatedHint =>
+      '请使用服务器上的独立低权限账号。为支持断线重连，私钥会在 Mac 内存中保留到值守结束。仅限直连主机。';
+
+  @override
+  String get watchKey => '私钥';
+
+  @override
+  String get watchAccount => 'SSH 账号';
+
+  @override
+  String get watchCheck => '健康检查';
+
+  @override
+  String get watchDefaultCheck => '运行时间和磁盘空间';
+
+  @override
+  String get watchCheckHint => '请选择已核对、无副作用且不含机密的脚本。退出码 0 表示健康，1 表示异常。';
+
+  @override
+  String get watchRepair => '修复脚本';
+
+  @override
+  String get watchRepairHint => '连续两次检查返回 1 后请求审批，执行前再次检查。每次值守最多修复一次，随后复查。';
+
+  @override
+  String get watchAutoRepair => '允许自动修复一次';
+
+  @override
+  String get watchAutoRisk => '将直接执行这段脚本，无需再次审批。脚本可能修改服务器数据，请只用于验证过的有限操作。';
+
+  @override
+  String get watchMirror => '转发 MCP 命令审批';
+
+  @override
+  String get watchMirrorHint => '仅限保险库已解锁时此主机的既有授权。文件操作、客户端授权和主机信任仍需在 Mac 上确认。';
+
+  @override
+  String get watchConsent => '锁库后继续值守';
+
+  @override
+  String get watchConsentHint =>
+      '请保持 Serlink 运行并为 Mac 供电。锁库后仅保留选定的值守连接，手机不能解锁保险库或延长授权。合盖可能中断任务。';
+
+  @override
+  String get watchPlanner => '通过 Codex 接收任务';
+
+  @override
+  String get watchPlannerHint =>
+      '使用此 Mac 上已登录的 Codex CLI。任务描述、退出码与检查次数会发送给模型，每条建议命令都要审批。调用可能产生费用。';
+
+  @override
+  String get watchPlannerPath => '受信任的 Codex 程序路径';
+
+  @override
+  String get watchTriage => '连续异常后自动分析一次';
+
+  @override
+  String get watchShare => '附带部分命令输出';
+
+  @override
+  String get watchShareRisk => '最多发送上次输出的 1800 个字符给 Codex。过滤可能遗漏机密，敏感主机请保持关闭。';
+
+  @override
+  String get watchManualPermission => '接管后允许手动执行命令';
+
+  @override
+  String get watchManualHint =>
+      '接管后，手机可用所选 SSH 账号执行命令，每次都要生物识别确认。每条命令在新 Shell 内执行。';
+
+  @override
+  String get watchPty => '交互终端';
+
+  @override
+  String get watchPtyHint =>
+      '单独验证身份后可开启最长 5 分钟的完整 Shell。按键直接发送到服务器，不逐条审批。启用命令模型检查时不可用。';
+
+  @override
+  String get watchNone => '未开启';
+
+  @override
+  String get watchStarting => '正在验证连接';
+
+  @override
+  String get watchStandby => '等待激活';
+
+  @override
+  String get watchActive => '值守中';
+
+  @override
+  String get watchManual => '已由你接管';
+
+  @override
+  String get watchHalted => '已暂停，等待检查';
+
+  @override
+  String watchEnds(String time) {
+    return '$time 截止';
+  }
+
+  @override
+  String watchUntil(String time) {
+    return '本次激活至 $time';
+  }
+
+  @override
+  String watchUpcoming(String time) {
+    return '下次检查 $time';
+  }
+
+  @override
+  String watchCounts(int passed, int total) {
+    return '$total 次检查中 $passed 次通过';
+  }
+
+  @override
+  String get watchStop => '结束值守';
+
+  @override
+  String get watchStopHint => '结束本次值守并关闭连接。已发送的命令可能仍在运行。再次开启需在 Mac 上操作。';
+
+  @override
+  String get watchTakeover => '立即接管';
+
+  @override
+  String get watchTakeoverHint =>
+      '停止自动操作、撤销待审批请求，并暂停这台主机的 MCP 会话。已发出的命令可能仍在运行。需在 Mac 上单独恢复 MCP。';
+
+  @override
+  String get watchPauseHint => '此主机的 MCP 已暂停。请先结束值守，再恢复 MCP。';
+
+  @override
+  String get watchResume => '恢复 MCP';
+
+  @override
+  String watchActivate(String time) {
+    return '激活 $time';
+  }
+
+  @override
+  String get watchInspect => '立即巡检';
+
+  @override
+  String get watchThinking => '等待 Codex 给出建议';
+
+  @override
+  String get watchAssign => '派发任务';
+
+  @override
+  String get watchObjective => '希望 Codex 排查什么问题？';
+
+  @override
+  String get watchTaskHint => '任务将交给 Mac 上的 Codex。请勿填写密码、密钥等敏感信息。';
+
+  @override
+  String get watchCommand => '命令';
+
+  @override
+  String get watchRun => '核对并执行';
+
+  @override
+  String get watchApprove => '仅允许一次';
+
+  @override
+  String get watchReview => '待你审批';
+
+  @override
+  String get watchReviewHint => '请核对目标和完整命令。模型建议和服务器输出可能包含误导信息。';
+
+  @override
+  String get watchIsolated => '独立 Shell';
+
+  @override
+  String get watchExisting => '现有 MCP 终端';
+
+  @override
+  String get watchRule => '命中规则';
+
+  @override
+  String get watchProposal => 'Codex 建议';
+
+  @override
+  String get watchResult => '最近输出';
+
+  @override
+  String watchExitCode(int code) {
+    return '退出码 $code';
+  }
+
+  @override
+  String get watchTruncated => '仅显示前 4 KiB。';
+
+  @override
+  String get watchLog => '最近动态';
+
+  @override
+  String get watchDetails => '授权范围';
+
+  @override
+  String get watchSent => '等待 Mac 确认收到';
+
+  @override
+  String watchAuthenticate(String action, String host) {
+    return '确认在 $host 上执行「$action」';
+  }
+
+  @override
+  String get watchTerminalClosed => '终端已关闭，远程任务可能仍在运行。';
+
+  @override
+  String get watchStarted => '已开启';
+
+  @override
+  String get watchSucceeded => '成功';
+
+  @override
+  String get watchFailed => '失败';
+
+  @override
+  String get watchExpired => '已过期';
+
+  @override
+  String get watchApproved => '已批准';
+
+  @override
+  String get watchDeclined => '已拒绝或超时';
+
+  @override
+  String get watchStopped => '已结束';
+
+  @override
+  String get watchRecovered => '已恢复';
+
+  @override
+  String get watchVerify => '复查';
+
+  @override
+  String get watchUnhealthy => '检查未通过，请查看输出和退出码。';
+
+  @override
+  String get watchChanged => '主机、密钥或脚本已变更，请在 Mac 上核对后重新开启。';
+
+  @override
+  String get watchUnknown => '执行结果未知，请先检查服务器再决定是否重试。';
+
+  @override
+  String get watchBlocked => '命令策略或模型检查阻止了这次操作。';
+
+  @override
+  String get watchBusy => '另一项操作正在进行中。';
+
+  @override
+  String get watchUnavailable => '操作未完成，请刷新值守状态。';
+
+  @override
+  String get watchStale => '请求已过期或发生变化，请查看最新状态。';
+
+  @override
+  String get watchTrustError => '请先在 Mac 上核对主机地址和指纹。';
+
+  @override
+  String get watchPairError => '配对不可用，请检查已有配对或生成新配对码。';
+
+  @override
+  String get watchIdentityError => '请选择独立私钥和不同的非 root 账号。';
+
+  @override
+  String get watchScriptError => '此脚本无法自动执行，请检查风险等级和执行前确认设置。';
+
+  @override
+  String get watchRepairError => '请选择不同的修复脚本，并检查执行前确认设置。';
+
+  @override
+  String get watchConnectionError => 'SSH 不可用，请在 Mac 上检查指纹、凭据和网络。';
+
+  @override
+  String get watchCloudError =>
+      '请检查 iCloud 登录状态和 CloudKit 权限。两台设备需使用同一 iCloud 账号。';
+
+  @override
+  String get watchRelayError => '请检查 WSS 地址和以 base64url 编码的 32 字节中继密钥。';
+
+  @override
+  String get watchBiometryError => '身份验证未完成。请在已设置生物识别的设备上重试。';
+
+  @override
+  String get watchCameraError => '请在系统设置中允许相机权限以扫描配对码。';
+
+  @override
+  String get watchScopeError => '当前授权不包含此操作，请在 Mac 上检查值守设置。';
+
+  @override
+  String get watchPlannerError => '未获得可用建议，请在 Mac 上检查 Codex CLI 路径、版本和登录状态。';
+
+  @override
+  String get watchLedgerError => '本机值守记录不可用，请检查 Mac 钥匙串权限。';
+
+  @override
+  String get watchNotificationError => '通知不可用，请检查系统通知设置和 iCloud 权限。';
+
+  @override
+  String get watchDisconnect => '解除两端配对';
+
+  @override
+  String get watchDisconnectHint =>
+      'Mac 会停止本次值守并撤销手机权限。请等收到确认后再离开。已发出的命令可能仍在运行。';
+
+  @override
+  String get watchAlertsOff => '关闭值守通知';
+
+  @override
+  String get watchAlertsMuted => 'iPhone 设置中已关闭通知。';
+
+  @override
+  String get watchShortControl => '手动操作最多开放 15 分钟，不超过本次值守期限。';
+
+  @override
+  String get watchTakeoverLimit => '接管后自动操作会停止。手动操作在激活期满时结束，待激活时接管最多可用 15 分钟。';
+
+  @override
+  String get watchTask => '你的任务';
+
+  @override
+  String get watchAdvice => 'Codex 建议';
+
+  @override
+  String get watchPending => '等待执行结果';
+
+  @override
+  String get watchShowOutput => '展开输出';
+
+  @override
+  String get watchLessOutput => '收起输出';
+
+  @override
+  String get watchNoCommand => '本次值守只允许暂停自动操作，未开放手动命令。';
+
+  @override
+  String get watchUnconfirmed => '尚未收到 Mac 确认，请先查看最新状态再决定是否重试。';
+
+  @override
+  String get watchQuit => '结束 AI 值守并关闭 Serlink？';
+
+  @override
+  String get watchQuitHint =>
+      'iPhone 将失去连接，自动巡检会停止。已发出的命令可能仍在运行。如需继续值守，请最小化窗口。';
+
+  @override
+  String get watchPaused => 'MCP 已暂停';
+
+  @override
+  String get watchClientShell => '命令将在既有终端执行，当前账号和工作目录可能已经改变。';
+
+  @override
+  String get watchPausesError => '无法读取已暂停的主机。钥匙串恢复前，暂停新的 MCP 连接和值守。';
+
+  @override
+  String get watchPauseSaveError => '此主机当前仍已暂停，但状态无法保存。请在重启前检查 Mac 钥匙串权限。';
+
+  @override
+  String get watchLastKnown => '连接已中断。下方保留的是上次收到的状态，重试前请先确认 Mac 上的实际情况。';
+
+  @override
+  String get watchSigning => '请通过生物识别确认操作';
+
+  @override
+  String watchActivateUntil(String time) {
+    return '激活至 $time';
+  }
+
+  @override
+  String get watchNeedIdentity => '如需断线重连，请先在「凭据」中添加独立私钥，并准备低权限 SSH 账号。';
+
+  @override
+  String get watchRootAccess => '当前 SSH 账号是 root，命令可更改整个系统。建议使用低权限账号值守。';
+
+  @override
+  String get watchResumeHint => '之前获准的客户端将能重新连接这台主机。可在 MCP 设置中检查客户端权限。';
+
+  @override
+  String get watchSetupHint =>
+      '想从 iPhone 派发任务，请选择按需启用或定时巡检，并在下一步开启「通过 Codex 接收任务」。';
+
+  @override
+  String get watchTasksOff => '本次值守未开启派活。下次在 Mac 上设置值守时可开启「通过 Codex 接收任务」。';
+
+  @override
+  String get watchTransportError => '值守连接暂时不可用，请检查两台设备的网络。';
+
+  @override
+  String get watchMacIdleHint => '选择一台主机，为已配对的 iPhone 设置权限和有效期。';
 }

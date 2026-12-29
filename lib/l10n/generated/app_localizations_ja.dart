@@ -3599,4 +3599,618 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get securityAgentCommandDisconnectWarningBody =>
       'このコマンドを実行すると、現在の SSH セッションが切断されたり、ホストへ再接続できなくなる可能性があります。';
+
+  @override
+  String get watchTitle => 'AI 見守り';
+
+  @override
+  String get watchMacHint => 'iPhone をペアリングして、コマンドの承認や時間を限った見守りを設定します。';
+
+  @override
+  String get watchPhoneHint => 'Mac に作業を依頼し、コマンドを承認して、必要なときに操作を引き継げます。';
+
+  @override
+  String get watchPairPhone => 'iPhone をペアリング';
+
+  @override
+  String get watchPairMac => 'Mac に接続';
+
+  @override
+  String get watchPairSteps =>
+      'Mac の設定で「AI 見守り」を開き、ペアリングコードを表示します。自分の Mac のコードだけを読み取ってください。';
+
+  @override
+  String get watchPairExplain =>
+      'Mac が作業を実行し、iPhone が操作ごとに署名します。見守り用の SSH 認証情報は Mac に保管されます。';
+
+  @override
+  String get watchMacLocked => 'この Mac でボールトのロックを解除してから、ペアリングや権限の変更を行ってください。';
+
+  @override
+  String get watchPhoneLocked => '生体認証で見守りの詳細を表示します。iPhone のボールトはロックしたまま使えます。';
+
+  @override
+  String get watchView => '見守りを表示';
+
+  @override
+  String get watchLock => '表示をロック';
+
+  @override
+  String get watchCloud => 'プライベート iCloud';
+
+  @override
+  String get watchCloudHint =>
+      '両方のデバイスで同じ iCloud アカウントを使います。配信に数秒かかる場合があります。ボールト同期とは別に暗号化します。';
+
+  @override
+  String get watchRelay => '自分の中継サーバー';
+
+  @override
+  String get watchRelayHint =>
+      'WSS 経由で対話型端末を使えます。更新を受け取るには画面を開いたままにします。サーバーキーは今回の接続券の発行だけに使います。';
+
+  @override
+  String get watchRelayAddress => '中継先';
+
+  @override
+  String get watchRelayKey => '中継キー';
+
+  @override
+  String get watchShowCode => 'コードを表示';
+
+  @override
+  String get watchScan => 'Mac のコードをスキャン';
+
+  @override
+  String get watchScanSteps =>
+      'iPhone の Serlink の設定から「AI 見守り」を開き、このコードを読み取ります。コードは共有しないでください。';
+
+  @override
+  String get watchCompare => '両画面の番号を確認';
+
+  @override
+  String get watchCompareMac => '手元の iPhone と 8 桁すべてが一致した場合にのみ承認します。';
+
+  @override
+  String get watchComparePhone => '8 桁すべてを確認して Mac で承認します。一致しなければキャンセルしてください。';
+
+  @override
+  String get watchMatch => '一致を確認してペアリング';
+
+  @override
+  String get watchConnect => '接続';
+
+  @override
+  String watchExpires(String time) {
+    return '残り $time';
+  }
+
+  @override
+  String get watchDevice => 'ペアリング済みのデバイス';
+
+  @override
+  String get watchOnline => '接続中';
+
+  @override
+  String get watchOffline => 'Mac の応答待ち';
+
+  @override
+  String get watchPhoneAway => 'iPhone は待機中';
+
+  @override
+  String watchLastSeen(String time) {
+    return '最終応答 $time';
+  }
+
+  @override
+  String get watchRefresh => '更新';
+
+  @override
+  String get watchRevoke => 'ペアリングを解除';
+
+  @override
+  String get watchRevokeHint =>
+      '見守りを終了し、専用 SSH 接続と iPhone の権限を解除します。送信済みの作業は続く場合があります。';
+
+  @override
+  String get watchForget => 'この Mac を削除';
+
+  @override
+  String get watchForgetHint =>
+      'この iPhone のペアリング情報だけを削除します。先に作業を停止し、Mac 側でもペアリングを解除してください。';
+
+  @override
+  String get watchAlerts => '通知を有効にする';
+
+  @override
+  String get watchAlertsOn => '通知を有効にしました';
+
+  @override
+  String get watchAlertBody => 'AI 見守りを開いて最新の状況を確認してください。';
+
+  @override
+  String get watchAlertHint => '通知にはコマンドやホスト情報を表示しません。配信が遅れても期限切れの申請は拒否されます。';
+
+  @override
+  String get watchReady => '設定できます';
+
+  @override
+  String get watchIdle => '見守り停止中';
+
+  @override
+  String get watchIdleHint => 'Mac でホストを 1 台選んで見守りを開始してください。';
+
+  @override
+  String get watchSetup => '見守りを設定';
+
+  @override
+  String get watchChoose => '信頼済みホストを選択';
+
+  @override
+  String get watchNoHosts => '先に Mac でホストに接続し、フィンガープリントを確認してください。';
+
+  @override
+  String get watchMode => '見守りモード';
+
+  @override
+  String get watchApprovals => '承認のみ';
+
+  @override
+  String get watchApprovalsHint =>
+      'このホストの許可済み MCP セッションでコマンドを 1 件ずつ承認します。ボールトをロックすると終了します。';
+
+  @override
+  String get watchOnDemand => 'オンデマンド';
+
+  @override
+  String get watchOnDemandHint => '接続を準備し、期限内に iPhone から 15 分または 30 分間有効にできます。';
+
+  @override
+  String get watchContinuous => '定期チェック';
+
+  @override
+  String get watchContinuousHint => '選んだチェックをすぐ実行し、Mac が起動中は定期的に繰り返します。';
+
+  @override
+  String get watchDuration => '有効期間';
+
+  @override
+  String get watchInterval => 'チェック間隔';
+
+  @override
+  String watchHours(int count) {
+    return '$count 時間';
+  }
+
+  @override
+  String get watchNext => '続ける';
+
+  @override
+  String get watchBack => '戻る';
+
+  @override
+  String get watchReviewSetup => '権限を確認';
+
+  @override
+  String get watchStart => '見守り開始';
+
+  @override
+  String get watchSettings => '権限と作業';
+
+  @override
+  String get watchKeep => '今回の接続を維持';
+
+  @override
+  String get watchKeepHint => 'ホストのアカウントで一度認証し、ロック後も接続を維持します。切断後は Mac で再設定します。';
+
+  @override
+  String get watchDedicated => '専用 SSH 鍵を使う';
+
+  @override
+  String get watchDedicatedHint =>
+      'サーバー上の別の制限付きアカウントを使用してください。再接続用の秘密鍵を終了まで Mac のメモリに保持します。直接接続のみです。';
+
+  @override
+  String get watchKey => '秘密鍵';
+
+  @override
+  String get watchAccount => 'SSH アカウント';
+
+  @override
+  String get watchCheck => 'ヘルスチェック';
+
+  @override
+  String get watchDefaultCheck => '稼働時間とディスク空き容量';
+
+  @override
+  String get watchCheckHint =>
+      '副作用や機密情報のない確認済みスクリプトを選びます。終了コード 0 は正常、1 は異常を示します。';
+
+  @override
+  String get watchRepair => '復旧スクリプト';
+
+  @override
+  String get watchRepairHint =>
+      '2 回連続で 1 が返ると承認を求め、実行前に再確認します。復旧は 1 回までで、実行後に再確認します。';
+
+  @override
+  String get watchAutoRepair => '自動復旧を 1 回許可';
+
+  @override
+  String get watchAutoRisk =>
+      'このスクリプトは再承認なしで実行され、データを変更する場合があります。検証済みの限定的な操作だけに使用してください。';
+
+  @override
+  String get watchMirror => 'MCP コマンドの承認を転送';
+
+  @override
+  String get watchMirrorHint =>
+      'ボールトのロック解除中、このホストの許可済み操作に限ります。ファイル操作やクライアントとホストの信頼設定は Mac で承認します。';
+
+  @override
+  String get watchConsent => 'ロック後も継続';
+
+  @override
+  String get watchConsentHint =>
+      'Mac を電源に接続し、Serlink を起動したままにします。ロック後も選択した接続だけを維持します。iPhone からのボールト解除や延長はできません。蓋を閉じると中断する場合があります。';
+
+  @override
+  String get watchPlanner => 'Codex で依頼を受ける';
+
+  @override
+  String get watchPlannerHint =>
+      'この Mac でログイン済みの Codex CLI を使います。依頼、終了コード、チェック回数がモデルに送られます。提案は毎回承認が必要です。料金が発生する場合があります。';
+
+  @override
+  String get watchPlannerPath => '信頼できる Codex のパス';
+
+  @override
+  String get watchTriage => '異常が続いたとき 1 回だけ自動分析';
+
+  @override
+  String get watchShare => '出力の一部も送信';
+
+  @override
+  String get watchShareRisk =>
+      '直前の出力を最大 1,800 文字まで Codex に送ります。機密情報が残る場合があるため、機密性の高いホストでは無効にしてください。';
+
+  @override
+  String get watchManualPermission => '引き継ぎ後に手動コマンドを許可';
+
+  @override
+  String get watchManualHint =>
+      '引き継ぎ後、生体認証ごとに選んだ SSH アカウントでコマンドを実行できます。毎回新しいシェルを使います。';
+
+  @override
+  String get watchPty => '対話型端末';
+
+  @override
+  String get watchPtyHint =>
+      '別途生体認証して最大 5 分間、通常のシェルを使えます。キー入力は個別の確認なしで直接送られます。コマンドのモデル判定が有効な場合は使用できません。';
+
+  @override
+  String get watchNone => 'オフ';
+
+  @override
+  String get watchStarting => '接続を確認中';
+
+  @override
+  String get watchStandby => '有効化待ち';
+
+  @override
+  String get watchActive => '見守り中';
+
+  @override
+  String get watchManual => '手動操作中';
+
+  @override
+  String get watchHalted => '確認のため一時停止';
+
+  @override
+  String watchEnds(String time) {
+    return '終了 $time';
+  }
+
+  @override
+  String watchUntil(String time) {
+    return '有効期限 $time';
+  }
+
+  @override
+  String watchUpcoming(String time) {
+    return '次回のチェック $time';
+  }
+
+  @override
+  String watchCounts(int passed, int total) {
+    return '$total 回中 $passed 回正常';
+  }
+
+  @override
+  String get watchStop => '見守りを終了';
+
+  @override
+  String get watchStopHint =>
+      '見守りを終了して接続を閉じます。送信済みのコマンドは実行中の可能性があります。再開には Mac が必要です。';
+
+  @override
+  String get watchTakeover => '操作を引き継ぐ';
+
+  @override
+  String get watchTakeoverHint =>
+      '自動処理を停止し、承認待ちの申請を取り消してこのホストの MCP を一時停止します。送信済みの作業は続く場合があります。MCP の再開は Mac で行ってください。';
+
+  @override
+  String get watchPauseHint => 'このホストの MCP は一時停止中です。見守りを終了してから再開してください。';
+
+  @override
+  String get watchResume => 'MCP を再開';
+
+  @override
+  String watchActivate(String time) {
+    return '$time 有効にする';
+  }
+
+  @override
+  String get watchInspect => '今すぐチェック';
+
+  @override
+  String get watchThinking => 'Codex の提案待ち';
+
+  @override
+  String get watchAssign => '依頼を送る';
+
+  @override
+  String get watchObjective => 'Codex に調べてほしいことは何ですか？';
+
+  @override
+  String get watchTaskHint => '依頼は Mac 上の Codex に送られます。パスワードや機密情報は入力しないでください。';
+
+  @override
+  String get watchCommand => 'コマンド';
+
+  @override
+  String get watchRun => '確認して実行';
+
+  @override
+  String get watchApprove => '今回のみ許可';
+
+  @override
+  String get watchReview => '承認待ち';
+
+  @override
+  String get watchReviewHint => '対象とコマンド全体を確認してください。モデルの提案や出力が誤解を招く場合があります。';
+
+  @override
+  String get watchIsolated => '新しいシェル';
+
+  @override
+  String get watchExisting => '既存の MCP 端末';
+
+  @override
+  String get watchRule => '適用ルール';
+
+  @override
+  String get watchProposal => 'Codex の提案';
+
+  @override
+  String get watchResult => '直近の出力';
+
+  @override
+  String watchExitCode(int code) {
+    return '終了コード $code';
+  }
+
+  @override
+  String get watchTruncated => '先頭の 4 KiB のみ表示します。';
+
+  @override
+  String get watchLog => '最近の履歴';
+
+  @override
+  String get watchDetails => '権限の範囲';
+
+  @override
+  String get watchSent => 'Mac の受信確認待ち';
+
+  @override
+  String watchAuthenticate(String action, String host) {
+    return '$host で「$action」を承認';
+  }
+
+  @override
+  String get watchTerminalClosed => '端末を閉じました。リモート作業は継続中の可能性があります。';
+
+  @override
+  String get watchStarted => '開始';
+
+  @override
+  String get watchSucceeded => '成功';
+
+  @override
+  String get watchFailed => '失敗';
+
+  @override
+  String get watchExpired => '期限切れ';
+
+  @override
+  String get watchApproved => '承認済み';
+
+  @override
+  String get watchDeclined => '拒否または期限切れ';
+
+  @override
+  String get watchStopped => '終了';
+
+  @override
+  String get watchRecovered => '復旧';
+
+  @override
+  String get watchVerify => '再確認';
+
+  @override
+  String get watchUnhealthy => 'チェックに失敗しました。出力と終了コードを確認してください。';
+
+  @override
+  String get watchChanged => 'ホスト、鍵またはスクリプトが変更されました。Mac で確認してから再開してください。';
+
+  @override
+  String get watchUnknown => '結果を確認できません。再試行の前にサーバーの状態を確認してください。';
+
+  @override
+  String get watchBlocked => 'コマンドポリシーまたはモデル判定でブロックされました。';
+
+  @override
+  String get watchBusy => '別の操作を実行中です。';
+
+  @override
+  String get watchUnavailable => '操作を完了できませんでした。状態を更新してください。';
+
+  @override
+  String get watchStale => '申請の期限が切れたか内容が変わりました。最新の状態を確認してください。';
+
+  @override
+  String get watchTrustError => 'Mac でホストのアドレスとフィンガープリントを確認してください。';
+
+  @override
+  String get watchPairError => 'ペアリングできません。登録済みの情報を確認するかコードを再発行してください。';
+
+  @override
+  String get watchIdentityError => '別の秘密鍵と root 以外の専用アカウントを選択してください。';
+
+  @override
+  String get watchScriptError => 'このスクリプトは自動実行できません。リスクと実行前確認の設定を確認してください。';
+
+  @override
+  String get watchRepairError => '別の復旧スクリプトを選び、実行前の確認設定を確認してください。';
+
+  @override
+  String get watchConnectionError =>
+      'SSH が利用できません。Mac で鍵の指紋、認証情報、ネットワークを確認してください。';
+
+  @override
+  String get watchCloudError =>
+      'iCloud のサインインと CloudKit の権限を確認してください。両方で同じ iCloud アカウントが必要です。';
+
+  @override
+  String get watchRelayError => 'WSS アドレスと base64url 形式の 32 バイトの中継キーを確認してください。';
+
+  @override
+  String get watchBiometryError => '生体認証が完了しませんでした。生体認証を登録したデバイスでもう一度お試しください。';
+
+  @override
+  String get watchCameraError => '設定でカメラへのアクセスを許可してください。';
+
+  @override
+  String get watchScopeError => '現在の権限では操作できません。Mac で設定を確認してください。';
+
+  @override
+  String get watchPlannerError =>
+      '提案を取得できません。Mac で Codex CLI のパス、バージョン、ログインを確認してください。';
+
+  @override
+  String get watchLedgerError => '履歴を保存できません。Mac のキーチェーン権限を確認してください。';
+
+  @override
+  String get watchNotificationError => '通知が利用できません。通知設定と iCloud の権限を確認してください。';
+
+  @override
+  String get watchDisconnect => '両方のデバイスで解除';
+
+  @override
+  String get watchDisconnectHint =>
+      'Mac の見守りを終了し、iPhone の権限を取り消します。確認が届くまで画面を閉じないでください。送信済みの処理は続く場合があります。';
+
+  @override
+  String get watchAlertsOff => '通知をオフにする';
+
+  @override
+  String get watchAlertsMuted => 'iPhone の設定で通知がオフになっています。';
+
+  @override
+  String get watchShortControl => '手動操作は見守りの期限内で最大 15 分間です。';
+
+  @override
+  String get watchTakeoverLimit =>
+      '引き継ぐと自動処理を停止し、有効時間が切れると手動操作も終了します。待機中からは最大 15 分間です。';
+
+  @override
+  String get watchTask => '依頼内容';
+
+  @override
+  String get watchAdvice => 'Codex の提案';
+
+  @override
+  String get watchPending => '結果を待っています';
+
+  @override
+  String get watchShowOutput => '抜粋をすべて表示';
+
+  @override
+  String get watchLessOutput => '出力を折りたたむ';
+
+  @override
+  String get watchNoCommand => 'この見守りでは自動処理の停止のみ許可されています。手動コマンドは無効です。';
+
+  @override
+  String get watchUnconfirmed => 'Mac から確認が届いていません。再試行の前に最新の状況を確認してください。';
+
+  @override
+  String get watchQuit => 'AI 見守りを終了して Serlink を閉じますか？';
+
+  @override
+  String get watchQuitHint =>
+      'iPhone の接続が切れ、自動チェックが停止します。送信済みの処理は続く場合があります。見守りを続けるにはウィンドウを最小化してください。';
+
+  @override
+  String get watchPaused => 'MCP は一時停止中';
+
+  @override
+  String get watchClientShell => '既存の端末で実行します。現在のアカウントと作業ディレクトリが変わっている場合があります。';
+
+  @override
+  String get watchPausesError =>
+      '一時停止中のホストを読み込めません。キーチェーンが利用可能になるまで、新しい MCP 接続と見守りを停止します。';
+
+  @override
+  String get watchPauseSaveError =>
+      '現在このホストは一時停止中ですが、設定を保存できませんでした。再起動前に Mac のキーチェーンへのアクセスを確認してください。';
+
+  @override
+  String get watchLastKnown =>
+      '接続が切れました。以下は最後に受信した状態です。再試行する前に Mac で現在の状態を確認してください。';
+
+  @override
+  String get watchSigning => '生体認証で操作を確認してください';
+
+  @override
+  String watchActivateUntil(String time) {
+    return '$time まで有効にする';
+  }
+
+  @override
+  String get watchNeedIdentity =>
+      '自動再接続には、別の秘密鍵を「認証情報」に追加し、権限を制限した SSH アカウントを用意してください。';
+
+  @override
+  String get watchRootAccess =>
+      'SSH のログイン先は root です。コマンドはシステム全体を変更できます。見守りには権限を制限したアカウントを推奨します。';
+
+  @override
+  String get watchResumeHint =>
+      '以前に許可したクライアントがこのホストに再接続できるようになります。MCP 設定で権限を確認できます。';
+
+  @override
+  String get watchSetupHint =>
+      'iPhone から依頼するには、オンデマンドまたは定期チェックを選び、次の画面で Codex を有効にします。';
+
+  @override
+  String get watchTasksOff =>
+      'この見守りでは依頼を受け付けていません。次回 Mac で設定するときに Codex を有効にしてください。';
+
+  @override
+  String get watchTransportError => '見守りに接続できません。両方のデバイスでネットワークを確認してください。';
+
+  @override
+  String get watchMacIdleHint => 'ホストを 1 台選び、ペアリングした iPhone に許可する操作と期限を設定します。';
 }

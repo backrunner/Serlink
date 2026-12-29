@@ -20,6 +20,7 @@ void main() {
     expect(capabilities.openLocalFile, isTrue);
     expect(capabilities.sshAgentAuth, isFalse);
     expect(capabilities.hardwareKeyAuth, isFalse);
+    expect(capabilities.watch, isTrue);
     expect(capabilities.mcpServer, isFalse);
     expect(capabilities.mcpStdioHelper, isFalse);
     expect(capabilities.terminalSoftwareKeyboardDeleteDetection, isTrue);
@@ -44,6 +45,7 @@ void main() {
     expect(capabilities.sshConfigImport, isTrue);
     expect(capabilities.hardwareKeyAuth, isTrue);
     expect(capabilities.mcpServer, isTrue);
+    expect(capabilities.watch, isTrue);
     expect(capabilities.mcpStdioHelper, isTrue);
     expect(capabilities.terminalSoftwareKeyboardDeleteDetection, isFalse);
     expect(capabilities.terminalTargetPlatform, TerminalTargetPlatform.macos);
@@ -61,6 +63,7 @@ void main() {
     expect(capabilities.sshConfigImport, isFalse);
     expect(capabilities.openLocalFile, isFalse);
     expect(capabilities.mcpServer, isTrue);
+    expect(capabilities.watch, isFalse);
     expect(capabilities.mcpStdioHelper, isFalse);
     expect(capabilities.cloudKitSync, isTrue);
     expect(capabilities.terminalSplit, isTrue);

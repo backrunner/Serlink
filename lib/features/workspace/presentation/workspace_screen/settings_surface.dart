@@ -161,6 +161,26 @@ class _SettingsSurface extends ConsumerWidget {
                       unawaited(_setProtectBackground(context, ref, value)),
           ),
         ),
+        if (capabilities.watch)
+          ListenableBuilder(
+            listenable: ref.watch(watchControllerProvider),
+            builder: (context, _) {
+              final controller = ref.read(watchControllerProvider);
+              return _SettingsActionRow(
+                icon: Icons.monitor_heart_outlined,
+                title: l10n.watchTitle,
+                subtitle: WatchScreen.indicator(l10n, controller),
+                helpText: controller.phone
+                    ? l10n.watchPhoneHint
+                    : l10n.watchMacHint,
+                action: _SettingsTextButton(
+                  key: const ValueKey('settings-watch'),
+                  onPressed: () => WatchScreen.open(context),
+                  child: Text(l10n.settingsOpenAction),
+                ),
+              );
+            },
+          ),
         _SettingsActionRow(
           icon: Icons.badge_outlined,
           title: l10n.settingsCredentialsTitle,

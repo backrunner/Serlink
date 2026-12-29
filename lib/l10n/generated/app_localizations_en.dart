@@ -3803,4 +3803,656 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get securityAgentCommandDisconnectWarningBody =>
       'Confirming this command may disconnect the current SSH session or lock out remote access to this host.';
+
+  @override
+  String get watchTitle => 'AI Watch';
+
+  @override
+  String get watchMacHint =>
+      'Pair your iPhone to review commands and start a time-limited watch.';
+
+  @override
+  String get watchPhoneHint =>
+      'Send tasks, review commands and take control of your Mac’s watch.';
+
+  @override
+  String get watchPairPhone => 'Pair an iPhone';
+
+  @override
+  String get watchPairMac => 'Connect to your Mac';
+
+  @override
+  String get watchPairSteps =>
+      'On your Mac, open Settings, choose AI Watch, and show the pairing code. Scan only a code from your own Mac.';
+
+  @override
+  String get watchPairExplain =>
+      'Your Mac runs the work. Your iPhone signs each request. SSH credentials stay on the Mac.';
+
+  @override
+  String get watchMacLocked =>
+      'Unlock the vault on this Mac to pair a device or change permissions.';
+
+  @override
+  String get watchPhoneLocked =>
+      'Use biometrics to view private activity. Your local vault can stay locked.';
+
+  @override
+  String get watchView => 'View watch';
+
+  @override
+  String get watchLock => 'Lock watch';
+
+  @override
+  String get watchCloud => 'Private iCloud';
+
+  @override
+  String get watchCloudHint =>
+      'Use the same iCloud account on both devices. Delivery may take a few seconds. Watch messages are encrypted separately from vault sync.';
+
+  @override
+  String get watchRelay => 'Self-hosted relay';
+
+  @override
+  String get watchRelayHint =>
+      'Connect over WSS for a live terminal. The phone must stay open to receive updates. The server key is used only to issue this pairing ticket.';
+
+  @override
+  String get watchRelayAddress => 'Relay address';
+
+  @override
+  String get watchRelayKey => 'Relay key';
+
+  @override
+  String get watchShowCode => 'Show pairing code';
+
+  @override
+  String get watchScan => 'Scan Mac code';
+
+  @override
+  String get watchScanSteps =>
+      'In Serlink on iPhone, open AI Watch from Settings and scan this code. Keep it private.';
+
+  @override
+  String get watchCompare => 'Compare both screens';
+
+  @override
+  String get watchCompareMac =>
+      'Confirm only if all eight digits match the iPhone in your hand.';
+
+  @override
+  String get watchComparePhone =>
+      'Check all eight digits, then confirm on your Mac. Cancel if they differ.';
+
+  @override
+  String get watchMatch => 'Match and pair';
+
+  @override
+  String get watchConnect => 'Connect';
+
+  @override
+  String watchExpires(String time) {
+    return 'Expires in $time';
+  }
+
+  @override
+  String get watchDevice => 'Paired device';
+
+  @override
+  String get watchOnline => 'Connected';
+
+  @override
+  String get watchOffline => 'Waiting for Mac';
+
+  @override
+  String get watchPhoneAway => 'iPhone not viewing';
+
+  @override
+  String watchLastSeen(String time) {
+    return 'Last reply at $time';
+  }
+
+  @override
+  String get watchRefresh => 'Refresh';
+
+  @override
+  String get watchRevoke => 'Remove pairing';
+
+  @override
+  String get watchRevokeHint =>
+      'This ends the watch, closes its SSH connection and removes phone access. Work already sent may still run.';
+
+  @override
+  String get watchForget => 'Forget this Mac';
+
+  @override
+  String get watchForgetHint =>
+      'This removes the pairing from this iPhone only. Stop any active work first. Remove the pairing on your Mac to revoke access there.';
+
+  @override
+  String get watchAlerts => 'Enable notifications';
+
+  @override
+  String get watchAlertsOn => 'Notifications enabled';
+
+  @override
+  String get watchAlertBody => 'Open AI Watch to check a new update.';
+
+  @override
+  String get watchAlertHint =>
+      'Alerts contain no commands or host details. Delivery can be delayed. Expired requests are declined.';
+
+  @override
+  String get watchReady => 'Ready to set up';
+
+  @override
+  String get watchIdle => 'No active watch';
+
+  @override
+  String get watchIdleHint =>
+      'Start a watch on the Mac to grant this iPhone access to one host.';
+
+  @override
+  String get watchSetup => 'Set up watch';
+
+  @override
+  String get watchChoose => 'Choose a trusted host';
+
+  @override
+  String get watchNoHosts =>
+      'Connect to a host on the Mac and verify its fingerprint first.';
+
+  @override
+  String get watchMode => 'Watch mode';
+
+  @override
+  String get watchApprovals => 'Approvals only';
+
+  @override
+  String get watchApprovalsHint =>
+      'Review one command at a time for an authorized MCP session on this host. Locking the vault ends this watch.';
+
+  @override
+  String get watchOnDemand => 'On demand';
+
+  @override
+  String get watchOnDemandHint =>
+      'Prepare a connection now. Activate it from iPhone for 15 or 30 minutes within the time limit.';
+
+  @override
+  String get watchContinuous => 'Scheduled checks';
+
+  @override
+  String get watchContinuousHint =>
+      'Run the selected check immediately and repeat while the Mac is awake.';
+
+  @override
+  String get watchDuration => 'Time limit';
+
+  @override
+  String get watchInterval => 'Check interval';
+
+  @override
+  String watchHours(int count) {
+    return '$count h';
+  }
+
+  @override
+  String get watchNext => 'Continue';
+
+  @override
+  String get watchBack => 'Back';
+
+  @override
+  String get watchReviewSetup => 'Review permissions';
+
+  @override
+  String get watchStart => 'Start watch';
+
+  @override
+  String get watchSettings => 'Access and tasks';
+
+  @override
+  String get watchKeep => 'Keep this session';
+
+  @override
+  String get watchKeepHint =>
+      'Authenticate once using this host’s account. The watch keeps the connection after vault lock. If it drops, set up again on the Mac.';
+
+  @override
+  String get watchDedicated => 'Use a separate SSH key';
+
+  @override
+  String get watchDedicatedHint =>
+      'Use a different, restricted account on the server. Its private key stays in Mac memory until the watch ends so it can reconnect. Direct connections only.';
+
+  @override
+  String get watchKey => 'Private key';
+
+  @override
+  String get watchAccount => 'SSH account';
+
+  @override
+  String get watchCheck => 'Health check';
+
+  @override
+  String get watchDefaultCheck => 'Uptime and disk space';
+
+  @override
+  String get watchCheckHint =>
+      'Choose a reviewed script with no side effects or secrets. Exit code 0 means healthy. Exit code 1 signals a fault.';
+
+  @override
+  String get watchRepair => 'Recovery script';
+
+  @override
+  String get watchRepairHint =>
+      'After two checks return 1 in a row, request approval and check again. Run this script at most once, then verify recovery.';
+
+  @override
+  String get watchAutoRepair => 'Allow one automatic repair';
+
+  @override
+  String get watchAutoRisk =>
+      'This exact script can run without asking again. A script can still change server data. Only enable this for a tested, limited operation.';
+
+  @override
+  String get watchMirror => 'Forward MCP command requests';
+
+  @override
+  String get watchMirrorHint =>
+      'Only for existing permissions on this host while the vault is unlocked. File operations, client access and host trust stay on the Mac.';
+
+  @override
+  String get watchConsent => 'Continue while locked';
+
+  @override
+  String get watchConsentHint =>
+      'Keep Serlink open and the Mac powered. Only the selected SSH connection stays available. The phone cannot unlock the vault or extend the watch. Closing the lid may interrupt work.';
+
+  @override
+  String get watchPlanner => 'Accept tasks with Codex';
+
+  @override
+  String get watchPlannerHint =>
+      'Uses the signed-in Codex CLI on this Mac. Tasks, exit codes and check counts are sent to the model. Review every proposed command. Usage may incur charges.';
+
+  @override
+  String get watchPlannerPath => 'Trusted Codex executable';
+
+  @override
+  String get watchTriage => 'Diagnose repeated failures once';
+
+  @override
+  String get watchShare => 'Include an output excerpt';
+
+  @override
+  String get watchShareRisk =>
+      'Up to 1,800 characters of previous output go to Codex. Filters can miss secrets. Leave off for sensitive hosts.';
+
+  @override
+  String get watchManualPermission => 'Allow manual commands after takeover';
+
+  @override
+  String get watchManualHint =>
+      'The phone can run a command as the selected SSH account after biometric confirmation. Each command starts in a new shell.';
+
+  @override
+  String get watchPty => 'Interactive terminal';
+
+  @override
+  String get watchPtyHint =>
+      'A separate biometric check opens a full shell for up to five minutes. Keystrokes go directly to the server without individual review. Unavailable with command model checks.';
+
+  @override
+  String get watchNone => 'Off';
+
+  @override
+  String get watchStarting => 'Verifying connection';
+
+  @override
+  String get watchStandby => 'Ready to activate';
+
+  @override
+  String get watchActive => 'Watching';
+
+  @override
+  String get watchManual => 'You have control';
+
+  @override
+  String get watchHalted => 'Paused for review';
+
+  @override
+  String watchEnds(String time) {
+    return 'Ends at $time';
+  }
+
+  @override
+  String watchUntil(String time) {
+    return 'Active until $time';
+  }
+
+  @override
+  String watchUpcoming(String time) {
+    return 'Next check at $time';
+  }
+
+  @override
+  String watchCounts(int passed, int total) {
+    return '$passed of $total checks passed';
+  }
+
+  @override
+  String get watchStop => 'End watch';
+
+  @override
+  String get watchStopHint =>
+      'End this watch and close its connection. Commands already sent may still be running. Only the Mac can start a new watch.';
+
+  @override
+  String get watchTakeover => 'Take control';
+
+  @override
+  String get watchTakeoverHint =>
+      'Stop automation, cancel pending approvals and pause MCP sessions on this host. Work already sent may continue. Resume MCP separately on the Mac.';
+
+  @override
+  String get watchPauseHint =>
+      'MCP access is paused for this host. End the watch before resuming.';
+
+  @override
+  String get watchResume => 'Resume MCP';
+
+  @override
+  String watchActivate(String time) {
+    return 'Activate for $time';
+  }
+
+  @override
+  String get watchInspect => 'Check now';
+
+  @override
+  String get watchThinking => 'Waiting for a Codex proposal';
+
+  @override
+  String get watchAssign => 'Send task';
+
+  @override
+  String get watchObjective => 'What should Codex investigate?';
+
+  @override
+  String get watchTaskHint =>
+      'Your task goes to Codex on the Mac. Omit credentials and secrets.';
+
+  @override
+  String get watchCommand => 'Command';
+
+  @override
+  String get watchRun => 'Review and run';
+
+  @override
+  String get watchApprove => 'Allow once';
+
+  @override
+  String get watchReview => 'Approval needed';
+
+  @override
+  String get watchReviewHint =>
+      'Read the entire command and verify the target. Model suggestions and server output can be misleading.';
+
+  @override
+  String get watchIsolated => 'New shell';
+
+  @override
+  String get watchExisting => 'Existing MCP terminal';
+
+  @override
+  String get watchRule => 'Policy check';
+
+  @override
+  String get watchProposal => 'Codex proposal';
+
+  @override
+  String get watchResult => 'Last output';
+
+  @override
+  String watchExitCode(int code) {
+    return 'Exit code $code';
+  }
+
+  @override
+  String get watchTruncated => 'Only the first 4 KiB are shown.';
+
+  @override
+  String get watchLog => 'Recent activity';
+
+  @override
+  String get watchDetails => 'Permissions';
+
+  @override
+  String get watchSent => 'Waiting for the Mac to confirm receipt';
+
+  @override
+  String watchAuthenticate(String action, String host) {
+    return 'Confirm “$action” for $host';
+  }
+
+  @override
+  String get watchTerminalClosed =>
+      'Terminal closed. Remote work may still be running.';
+
+  @override
+  String get watchStarted => 'Started';
+
+  @override
+  String get watchSucceeded => 'Succeeded';
+
+  @override
+  String get watchFailed => 'Failed';
+
+  @override
+  String get watchExpired => 'Expired';
+
+  @override
+  String get watchApproved => 'Approved';
+
+  @override
+  String get watchDeclined => 'Declined or expired';
+
+  @override
+  String get watchStopped => 'Ended';
+
+  @override
+  String get watchRecovered => 'Recovered';
+
+  @override
+  String get watchVerify => 'Recheck';
+
+  @override
+  String get watchUnhealthy =>
+      'The check failed. Review the output and exit code.';
+
+  @override
+  String get watchChanged =>
+      'The host, key or script changed. Review it on the Mac before starting again.';
+
+  @override
+  String get watchUnknown =>
+      'Result unknown. Check the server before retrying.';
+
+  @override
+  String get watchBlocked => 'Blocked by the command policy or model check.';
+
+  @override
+  String get watchBusy => 'Another operation is in progress.';
+
+  @override
+  String get watchUnavailable =>
+      'Could not complete this action. Refresh the watch status.';
+
+  @override
+  String get watchStale =>
+      'This request has expired or changed. Check the latest status.';
+
+  @override
+  String get watchTrustError =>
+      'Verify the host address and fingerprint on your Mac first.';
+
+  @override
+  String get watchPairError =>
+      'Pairing unavailable. Check the saved pairing or generate a new code.';
+
+  @override
+  String get watchIdentityError =>
+      'Use a separate private key and a different non-root account.';
+
+  @override
+  String get watchScriptError =>
+      'This script cannot run automatically. Check its risk level and confirmation setting.';
+
+  @override
+  String get watchRepairError =>
+      'Choose a different recovery script and review its confirmation setting.';
+
+  @override
+  String get watchConnectionError =>
+      'SSH unavailable. Check the fingerprint, credentials and network on the Mac.';
+
+  @override
+  String get watchCloudError =>
+      'Check iCloud sign-in and CloudKit access. Pairing requires the same iCloud account.';
+
+  @override
+  String get watchRelayError =>
+      'Check the WSS address and the 32-byte base64url relay key.';
+
+  @override
+  String get watchBiometryError =>
+      'Biometric confirmation did not finish. Use a device with biometrics set up and try again.';
+
+  @override
+  String get watchCameraError =>
+      'Allow camera access in Settings to scan the pairing code.';
+
+  @override
+  String get watchScopeError =>
+      'This action is outside the current permissions. Review the watch on the Mac.';
+
+  @override
+  String get watchPlannerError =>
+      'No usable proposal. Check the Codex CLI path, version and sign-in on your Mac.';
+
+  @override
+  String get watchLedgerError =>
+      'The local activity log is unavailable. Check Keychain access on the Mac.';
+
+  @override
+  String get watchNotificationError =>
+      'Notifications unavailable. Check system settings and iCloud access.';
+
+  @override
+  String get watchDisconnect => 'Unpair both devices';
+
+  @override
+  String get watchDisconnectHint =>
+      'The Mac will stop this watch and revoke access. Wait for its confirmation before leaving. Commands already sent may continue.';
+
+  @override
+  String get watchAlertsOff => 'Turn off notifications';
+
+  @override
+  String get watchAlertsMuted => 'Notifications are muted in iPhone settings.';
+
+  @override
+  String get watchShortControl =>
+      'Manual access will last up to 15 minutes and end with this watch.';
+
+  @override
+  String get watchTakeoverLimit =>
+      'Taking control ends automatic work. Manual access stops when the activation expires. From standby, you get up to 15 minutes.';
+
+  @override
+  String get watchTask => 'Your task';
+
+  @override
+  String get watchAdvice => 'Codex suggestion';
+
+  @override
+  String get watchPending => 'Waiting for result';
+
+  @override
+  String get watchShowOutput => 'Show full excerpt';
+
+  @override
+  String get watchLessOutput => 'Collapse output';
+
+  @override
+  String get watchNoCommand =>
+      'This watch only allows pausing automation. Manual commands are off.';
+
+  @override
+  String get watchUnconfirmed =>
+      'No confirmation from the Mac. Check the latest status before retrying.';
+
+  @override
+  String get watchQuit => 'End AI Watch and close Serlink?';
+
+  @override
+  String get watchQuitHint =>
+      'The iPhone will lose access and automatic checks will stop. Commands already sent may continue. Minimize Serlink to keep watching.';
+
+  @override
+  String get watchPaused => 'MCP paused';
+
+  @override
+  String get watchClientShell =>
+      'This uses the existing terminal. Its account and working directory may have changed.';
+
+  @override
+  String get watchPausesError =>
+      'Unable to load paused hosts. New MCP connections and watches are blocked until the Keychain is available.';
+
+  @override
+  String get watchPauseSaveError =>
+      'The host is paused for now, but the change could not be saved. Check Keychain access on the Mac before restarting.';
+
+  @override
+  String get watchLastKnown =>
+      'Connection lost. The status below is from the last reply. Confirm the current state on your Mac before retrying.';
+
+  @override
+  String get watchSigning => 'Confirm the action with biometrics';
+
+  @override
+  String watchActivateUntil(String time) {
+    return 'Activate until $time';
+  }
+
+  @override
+  String get watchNeedIdentity =>
+      'To reconnect automatically, first add a separate private key in Credentials. Use a restricted SSH account.';
+
+  @override
+  String get watchRootAccess =>
+      'This SSH login is root. Commands can change the entire system. Prefer a restricted account for unattended work.';
+
+  @override
+  String get watchResumeHint =>
+      'Previously authorized clients can connect to this host again. Review their access in MCP settings.';
+
+  @override
+  String get watchSetupHint =>
+      'To send tasks from iPhone, choose On demand or Scheduled checks and turn on Codex in the next step.';
+
+  @override
+  String get watchTasksOff =>
+      'Tasks are off for this watch. To accept tasks, enable Codex when setting up the next watch on the Mac.';
+
+  @override
+  String get watchTransportError =>
+      'The watch link is unavailable. Check the network on both devices.';
+
+  @override
+  String get watchMacIdleHint =>
+      'Choose a host and set the actions and time limit for this iPhone.';
 }

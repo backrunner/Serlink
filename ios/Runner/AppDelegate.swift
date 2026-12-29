@@ -3,6 +3,7 @@ import UIKit
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+  private let watchChannel = WatchChannel()
   private let cloudKitChannel = CloudKitSyncChannel()
   private var platformChannel: FlutterMethodChannel?
 
@@ -20,6 +21,7 @@ import UIKit
       NativeTabBarFactory(messenger: messenger), withId: "serlink/native_tab_bar"
     )
     registerPlatformChannel(with: messenger)
+    watchChannel.register(with: messenger)
     cloudKitChannel.register(with: messenger)
   }
 

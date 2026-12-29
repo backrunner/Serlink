@@ -193,14 +193,26 @@ class _MobileHeaderActions extends ConsumerWidget {
       WorkspaceArea.sessions => _buildSessionsActions(context, ref),
       WorkspaceArea.transfers => _buildTransfersActions(context, ref),
       WorkspaceArea.snippets => _buildSnippetsActions(context, ref),
-      WorkspaceArea.settings => const SizedBox.shrink(),
+      WorkspaceArea.settings => _watchButton(context, ref),
     };
+  }
+
+  Widget _watchButton(BuildContext context, WidgetRef ref) {
+    if (!ref.watch(platformCapabilitiesProvider).watch) {
+      return const SizedBox.shrink();
+    }
+    return _MobileHeaderIconButton(
+      key: const ValueKey('watch-phone-entry'),
+      tooltip: context.l10n.watchTitle,
+      icon: Icons.monitor_heart_outlined,
+      onPressed: () => WatchScreen.open(context),
+    );
   }
 
   Widget _buildHostsActions(BuildContext context, WidgetRef ref) {
     final session = ref.watch(vaultSessionControllerProvider).value;
     if (session?.vaultState != VaultState.unlocked) {
-      return const SizedBox.shrink();
+      return _watchButton(context, ref);
     }
     final sortOrder = ref.watch(_hostSortOrderProvider);
     return _MobileHeaderActionGroup(

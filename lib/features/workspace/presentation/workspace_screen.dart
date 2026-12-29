@@ -31,6 +31,7 @@ import '../../hosts/application/host_store.dart';
 import '../../hosts/application/host_group_repository.dart';
 import '../../hosts/application/host_write_service.dart';
 import '../../hosts/domain/host.dart';
+import '../../watch/presentation/watch_screen.dart';
 import '../../identities/application/identity_write_service.dart';
 import '../../identities/application/ssh_key_pair_generator.dart';
 import '../../identities/domain/identity.dart';

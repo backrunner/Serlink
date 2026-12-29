@@ -6570,6 +6570,1122 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Confirming this command may disconnect the current SSH session or lock out remote access to this host.'**
   String get securityAgentCommandDisconnectWarningBody;
+
+  /// No description provided for @watchTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'AI Watch'**
+  String get watchTitle;
+
+  /// No description provided for @watchMacHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Pair your iPhone to review commands and start a time-limited watch.'**
+  String get watchMacHint;
+
+  /// No description provided for @watchPhoneHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Send tasks, review commands and take control of your Mac’s watch.'**
+  String get watchPhoneHint;
+
+  /// No description provided for @watchPairPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'Pair an iPhone'**
+  String get watchPairPhone;
+
+  /// No description provided for @watchPairMac.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect to your Mac'**
+  String get watchPairMac;
+
+  /// No description provided for @watchPairSteps.
+  ///
+  /// In en, this message translates to:
+  /// **'On your Mac, open Settings, choose AI Watch, and show the pairing code. Scan only a code from your own Mac.'**
+  String get watchPairSteps;
+
+  /// No description provided for @watchPairExplain.
+  ///
+  /// In en, this message translates to:
+  /// **'Your Mac runs the work. Your iPhone signs each request. SSH credentials stay on the Mac.'**
+  String get watchPairExplain;
+
+  /// No description provided for @watchMacLocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlock the vault on this Mac to pair a device or change permissions.'**
+  String get watchMacLocked;
+
+  /// No description provided for @watchPhoneLocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Use biometrics to view private activity. Your local vault can stay locked.'**
+  String get watchPhoneLocked;
+
+  /// No description provided for @watchView.
+  ///
+  /// In en, this message translates to:
+  /// **'View watch'**
+  String get watchView;
+
+  /// No description provided for @watchLock.
+  ///
+  /// In en, this message translates to:
+  /// **'Lock watch'**
+  String get watchLock;
+
+  /// No description provided for @watchCloud.
+  ///
+  /// In en, this message translates to:
+  /// **'Private iCloud'**
+  String get watchCloud;
+
+  /// No description provided for @watchCloudHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the same iCloud account on both devices. Delivery may take a few seconds. Watch messages are encrypted separately from vault sync.'**
+  String get watchCloudHint;
+
+  /// No description provided for @watchRelay.
+  ///
+  /// In en, this message translates to:
+  /// **'Self-hosted relay'**
+  String get watchRelay;
+
+  /// No description provided for @watchRelayHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect over WSS for a live terminal. The phone must stay open to receive updates. The server key is used only to issue this pairing ticket.'**
+  String get watchRelayHint;
+
+  /// No description provided for @watchRelayAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Relay address'**
+  String get watchRelayAddress;
+
+  /// No description provided for @watchRelayKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Relay key'**
+  String get watchRelayKey;
+
+  /// No description provided for @watchShowCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Show pairing code'**
+  String get watchShowCode;
+
+  /// No description provided for @watchScan.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan Mac code'**
+  String get watchScan;
+
+  /// No description provided for @watchScanSteps.
+  ///
+  /// In en, this message translates to:
+  /// **'In Serlink on iPhone, open AI Watch from Settings and scan this code. Keep it private.'**
+  String get watchScanSteps;
+
+  /// No description provided for @watchCompare.
+  ///
+  /// In en, this message translates to:
+  /// **'Compare both screens'**
+  String get watchCompare;
+
+  /// No description provided for @watchCompareMac.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm only if all eight digits match the iPhone in your hand.'**
+  String get watchCompareMac;
+
+  /// No description provided for @watchComparePhone.
+  ///
+  /// In en, this message translates to:
+  /// **'Check all eight digits, then confirm on your Mac. Cancel if they differ.'**
+  String get watchComparePhone;
+
+  /// No description provided for @watchMatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Match and pair'**
+  String get watchMatch;
+
+  /// No description provided for @watchConnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect'**
+  String get watchConnect;
+
+  /// No description provided for @watchExpires.
+  ///
+  /// In en, this message translates to:
+  /// **'Expires in {time}'**
+  String watchExpires(String time);
+
+  /// No description provided for @watchDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Paired device'**
+  String get watchDevice;
+
+  /// No description provided for @watchOnline.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected'**
+  String get watchOnline;
+
+  /// No description provided for @watchOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for Mac'**
+  String get watchOffline;
+
+  /// No description provided for @watchPhoneAway.
+  ///
+  /// In en, this message translates to:
+  /// **'iPhone not viewing'**
+  String get watchPhoneAway;
+
+  /// No description provided for @watchLastSeen.
+  ///
+  /// In en, this message translates to:
+  /// **'Last reply at {time}'**
+  String watchLastSeen(String time);
+
+  /// No description provided for @watchRefresh.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh'**
+  String get watchRefresh;
+
+  /// No description provided for @watchRevoke.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove pairing'**
+  String get watchRevoke;
+
+  /// No description provided for @watchRevokeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'This ends the watch, closes its SSH connection and removes phone access. Work already sent may still run.'**
+  String get watchRevokeHint;
+
+  /// No description provided for @watchForget.
+  ///
+  /// In en, this message translates to:
+  /// **'Forget this Mac'**
+  String get watchForget;
+
+  /// No description provided for @watchForgetHint.
+  ///
+  /// In en, this message translates to:
+  /// **'This removes the pairing from this iPhone only. Stop any active work first. Remove the pairing on your Mac to revoke access there.'**
+  String get watchForgetHint;
+
+  /// No description provided for @watchAlerts.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable notifications'**
+  String get watchAlerts;
+
+  /// No description provided for @watchAlertsOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications enabled'**
+  String get watchAlertsOn;
+
+  /// No description provided for @watchAlertBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Open AI Watch to check a new update.'**
+  String get watchAlertBody;
+
+  /// No description provided for @watchAlertHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Alerts contain no commands or host details. Delivery can be delayed. Expired requests are declined.'**
+  String get watchAlertHint;
+
+  /// No description provided for @watchReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Ready to set up'**
+  String get watchReady;
+
+  /// No description provided for @watchIdle.
+  ///
+  /// In en, this message translates to:
+  /// **'No active watch'**
+  String get watchIdle;
+
+  /// No description provided for @watchIdleHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Start a watch on the Mac to grant this iPhone access to one host.'**
+  String get watchIdleHint;
+
+  /// No description provided for @watchSetup.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up watch'**
+  String get watchSetup;
+
+  /// No description provided for @watchChoose.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a trusted host'**
+  String get watchChoose;
+
+  /// No description provided for @watchNoHosts.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect to a host on the Mac and verify its fingerprint first.'**
+  String get watchNoHosts;
+
+  /// No description provided for @watchMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Watch mode'**
+  String get watchMode;
+
+  /// No description provided for @watchApprovals.
+  ///
+  /// In en, this message translates to:
+  /// **'Approvals only'**
+  String get watchApprovals;
+
+  /// No description provided for @watchApprovalsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Review one command at a time for an authorized MCP session on this host. Locking the vault ends this watch.'**
+  String get watchApprovalsHint;
+
+  /// No description provided for @watchOnDemand.
+  ///
+  /// In en, this message translates to:
+  /// **'On demand'**
+  String get watchOnDemand;
+
+  /// No description provided for @watchOnDemandHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Prepare a connection now. Activate it from iPhone for 15 or 30 minutes within the time limit.'**
+  String get watchOnDemandHint;
+
+  /// No description provided for @watchContinuous.
+  ///
+  /// In en, this message translates to:
+  /// **'Scheduled checks'**
+  String get watchContinuous;
+
+  /// No description provided for @watchContinuousHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Run the selected check immediately and repeat while the Mac is awake.'**
+  String get watchContinuousHint;
+
+  /// No description provided for @watchDuration.
+  ///
+  /// In en, this message translates to:
+  /// **'Time limit'**
+  String get watchDuration;
+
+  /// No description provided for @watchInterval.
+  ///
+  /// In en, this message translates to:
+  /// **'Check interval'**
+  String get watchInterval;
+
+  /// No description provided for @watchHours.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} h'**
+  String watchHours(int count);
+
+  /// No description provided for @watchNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get watchNext;
+
+  /// No description provided for @watchBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Back'**
+  String get watchBack;
+
+  /// No description provided for @watchReviewSetup.
+  ///
+  /// In en, this message translates to:
+  /// **'Review permissions'**
+  String get watchReviewSetup;
+
+  /// No description provided for @watchStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Start watch'**
+  String get watchStart;
+
+  /// No description provided for @watchSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Access and tasks'**
+  String get watchSettings;
+
+  /// No description provided for @watchKeep.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep this session'**
+  String get watchKeep;
+
+  /// No description provided for @watchKeepHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Authenticate once using this host’s account. The watch keeps the connection after vault lock. If it drops, set up again on the Mac.'**
+  String get watchKeepHint;
+
+  /// No description provided for @watchDedicated.
+  ///
+  /// In en, this message translates to:
+  /// **'Use a separate SSH key'**
+  String get watchDedicated;
+
+  /// No description provided for @watchDedicatedHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Use a different, restricted account on the server. Its private key stays in Mac memory until the watch ends so it can reconnect. Direct connections only.'**
+  String get watchDedicatedHint;
+
+  /// No description provided for @watchKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Private key'**
+  String get watchKey;
+
+  /// No description provided for @watchAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'SSH account'**
+  String get watchAccount;
+
+  /// No description provided for @watchCheck.
+  ///
+  /// In en, this message translates to:
+  /// **'Health check'**
+  String get watchCheck;
+
+  /// No description provided for @watchDefaultCheck.
+  ///
+  /// In en, this message translates to:
+  /// **'Uptime and disk space'**
+  String get watchDefaultCheck;
+
+  /// No description provided for @watchCheckHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a reviewed script with no side effects or secrets. Exit code 0 means healthy. Exit code 1 signals a fault.'**
+  String get watchCheckHint;
+
+  /// No description provided for @watchRepair.
+  ///
+  /// In en, this message translates to:
+  /// **'Recovery script'**
+  String get watchRepair;
+
+  /// No description provided for @watchRepairHint.
+  ///
+  /// In en, this message translates to:
+  /// **'After two checks return 1 in a row, request approval and check again. Run this script at most once, then verify recovery.'**
+  String get watchRepairHint;
+
+  /// No description provided for @watchAutoRepair.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow one automatic repair'**
+  String get watchAutoRepair;
+
+  /// No description provided for @watchAutoRisk.
+  ///
+  /// In en, this message translates to:
+  /// **'This exact script can run without asking again. A script can still change server data. Only enable this for a tested, limited operation.'**
+  String get watchAutoRisk;
+
+  /// No description provided for @watchMirror.
+  ///
+  /// In en, this message translates to:
+  /// **'Forward MCP command requests'**
+  String get watchMirror;
+
+  /// No description provided for @watchMirrorHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Only for existing permissions on this host while the vault is unlocked. File operations, client access and host trust stay on the Mac.'**
+  String get watchMirrorHint;
+
+  /// No description provided for @watchConsent.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue while locked'**
+  String get watchConsent;
+
+  /// No description provided for @watchConsentHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep Serlink open and the Mac powered. Only the selected SSH connection stays available. The phone cannot unlock the vault or extend the watch. Closing the lid may interrupt work.'**
+  String get watchConsentHint;
+
+  /// No description provided for @watchPlanner.
+  ///
+  /// In en, this message translates to:
+  /// **'Accept tasks with Codex'**
+  String get watchPlanner;
+
+  /// No description provided for @watchPlannerHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Uses the signed-in Codex CLI on this Mac. Tasks, exit codes and check counts are sent to the model. Review every proposed command. Usage may incur charges.'**
+  String get watchPlannerHint;
+
+  /// No description provided for @watchPlannerPath.
+  ///
+  /// In en, this message translates to:
+  /// **'Trusted Codex executable'**
+  String get watchPlannerPath;
+
+  /// No description provided for @watchTriage.
+  ///
+  /// In en, this message translates to:
+  /// **'Diagnose repeated failures once'**
+  String get watchTriage;
+
+  /// No description provided for @watchShare.
+  ///
+  /// In en, this message translates to:
+  /// **'Include an output excerpt'**
+  String get watchShare;
+
+  /// No description provided for @watchShareRisk.
+  ///
+  /// In en, this message translates to:
+  /// **'Up to 1,800 characters of previous output go to Codex. Filters can miss secrets. Leave off for sensitive hosts.'**
+  String get watchShareRisk;
+
+  /// No description provided for @watchManualPermission.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow manual commands after takeover'**
+  String get watchManualPermission;
+
+  /// No description provided for @watchManualHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The phone can run a command as the selected SSH account after biometric confirmation. Each command starts in a new shell.'**
+  String get watchManualHint;
+
+  /// No description provided for @watchPty.
+  ///
+  /// In en, this message translates to:
+  /// **'Interactive terminal'**
+  String get watchPty;
+
+  /// No description provided for @watchPtyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'A separate biometric check opens a full shell for up to five minutes. Keystrokes go directly to the server without individual review. Unavailable with command model checks.'**
+  String get watchPtyHint;
+
+  /// No description provided for @watchNone.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get watchNone;
+
+  /// No description provided for @watchStarting.
+  ///
+  /// In en, this message translates to:
+  /// **'Verifying connection'**
+  String get watchStarting;
+
+  /// No description provided for @watchStandby.
+  ///
+  /// In en, this message translates to:
+  /// **'Ready to activate'**
+  String get watchStandby;
+
+  /// No description provided for @watchActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Watching'**
+  String get watchActive;
+
+  /// No description provided for @watchManual.
+  ///
+  /// In en, this message translates to:
+  /// **'You have control'**
+  String get watchManual;
+
+  /// No description provided for @watchHalted.
+  ///
+  /// In en, this message translates to:
+  /// **'Paused for review'**
+  String get watchHalted;
+
+  /// No description provided for @watchEnds.
+  ///
+  /// In en, this message translates to:
+  /// **'Ends at {time}'**
+  String watchEnds(String time);
+
+  /// No description provided for @watchUntil.
+  ///
+  /// In en, this message translates to:
+  /// **'Active until {time}'**
+  String watchUntil(String time);
+
+  /// No description provided for @watchUpcoming.
+  ///
+  /// In en, this message translates to:
+  /// **'Next check at {time}'**
+  String watchUpcoming(String time);
+
+  /// No description provided for @watchCounts.
+  ///
+  /// In en, this message translates to:
+  /// **'{passed} of {total} checks passed'**
+  String watchCounts(int passed, int total);
+
+  /// No description provided for @watchStop.
+  ///
+  /// In en, this message translates to:
+  /// **'End watch'**
+  String get watchStop;
+
+  /// No description provided for @watchStopHint.
+  ///
+  /// In en, this message translates to:
+  /// **'End this watch and close its connection. Commands already sent may still be running. Only the Mac can start a new watch.'**
+  String get watchStopHint;
+
+  /// No description provided for @watchTakeover.
+  ///
+  /// In en, this message translates to:
+  /// **'Take control'**
+  String get watchTakeover;
+
+  /// No description provided for @watchTakeoverHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop automation, cancel pending approvals and pause MCP sessions on this host. Work already sent may continue. Resume MCP separately on the Mac.'**
+  String get watchTakeoverHint;
+
+  /// No description provided for @watchPauseHint.
+  ///
+  /// In en, this message translates to:
+  /// **'MCP access is paused for this host. End the watch before resuming.'**
+  String get watchPauseHint;
+
+  /// No description provided for @watchResume.
+  ///
+  /// In en, this message translates to:
+  /// **'Resume MCP'**
+  String get watchResume;
+
+  /// No description provided for @watchActivate.
+  ///
+  /// In en, this message translates to:
+  /// **'Activate for {time}'**
+  String watchActivate(String time);
+
+  /// No description provided for @watchInspect.
+  ///
+  /// In en, this message translates to:
+  /// **'Check now'**
+  String get watchInspect;
+
+  /// No description provided for @watchThinking.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for a Codex proposal'**
+  String get watchThinking;
+
+  /// No description provided for @watchAssign.
+  ///
+  /// In en, this message translates to:
+  /// **'Send task'**
+  String get watchAssign;
+
+  /// No description provided for @watchObjective.
+  ///
+  /// In en, this message translates to:
+  /// **'What should Codex investigate?'**
+  String get watchObjective;
+
+  /// No description provided for @watchTaskHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Your task goes to Codex on the Mac. Omit credentials and secrets.'**
+  String get watchTaskHint;
+
+  /// No description provided for @watchCommand.
+  ///
+  /// In en, this message translates to:
+  /// **'Command'**
+  String get watchCommand;
+
+  /// No description provided for @watchRun.
+  ///
+  /// In en, this message translates to:
+  /// **'Review and run'**
+  String get watchRun;
+
+  /// No description provided for @watchApprove.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow once'**
+  String get watchApprove;
+
+  /// No description provided for @watchReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Approval needed'**
+  String get watchReview;
+
+  /// No description provided for @watchReviewHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Read the entire command and verify the target. Model suggestions and server output can be misleading.'**
+  String get watchReviewHint;
+
+  /// No description provided for @watchIsolated.
+  ///
+  /// In en, this message translates to:
+  /// **'New shell'**
+  String get watchIsolated;
+
+  /// No description provided for @watchExisting.
+  ///
+  /// In en, this message translates to:
+  /// **'Existing MCP terminal'**
+  String get watchExisting;
+
+  /// No description provided for @watchRule.
+  ///
+  /// In en, this message translates to:
+  /// **'Policy check'**
+  String get watchRule;
+
+  /// No description provided for @watchProposal.
+  ///
+  /// In en, this message translates to:
+  /// **'Codex proposal'**
+  String get watchProposal;
+
+  /// No description provided for @watchResult.
+  ///
+  /// In en, this message translates to:
+  /// **'Last output'**
+  String get watchResult;
+
+  /// No description provided for @watchExitCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Exit code {code}'**
+  String watchExitCode(int code);
+
+  /// No description provided for @watchTruncated.
+  ///
+  /// In en, this message translates to:
+  /// **'Only the first 4 KiB are shown.'**
+  String get watchTruncated;
+
+  /// No description provided for @watchLog.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent activity'**
+  String get watchLog;
+
+  /// No description provided for @watchDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Permissions'**
+  String get watchDetails;
+
+  /// No description provided for @watchSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the Mac to confirm receipt'**
+  String get watchSent;
+
+  /// No description provided for @watchAuthenticate.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm “{action}” for {host}'**
+  String watchAuthenticate(String action, String host);
+
+  /// No description provided for @watchTerminalClosed.
+  ///
+  /// In en, this message translates to:
+  /// **'Terminal closed. Remote work may still be running.'**
+  String get watchTerminalClosed;
+
+  /// No description provided for @watchStarted.
+  ///
+  /// In en, this message translates to:
+  /// **'Started'**
+  String get watchStarted;
+
+  /// No description provided for @watchSucceeded.
+  ///
+  /// In en, this message translates to:
+  /// **'Succeeded'**
+  String get watchSucceeded;
+
+  /// No description provided for @watchFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed'**
+  String get watchFailed;
+
+  /// No description provided for @watchExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'Expired'**
+  String get watchExpired;
+
+  /// No description provided for @watchApproved.
+  ///
+  /// In en, this message translates to:
+  /// **'Approved'**
+  String get watchApproved;
+
+  /// No description provided for @watchDeclined.
+  ///
+  /// In en, this message translates to:
+  /// **'Declined or expired'**
+  String get watchDeclined;
+
+  /// No description provided for @watchStopped.
+  ///
+  /// In en, this message translates to:
+  /// **'Ended'**
+  String get watchStopped;
+
+  /// No description provided for @watchRecovered.
+  ///
+  /// In en, this message translates to:
+  /// **'Recovered'**
+  String get watchRecovered;
+
+  /// No description provided for @watchVerify.
+  ///
+  /// In en, this message translates to:
+  /// **'Recheck'**
+  String get watchVerify;
+
+  /// No description provided for @watchUnhealthy.
+  ///
+  /// In en, this message translates to:
+  /// **'The check failed. Review the output and exit code.'**
+  String get watchUnhealthy;
+
+  /// No description provided for @watchChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'The host, key or script changed. Review it on the Mac before starting again.'**
+  String get watchChanged;
+
+  /// No description provided for @watchUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Result unknown. Check the server before retrying.'**
+  String get watchUnknown;
+
+  /// No description provided for @watchBlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Blocked by the command policy or model check.'**
+  String get watchBlocked;
+
+  /// No description provided for @watchBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'Another operation is in progress.'**
+  String get watchBusy;
+
+  /// No description provided for @watchUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not complete this action. Refresh the watch status.'**
+  String get watchUnavailable;
+
+  /// No description provided for @watchStale.
+  ///
+  /// In en, this message translates to:
+  /// **'This request has expired or changed. Check the latest status.'**
+  String get watchStale;
+
+  /// No description provided for @watchTrustError.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify the host address and fingerprint on your Mac first.'**
+  String get watchTrustError;
+
+  /// No description provided for @watchPairError.
+  ///
+  /// In en, this message translates to:
+  /// **'Pairing unavailable. Check the saved pairing or generate a new code.'**
+  String get watchPairError;
+
+  /// No description provided for @watchIdentityError.
+  ///
+  /// In en, this message translates to:
+  /// **'Use a separate private key and a different non-root account.'**
+  String get watchIdentityError;
+
+  /// No description provided for @watchScriptError.
+  ///
+  /// In en, this message translates to:
+  /// **'This script cannot run automatically. Check its risk level and confirmation setting.'**
+  String get watchScriptError;
+
+  /// No description provided for @watchRepairError.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a different recovery script and review its confirmation setting.'**
+  String get watchRepairError;
+
+  /// No description provided for @watchConnectionError.
+  ///
+  /// In en, this message translates to:
+  /// **'SSH unavailable. Check the fingerprint, credentials and network on the Mac.'**
+  String get watchConnectionError;
+
+  /// No description provided for @watchCloudError.
+  ///
+  /// In en, this message translates to:
+  /// **'Check iCloud sign-in and CloudKit access. Pairing requires the same iCloud account.'**
+  String get watchCloudError;
+
+  /// No description provided for @watchRelayError.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the WSS address and the 32-byte base64url relay key.'**
+  String get watchRelayError;
+
+  /// No description provided for @watchBiometryError.
+  ///
+  /// In en, this message translates to:
+  /// **'Biometric confirmation did not finish. Use a device with biometrics set up and try again.'**
+  String get watchBiometryError;
+
+  /// No description provided for @watchCameraError.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow camera access in Settings to scan the pairing code.'**
+  String get watchCameraError;
+
+  /// No description provided for @watchScopeError.
+  ///
+  /// In en, this message translates to:
+  /// **'This action is outside the current permissions. Review the watch on the Mac.'**
+  String get watchScopeError;
+
+  /// No description provided for @watchPlannerError.
+  ///
+  /// In en, this message translates to:
+  /// **'No usable proposal. Check the Codex CLI path, version and sign-in on your Mac.'**
+  String get watchPlannerError;
+
+  /// No description provided for @watchLedgerError.
+  ///
+  /// In en, this message translates to:
+  /// **'The local activity log is unavailable. Check Keychain access on the Mac.'**
+  String get watchLedgerError;
+
+  /// No description provided for @watchNotificationError.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications unavailable. Check system settings and iCloud access.'**
+  String get watchNotificationError;
+
+  /// No description provided for @watchDisconnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Unpair both devices'**
+  String get watchDisconnect;
+
+  /// No description provided for @watchDisconnectHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The Mac will stop this watch and revoke access. Wait for its confirmation before leaving. Commands already sent may continue.'**
+  String get watchDisconnectHint;
+
+  /// No description provided for @watchAlertsOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off notifications'**
+  String get watchAlertsOff;
+
+  /// No description provided for @watchAlertsMuted.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications are muted in iPhone settings.'**
+  String get watchAlertsMuted;
+
+  /// No description provided for @watchShortControl.
+  ///
+  /// In en, this message translates to:
+  /// **'Manual access will last up to 15 minutes and end with this watch.'**
+  String get watchShortControl;
+
+  /// No description provided for @watchTakeoverLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Taking control ends automatic work. Manual access stops when the activation expires. From standby, you get up to 15 minutes.'**
+  String get watchTakeoverLimit;
+
+  /// No description provided for @watchTask.
+  ///
+  /// In en, this message translates to:
+  /// **'Your task'**
+  String get watchTask;
+
+  /// No description provided for @watchAdvice.
+  ///
+  /// In en, this message translates to:
+  /// **'Codex suggestion'**
+  String get watchAdvice;
+
+  /// No description provided for @watchPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for result'**
+  String get watchPending;
+
+  /// No description provided for @watchShowOutput.
+  ///
+  /// In en, this message translates to:
+  /// **'Show full excerpt'**
+  String get watchShowOutput;
+
+  /// No description provided for @watchLessOutput.
+  ///
+  /// In en, this message translates to:
+  /// **'Collapse output'**
+  String get watchLessOutput;
+
+  /// No description provided for @watchNoCommand.
+  ///
+  /// In en, this message translates to:
+  /// **'This watch only allows pausing automation. Manual commands are off.'**
+  String get watchNoCommand;
+
+  /// No description provided for @watchUnconfirmed.
+  ///
+  /// In en, this message translates to:
+  /// **'No confirmation from the Mac. Check the latest status before retrying.'**
+  String get watchUnconfirmed;
+
+  /// No description provided for @watchQuit.
+  ///
+  /// In en, this message translates to:
+  /// **'End AI Watch and close Serlink?'**
+  String get watchQuit;
+
+  /// No description provided for @watchQuitHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The iPhone will lose access and automatic checks will stop. Commands already sent may continue. Minimize Serlink to keep watching.'**
+  String get watchQuitHint;
+
+  /// No description provided for @watchPaused.
+  ///
+  /// In en, this message translates to:
+  /// **'MCP paused'**
+  String get watchPaused;
+
+  /// No description provided for @watchClientShell.
+  ///
+  /// In en, this message translates to:
+  /// **'This uses the existing terminal. Its account and working directory may have changed.'**
+  String get watchClientShell;
+
+  /// No description provided for @watchPausesError.
+  ///
+  /// In en, this message translates to:
+  /// **'Unable to load paused hosts. New MCP connections and watches are blocked until the Keychain is available.'**
+  String get watchPausesError;
+
+  /// No description provided for @watchPauseSaveError.
+  ///
+  /// In en, this message translates to:
+  /// **'The host is paused for now, but the change could not be saved. Check Keychain access on the Mac before restarting.'**
+  String get watchPauseSaveError;
+
+  /// No description provided for @watchLastKnown.
+  ///
+  /// In en, this message translates to:
+  /// **'Connection lost. The status below is from the last reply. Confirm the current state on your Mac before retrying.'**
+  String get watchLastKnown;
+
+  /// No description provided for @watchSigning.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm the action with biometrics'**
+  String get watchSigning;
+
+  /// No description provided for @watchActivateUntil.
+  ///
+  /// In en, this message translates to:
+  /// **'Activate until {time}'**
+  String watchActivateUntil(String time);
+
+  /// No description provided for @watchNeedIdentity.
+  ///
+  /// In en, this message translates to:
+  /// **'To reconnect automatically, first add a separate private key in Credentials. Use a restricted SSH account.'**
+  String get watchNeedIdentity;
+
+  /// No description provided for @watchRootAccess.
+  ///
+  /// In en, this message translates to:
+  /// **'This SSH login is root. Commands can change the entire system. Prefer a restricted account for unattended work.'**
+  String get watchRootAccess;
+
+  /// No description provided for @watchResumeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Previously authorized clients can connect to this host again. Review their access in MCP settings.'**
+  String get watchResumeHint;
+
+  /// No description provided for @watchSetupHint.
+  ///
+  /// In en, this message translates to:
+  /// **'To send tasks from iPhone, choose On demand or Scheduled checks and turn on Codex in the next step.'**
+  String get watchSetupHint;
+
+  /// No description provided for @watchTasksOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Tasks are off for this watch. To accept tasks, enable Codex when setting up the next watch on the Mac.'**
+  String get watchTasksOff;
+
+  /// No description provided for @watchTransportError.
+  ///
+  /// In en, this message translates to:
+  /// **'The watch link is unavailable. Check the network on both devices.'**
+  String get watchTransportError;
+
+  /// No description provided for @watchMacIdleHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a host and set the actions and time limit for this iPhone.'**
+  String get watchMacIdleHint;
 }
 
 class _AppLocalizationsDelegate

@@ -58,10 +58,21 @@ class CloudKitSyncChannel: NSObject, FlutterStreamHandler {
     return nil
   }
 
+  // Watch mailboxes are independent from the vault manifest. A heartbeat
+  // must not pull a vault snapshot or trigger an automatic sync.
+  private static func routeWatch(_ notification: CKNotification) -> Bool {
+    guard notification.subscriptionID?.hasPrefix("serlink-watch-") == true ||
+      (notification as? CKQueryNotification)?.recordID?.recordName.hasPrefix("d2F0Y2gv") == true
+    else { return false }
+    WatchChannel.wake()
+    return true
+  }
+
   @discardableResult
   func handleRemoteNotification(_ userInfo: [AnyHashable: Any]) -> Bool {
-    guard let notification = CKNotification(fromRemoteNotificationDictionary: userInfo),
-      notification.subscriptionID == Self.subscriptionID
+    guard let notification = CKNotification(fromRemoteNotificationDictionary: userInfo) else { return false }
+    if Self.routeWatch(notification) { return true }
+    guard notification.subscriptionID == Self.subscriptionID
     else {
       return false
     }
@@ -71,8 +82,9 @@ class CloudKitSyncChannel: NSObject, FlutterStreamHandler {
 
   @discardableResult
   static func handleRemoteNotification(_ userInfo: [AnyHashable: Any]) -> Bool {
-    guard let notification = CKNotification(fromRemoteNotificationDictionary: userInfo),
-      notification.subscriptionID == subscriptionID
+    guard let notification = CKNotification(fromRemoteNotificationDictionary: userInfo) else { return false }
+    if routeWatch(notification) { return true }
+    guard notification.subscriptionID == subscriptionID
     else {
       return false
     }

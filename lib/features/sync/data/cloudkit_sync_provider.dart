@@ -77,7 +77,10 @@ class CloudKitSyncProvider implements BatchSyncProvider {
     });
     return [
       for (final path in paths ?? const [])
-        if (path is String && path != _manifestKey) RemoteObjectRef(path),
+        if (path is String &&
+            path != _manifestKey &&
+            !path.startsWith('watch/'))
+          RemoteObjectRef(path),
     ]..sort((a, b) => a.path.compareTo(b.path));
   }
 

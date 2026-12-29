@@ -78,6 +78,10 @@ import '../features/vault/application/in_memory_vault_service.dart';
 import '../features/vault/application/vault_record_repository.dart';
 import '../features/vault/application/vault_record_health_service.dart';
 import '../features/vault/application/vault_service.dart';
+import '../features/watch/application/watch_controller.dart';
+import '../features/watch/data/watch_connection.dart';
+import '../features/watch/data/watch_platform.dart';
+import '../features/watch/domain/watch_protocol.dart';
 import '../features/vault/data/drift_vault_repository.dart';
 import '../features/workspace/application/workspace_tab_controller.dart';
 import '../l10n/l10n.dart';
@@ -1943,13 +1947,22 @@ class SyncConflictController extends Notifier<List<SyncRecordConflict>> {
   }
 }
 
-final securityModalServiceProvider = Provider<SecurityModalService>((ref) {
-  final approval = ref.watch(mcpCommandApprovalProvider);
-  return FlutterSecurityModalService(
-    key: ref.watch(appNavigatorKeyProvider),
-    commandApprovalTimeout: () async => (await approval.read()).timeout,
-  );
-});
+final Provider<SecurityModalService> securityModalServiceProvider =
+    Provider<SecurityModalService>((ref) {
+      final approval = ref.watch(mcpCommandApprovalProvider);
+      return FlutterSecurityModalService(
+        key: ref.watch(appNavigatorKeyProvider),
+        commandApprovalTimeout: () async => (await approval.read()).timeout,
+        mirrorCommand: (prompt, remaining) {
+          final platform = ref.read(platformCapabilitiesProvider);
+          if (!platform.watch || platform.isIOS) return null;
+          return ref
+              .read(watchControllerProvider)
+              .engine
+              ?.mirrorCommand(prompt, remaining);
+        },
+      );
+    });
 
 final diagnosticBundleServiceProvider = Provider<DiagnosticBundleService>((
   ref,
@@ -3634,6 +3647,9 @@ class VaultSessionController extends AsyncNotifier<VaultSessionState> {
   }
 
   Future<void> lock() async {
+    if (ref.read(watchControllerProvider.exists)) {
+      ref.read(watchControllerProvider).locked();
+    }
     _postUnlockSyncToken += 1;
     _clearBusyReason();
     await service.lock();
@@ -4014,6 +4030,9 @@ class VaultSessionController extends AsyncNotifier<VaultSessionState> {
   }
 
   Future<void> _clearLocalVaultAfterReset() async {
+    if (ref.read(watchControllerProvider.exists)) {
+      await ref.read(watchControllerProvider).clearVault();
+    }
     _postUnlockSyncToken += 1;
     _clearBusyReason();
     final header = service.header;
@@ -4213,9 +4232,64 @@ final agentSkillInstallerProvider = Provider<AgentSkillInstaller>((ref) {
   );
 });
 
+final Provider<WatchController> watchControllerProvider =
+    Provider<WatchController>((ref) {
+      final platform = ref.watch(platformCapabilitiesProvider);
+      final controller = WatchController(
+        side: platform.isIOS ? WatchSide.phone : WatchSide.mac,
+        platform: WatchPlatform(),
+        secrets: ref.watch(secretStoreProvider),
+        guard: ref.watch(commandDecisionGuardProvider),
+        pauseMcp: (host) =>
+            ref.read(agentSessionBridgeProvider).pauseHost(host),
+        resumeMcp: (host) =>
+            ref.read(agentSessionBridgeProvider).resumeHost(host),
+        connect: (plan, validate, cancelled) => WatchEnrollment(
+          hosts: ref.read(hostRepositoryProvider),
+          pins: ref.read(knownHostRepositoryProvider),
+          identities: ref.read(identityRepositoryProvider),
+          snippets: ref.read(snippetRepositoryProvider),
+          vault: ref.read(vaultServiceProvider),
+          records: ref.read(vaultRecordRepositoryProvider),
+          resolver: ref.read(encryptedConnectionProfileResolverProvider),
+        ).prepare(plan, validate, cancelled),
+      );
+      if (platform.watch && !platform.isIOS) {
+        ref.listen(vaultSessionControllerProvider, (_, next) {
+          final session = next.value;
+          if (session == null) {
+            controller.locked();
+            return;
+          }
+          final header = ref
+              .read(vaultSessionControllerProvider.notifier)
+              .service
+              .header;
+          controller.vault(
+            partition: header == null ? null : syncVaultId(header),
+            unlocked:
+                session.vaultState == VaultState.unlocked &&
+                session.localDataHealthy,
+          );
+        }, fireImmediately: true);
+        final changes = ref.watch(vaultRecordChangeBusProvider).stream.listen((
+          change,
+        ) {
+          controller.engine!.recordsChanged({change.id});
+        });
+        ref.onDispose(changes.cancel);
+      }
+      ref.onDispose(controller.dispose);
+      return controller;
+    });
+
 final agentSessionBridgeProvider = Provider<AgentSessionBridge>((ref) {
+  final platform = ref.watch(platformCapabilitiesProvider);
   final bridge = AgentSessionBridge(
     ref: ref,
+    hostAvailable: platform.watch && !platform.isIOS
+        ? (host) => ref.read(watchControllerProvider).mcpAllowed(host)
+        : null,
     authorization: ref.watch(mcpAuthorizationServiceProvider),
     riskPolicy: ref.watch(commandRiskPolicyProvider),
     commandApproval: ref.watch(mcpCommandApprovalProvider),

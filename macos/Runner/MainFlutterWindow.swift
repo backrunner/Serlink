@@ -8,9 +8,11 @@ class MainFlutterWindow: NSWindow {
 
   private var windowChannel: FlutterMethodChannel?
   private var platformChannel: FlutterMethodChannel?
+  private let watchChannel = WatchChannel()
   private let cloudKitChannel = CloudKitSyncChannel()
   private let mcpApprovalNotifications = McpApprovalNotifications()
-  private var terminationReplyPending = false
+  private var terminationID: UUID?
+  private var terminationReplyPending: Bool { terminationID != nil }
 
   override func awakeFromNib() {
     let flutterViewController = FlutterViewController()
@@ -28,6 +30,7 @@ class MainFlutterWindow: NSWindow {
     configureWindowChrome()
     registerWindowChannel(flutterViewController: flutterViewController)
     registerPlatformChannel(flutterViewController: flutterViewController)
+    watchChannel.register(with: flutterViewController.engine.binaryMessenger)
     cloudKitChannel.register(with: flutterViewController.engine.binaryMessenger)
     mcpApprovalNotifications.register(with: flutterViewController.engine.binaryMessenger)
 
@@ -61,8 +64,8 @@ class MainFlutterWindow: NSWindow {
 
   /// Asks the Dart side whether the app may terminate (Cmd+Q, Dock quit,
   /// logout/shutdown). The Dart side answers through the `replyTerminate`
-  /// channel method; a timeout replies affirmatively so the app can always
-  /// quit even when the Dart side never responds (e.g. very early quit).
+  /// channel method. The early-startup fallback must not dismiss an active
+  /// watch while the user is reading the confirmation dialog.
   func requestApplicationTermination() {
     if terminationReplyPending {
       return
@@ -71,18 +74,29 @@ class MainFlutterWindow: NSWindow {
       NSApp.reply(toApplicationShouldTerminate: true)
       return
     }
-    terminationReplyPending = true
-    windowChannel.invokeMethod("requestTerminate", arguments: nil)
+    let watching = watchChannel.isActive
+    if watching {
+      NSApp.activate(ignoringOtherApps: true)
+      makeKeyAndOrderFront(nil)
+    }
+    let request = UUID()
+    terminationID = request
+    windowChannel.invokeMethod("requestTerminate", arguments: nil) { [weak self] _ in
+      // Dart replies before returning. A missing handler while a watch is
+      // active cancels this quit request rather than ending a live grant.
+      guard let self, self.terminationID == request else { return }
+      self.completeApplicationTermination(confirmed: !watching && !self.watchChannel.isActive)
+    }
+    guard !watching else { return }
     DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
-      guard let self, self.terminationReplyPending else { return }
-      self.terminationReplyPending = false
-      NSApp.reply(toApplicationShouldTerminate: true)
+      guard let self, self.terminationID == request else { return }
+      self.completeApplicationTermination(confirmed: !self.watchChannel.isActive)
     }
   }
 
   private func completeApplicationTermination(confirmed: Bool) {
     guard terminationReplyPending else { return }
-    terminationReplyPending = false
+    terminationID = nil
     NSApp.reply(toApplicationShouldTerminate: confirmed)
   }
 

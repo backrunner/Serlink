@@ -5,4 +5,5 @@ allowBuilds:
 overrides:
   # Satori pins fflate. Keep the Markdown math plugins on svedocs' patched KaTeX.
   'fflate@>=0.7.0 <0.7.5': 0.7.5
+  'parse5@>=7.0.0 <8.1.1': 8.1.1
   'katex@>=0.11.0 <0.18.2': 0.19.1

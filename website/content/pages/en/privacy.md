@@ -25,7 +25,7 @@ Terminal data is used to display your remote session. Downloaded files and expor
 ## Servers and optional sync
 
 
-When you connect, authentication data, commands and files are sent to your chosen SSH/SFTP server. The server operator can process that data under its own policies. The app does not relay those connections through a Serlink-operated service.
+When you connect, authentication data, commands and files are sent to your chosen SSH/SFTP server. The server operator can process that data under its own policies. The Mac connects directly to SSH and SFTP servers. Optional AI Watch traffic between your devices is described below.
 
 
 iCloud sync uses Apple's CloudKit private database. WebDAV sync uses an endpoint you configure. Sync uploads encrypted vault snapshots and operational object metadata; the app's vault keys are not uploaded by the sync service. Apple or your WebDAV operator may process service and connection metadata under their policies. Disabling sync stops future app sync; it does not erase existing remote copies.
@@ -39,7 +39,11 @@ iCloud sync uses Apple's CloudKit private database. WebDAV sync uses an endpoint
 
 Watch messages can include host and login details, tasks, commands, output excerpts and approvals. They are encrypted between the paired devices and travel through your private iCloud database or a relay you choose. Providers can see connection and routing metadata, times and sizes. Private iCloud uses replaceable records independent of vault sync. Optional notifications have generic text. Interactive terminal traffic uses the live relay only. Revocation attempts to remove iCloud records and alerts. Offline or failed cleanup can leave data behind.
 
-If you enable Codex, the local CLI sends the task, recent exit status and check counts to the configured model service. Optional output sharing includes a filtered excerpt of up to 1,800 characters. Filtering can miss secrets. Model command protection, when enabled, separately evaluates scripts using its selected provider. The Mac keeps up to 24 local status receipts per pairing without command text or output. Removing the pairing clears this history on the Mac. Paused MCP host identifiers are kept locally across restarts until you resume access or reset the vault.
+New pairings default to **Serlink relay**, operated by Serlink on Cloudflare at `relay.serlink.alkinum.com`. Requesting a QR code sends an empty request to create a random room with separate transport tickets for each device. The service can process IP addresses, routing identifiers, public pairing data, connection times and traffic sizes. You can instead choose private iCloud or deploy your own relay.
+
+The official and self-hosted Cloudflare Worker implementations forward messages live without storing their contents. They retain admission timestamps and counters for about 25 hours from the last connection, subject to cleanup delays. If you enable iCloud approval alerts on the Mac, it writes a random signal to a separate private iCloud record. The paired iPhone signs decisions. No Apple push token is shared with the relay.
+
+If you enable Codex, the local CLI sends the task, recent exit status and check counts to the configured model service. Optional output sharing includes a filtered excerpt of up to 1,800 characters. Filtering can miss secrets. Model command protection, when enabled, separately evaluates scripts using its selected provider. The Mac keeps up to 24 local status receipts per pairing without command text or output. These include the source, time and outcome of recent reviews. The paired iPhone can request up to eight recent decisions even with notifications off. Removing the pairing clears this history on the Mac. Paused MCP host identifiers are kept locally across restarts until you resume access or reset the vault.
 
 
 ## Diagnostics and external agents

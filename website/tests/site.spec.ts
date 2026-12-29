@@ -69,7 +69,17 @@ for (const locale of locales) {
     await expect(page.locator('html')).toHaveAttribute('lang', locale.lang);
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `https://serlink.alkinum.com${guide}`);
     await expect(page.locator('link[rel="alternate"][hreflang]')).toHaveCount(4);
+    await expect(page.locator('main h2#cloudflare-worker')).toBeVisible();
+    await expect(page.locator('main a[href="https://github.com/backrunner/Serlink/tree/main/workers/watch-relay"]')).toBeVisible();
+    await expect(page.locator('main')).toContainText('SERLINK_RELAY_KEY');
+    await expect(page.locator('main')).toContainText('wss://relay.serlink.alkinum.com');
+    const approvalHelp = locale.code === 'ja'
+      ? ['最近の承認履歴', 'テスト通知を送信']
+      : locale.code === 'zh' ? ['最近审批记录', '发送测试通知'] : ['Recent decisions', 'Send test notification'];
+    for (const label of approvalHelp) await expect(page.locator('main')).toContainText(label);
     await page.locator(`main a[href="${privacy}"]`).first().click();
+    await expect(page.locator('main')).toContainText('Cloudflare Worker');
+    await expect(page.locator('main')).toContainText('relay.serlink.alkinum.com');
     await expect(page).toHaveURL((url) => url.pathname.replace(/\/$/, '') === privacy.slice(0, -1));
     await page.locator(`main a[href="${guide}"]`).first().click();
     await expect(page.locator('h1')).toHaveText(title);

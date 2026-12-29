@@ -30,6 +30,10 @@ generic alert on an exact-path subscription. Keep `path STRING QUERYABLE`
 for those subscriptions. These records never enter the vault manifest and
 do not change the sync or vault schema version.
 
+A WSS pairing with approval alerts explicitly enabled uses only slot 2 in
+a separate random room. The Worker does not receive that path. A WSS pairing
+with alerts disabled needs no CloudKit records or watch subscription.
+
 For builds with AI Watch, complete the [signed device checklist](watch.md#signed-device-checklist)
 with a direct Mac and iPhone. Include a paired watch with vault sync disabled.
 Confirm a watch notification opens the watch route, does not request a vault

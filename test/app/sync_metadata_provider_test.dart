@@ -22,6 +22,8 @@ import 'package:serlink/platform/flutter_secure_storage_secret_store.dart';
 import 'package:serlink/platform/local_device_info.dart';
 import 'package:serlink/platform/platform_capabilities.dart';
 
+import 'vault_reset_fixture.dart';
+
 void main() {
   late Directory cloudKitDir;
   late Directory webDavDir;
@@ -829,7 +831,7 @@ void main() {
         .read(autoSyncControllerProvider.notifier)
         .requestSync(delay: Duration.zero);
 
-    await _waitForVaultState(container, VaultState.uninitialized);
+    await waitForVaultState(container, VaultState.uninitialized);
     expect(
       RemoteResetMarker.fromBytes(
         await cloudKitProvider.readObject(resetMarkerRef),
@@ -919,6 +921,7 @@ ProviderContainer _createDualSyncContainer({
   return ProviderContainer(
     overrides: [
       serlinkDatabaseProvider.overrideWithValue(database),
+      useTemporaryDatabaseRecovery,
       vaultCryptoConfigProvider.overrideWithValue(
         const VaultCryptoConfig.testing(),
       ),
@@ -997,26 +1000,6 @@ Future<void> _waitForAutoSyncPhase(
   fail(
     'Expected auto-sync phase $expected but found ${status.phase}. '
     'Failure: ${status.lastFailureMessage}. Details: ${status.lastFailure}.',
-  );
-}
-
-Future<void> _waitForVaultState(
-  ProviderContainer container,
-  VaultState expected,
-) async {
-  for (var attempt = 0; attempt < 300; attempt += 1) {
-    final state = container.read(vaultSessionControllerProvider).value;
-    if (state?.vaultState == expected) {
-      return;
-    }
-    await Future<void>.delayed(const Duration(milliseconds: 5));
-  }
-  final state = container.read(vaultSessionControllerProvider).value;
-  final status = container.read(autoSyncControllerProvider);
-  fail(
-    'Expected vault state $expected but found ${state?.vaultState}. '
-    'Auto-sync phase: ${status.phase}, failure: ${status.lastFailureMessage}. '
-    'Details: ${status.lastFailure}.',
   );
 }
 

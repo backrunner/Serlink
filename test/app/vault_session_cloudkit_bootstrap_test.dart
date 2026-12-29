@@ -30,6 +30,8 @@ import 'package:serlink/features/vault/data/drift_vault_repository.dart';
 import 'package:serlink/platform/flutter_secure_storage_secret_store.dart';
 import 'package:serlink/platform/platform_capabilities.dart';
 
+import 'vault_reset_fixture.dart';
+
 void main() {
   late Directory remoteDir;
 
@@ -639,7 +641,7 @@ void main() {
           .saveCloudKit(true);
       targetContainer.invalidate(cloudKitSyncSettingsProvider);
 
-      await _waitForVaultState(targetContainer, VaultState.locked);
+      await waitForVaultState(targetContainer, VaultState.locked);
       final discovered = targetContainer
           .read(vaultSessionControllerProvider)
           .requireValue;
@@ -656,6 +658,7 @@ void main() {
       final container = ProviderContainer(
         overrides: [
           serlinkDatabaseProvider.overrideWithValue(database),
+          useTemporaryDatabaseRecovery,
           vaultCryptoConfigProvider.overrideWithValue(
             const VaultCryptoConfig.testing(),
           ),
@@ -745,6 +748,7 @@ void main() {
       final sourceContainer = ProviderContainer(
         overrides: [
           serlinkDatabaseProvider.overrideWithValue(sourceDatabase),
+          useTemporaryDatabaseRecovery,
           vaultCryptoConfigProvider.overrideWithValue(
             const VaultCryptoConfig.testing(),
           ),
@@ -778,6 +782,7 @@ void main() {
       final targetContainer = ProviderContainer(
         overrides: [
           serlinkDatabaseProvider.overrideWithValue(targetDatabase),
+          useTemporaryDatabaseRecovery,
           vaultCryptoConfigProvider.overrideWithValue(
             const VaultCryptoConfig.testing(),
           ),
@@ -834,6 +839,7 @@ void main() {
     final container = ProviderContainer(
       overrides: [
         serlinkDatabaseProvider.overrideWithValue(database),
+        useTemporaryDatabaseRecovery,
         mcpActivityStoreProvider.overrideWith(
           (ref) => McpActivityStore(
             vault: () =>
@@ -900,6 +906,51 @@ void main() {
     );
   });
 
+  test('remote CloudKit reset stops if its session is disposed', () async {
+    final database = SerlinkDatabase(NativeDatabase.memory());
+    addTearDown(database.close);
+    final recovery = await temporaryDatabaseRecovery();
+    final started = Completer<void>();
+    final resume = Completer<void>();
+    final container = ProviderContainer(
+      overrides: [
+        serlinkDatabaseProvider.overrideWithValue(database),
+        vaultCryptoConfigProvider.overrideWithValue(
+          const VaultCryptoConfig.testing(),
+        ),
+        secretStoreProvider.overrideWithValue(InMemorySecretStore()),
+        platformCapabilitiesProvider.overrideWithValue(
+          const PlatformCapabilities(
+            operatingSystem: 'linux',
+            targetPlatform: TargetPlatform.linux,
+          ),
+        ),
+        databaseRecoveryServiceProvider.overrideWith((_) async {
+          started.complete();
+          await resume.future;
+          return recovery;
+        }),
+      ],
+    );
+    late final Future<void> pending;
+    try {
+      await container.read(vaultSessionControllerProvider.future);
+      final controller = container.read(
+        vaultSessionControllerProvider.notifier,
+      );
+      await controller.initialize(passphrase: 'passphrase');
+      expect(controller.service.state, VaultState.unlocked);
+      pending = controller.applyRemoteReset();
+      await started.future.timeout(const Duration(seconds: 5));
+    } finally {
+      container.dispose();
+      resume.complete();
+    }
+    await pending;
+    expect(await DriftVaultHeaderStore(database).read(), isNotNull);
+    expect(await recovery.quarantineDirectory!.exists(), isFalse);
+  });
+
   test(
     'remote CloudKit reset clears an unlocked Apple device on next sync',
     () async {
@@ -908,6 +959,7 @@ void main() {
       final sourceContainer = ProviderContainer(
         overrides: [
           serlinkDatabaseProvider.overrideWithValue(sourceDatabase),
+          useTemporaryDatabaseRecovery,
           vaultCryptoConfigProvider.overrideWithValue(
             const VaultCryptoConfig.testing(),
           ),
@@ -942,6 +994,7 @@ void main() {
       final targetContainer = ProviderContainer(
         overrides: [
           serlinkDatabaseProvider.overrideWithValue(targetDatabase),
+          useTemporaryDatabaseRecovery,
           vaultCryptoConfigProvider.overrideWithValue(
             const VaultCryptoConfig.testing(),
           ),
@@ -1035,7 +1088,7 @@ void main() {
       targetContainer
           .read(autoSyncControllerProvider.notifier)
           .requestSync(delay: Duration.zero);
-      await _waitForVaultState(targetContainer, VaultState.uninitialized);
+      await waitForVaultState(targetContainer, VaultState.uninitialized);
 
       expect(await DriftVaultHeaderStore(targetDatabase).read(), isNull);
       expect(await DriftVaultRecordRepository(targetDatabase).list(), isEmpty);
@@ -2298,6 +2351,7 @@ void main() {
       final sourceContainer = ProviderContainer(
         overrides: [
           serlinkDatabaseProvider.overrideWithValue(sourceDatabase),
+          useTemporaryDatabaseRecovery,
           vaultCryptoConfigProvider.overrideWithValue(
             const VaultCryptoConfig.testing(),
           ),
@@ -2331,6 +2385,7 @@ void main() {
       final targetContainer = ProviderContainer(
         overrides: [
           serlinkDatabaseProvider.overrideWithValue(targetDatabase),
+          useTemporaryDatabaseRecovery,
           vaultCryptoConfigProvider.overrideWithValue(
             const VaultCryptoConfig.testing(),
           ),
@@ -3882,25 +3937,6 @@ INSERT INTO sync_pending_resets (
   );
 }
 
-Future<void> _waitForVaultState(
-  ProviderContainer container,
-  VaultState expected,
-) async {
-  for (var attempt = 0; attempt < 300; attempt += 1) {
-    final state = container.read(vaultSessionControllerProvider).value;
-    if (state?.vaultState == expected) {
-      return;
-    }
-    await Future<void>.delayed(const Duration(milliseconds: 5));
-  }
-  final state = container.read(vaultSessionControllerProvider).value;
-  final autoSync = container.read(autoSyncControllerProvider);
-  fail(
-    'Expected vault state $expected but found ${state?.vaultState}. '
-    'Auto-sync phase: ${autoSync.phase}, failure: ${autoSync.lastFailureMessage}.',
-  );
-}
-
 Future<void> _waitForVaultIdle(ProviderContainer container) async {
   for (var attempt = 0; attempt < 300; attempt += 1) {
     final state = container.read(vaultSessionControllerProvider).value;
@@ -3957,21 +3993,28 @@ Future<void> _waitForAutoSyncIdle(ProviderContainer container) async {
 }
 
 Future<void> _waitForInitialAutoSync(ProviderContainer container) async {
-  for (var attempt = 0; attempt < 300; attempt += 1) {
-    final status = container.read(autoSyncControllerProvider);
-    if (status.phase == AutoSyncPhase.idle && status.lastCompletedAt != null) {
-      return;
+  final finished = Completer<AutoSyncStatus>();
+  final subscription = container.listen(autoSyncControllerProvider, (_, next) {
+    if (!finished.isCompleted &&
+        (next.phase == AutoSyncPhase.failed ||
+            next.phase == AutoSyncPhase.idle && next.lastCompletedAt != null)) {
+      finished.complete(next);
     }
+  }, fireImmediately: true);
+  try {
+    final status = await finished.future.timeout(const Duration(seconds: 10));
     if (status.phase == AutoSyncPhase.failed) {
       fail('Initial auto-sync failed: ${status.lastFailureMessage}.');
     }
-    await Future<void>.delayed(const Duration(milliseconds: 5));
+  } on TimeoutException {
+    final status = container.read(autoSyncControllerProvider);
+    fail(
+      'Expected initial auto-sync to complete but found ${status.phase}. '
+      'Failure: ${status.lastFailureMessage}.',
+    );
+  } finally {
+    subscription.close();
   }
-  final status = container.read(autoSyncControllerProvider);
-  fail(
-    'Expected initial auto-sync to complete but found ${status.phase}. '
-    'Failure: ${status.lastFailureMessage}.',
-  );
 }
 
 Future<void> _waitForFailedRead(_FailingReadSyncProvider provider) async {

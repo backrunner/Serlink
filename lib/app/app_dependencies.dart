@@ -3709,6 +3709,7 @@ class VaultSessionController extends AsyncNotifier<VaultSessionState> {
   }
 
   Future<void> applyRemoteReset() async {
+    final session = ref;
     _postUnlockSyncToken += 1;
     _clearBusyReason();
     final previous = state.value;
@@ -3725,8 +3726,14 @@ class VaultSessionController extends AsyncNotifier<VaultSessionState> {
     );
     try {
       await _tryQuarantineCurrentDatabase(reason: 'before-remote-reset');
+      if (!session.mounted) {
+        return;
+      }
       await _clearLocalVaultAfterReset();
     } on Object catch (error) {
+      if (!session.mounted) {
+        return;
+      }
       state = AsyncData(
         previous.copyWith(
           failureMessage: _vaultFailureMessage(ref, error),
@@ -4067,10 +4074,14 @@ class VaultSessionController extends AsyncNotifier<VaultSessionState> {
   }
 
   Future<void> _tryQuarantineCurrentDatabase({required String reason}) async {
+    final session = ref;
     try {
-      final recovery = await ref
+      final recovery = await session
           .read(databaseRecoveryServiceProvider.future)
           .timeout(const Duration(seconds: 2));
+      if (!session.mounted) {
+        return;
+      }
       await recovery
           .quarantineCurrentDatabase(reason: reason)
           .timeout(const Duration(seconds: 2));

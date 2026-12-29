@@ -6,7 +6,7 @@ order: 7
 
 ## How access works
 
-On macOS, Serlink exposes an authenticated loopback MCP endpoint. External agents request sessions through it; you approve access in the app. Passwords and private keys remain in the vault instead of being handed to the agent.
+On macOS, Serlink exposes an authenticated loopback MCP endpoint. External agents request sessions through it; you approve access in the app. Serlink handles SSH sign-in without returning saved passwords or private keys to the agent.
 
 Serlink does not include an AI model. An authorized agent may process terminal contents using its own provider and configuration. Review that agent’s data practices.
 
@@ -29,6 +29,12 @@ Open **Settings → MCP / Agent access**. Copy the HTTP configuration displayed 
 ```
 
 Both macOS channels support HTTP access. The separate stdio helper is available only in the direct distribution. Use the helper configuration copied by the app rather than guessing its installation path.
+
+## Project keys and system credentials
+
+An authorized agent can read, write and rotate project keys and application secrets, including during unattended work. Prefer file references. Values in commands, output and file previews may reach the agent or its provider. The optional command model also receives the full command.
+
+Before execution, Serlink blocks recognized reads of system credentials such as login keys, the OS password database and macOS keychains. This applies even in Bypass mode. The error `system_credential_read` ends the attempt. Local checks cannot resolve every dynamic script or symbolic link. Limit the remote account to the access the task needs. Uploads still require approval.
 
 ## Model command protection
 

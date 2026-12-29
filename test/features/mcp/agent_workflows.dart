@@ -268,10 +268,11 @@ void _workflowTests() {
 
 typedef _HttpCaller = Future<Map<String, dynamic>> Function(
   String,
-  Map<String, dynamic>,
-);
+  Map<String, dynamic>, {
+  String? expectedBlock,
+});
 
-Future<_HttpCaller> _httpCaller(ProviderContainer c) async {
+Future<_HttpCaller> _httpCaller(ProviderContainer c, {String? helper}) async {
   await _bridge(c);
   final controller = c.read(mcpServerControllerProvider.notifier);
   await controller.start();
@@ -281,25 +282,64 @@ Future<_HttpCaller> _httpCaller(ProviderContainer c) async {
     const mcp.Implementation(name: 'test-client', version: '1.0.0'),
     options: mcp.McpClientOptions(protocol: mcp.McpProtocol.stable),
   );
-  await client.connect(
-    mcp.StreamableHttpClientTransport(
-      Uri.parse('http://127.0.0.1:${state.port}/mcp'),
-      opts: mcp.StreamableHttpClientTransportOptions(
-        requestInit: {
-          'headers': {'authorization': 'Bearer ${state.token}'},
-        },
+  final url = 'http://127.0.0.1:${state.port}/mcp';
+  if (helper == null) {
+    await client.connect(
+      mcp.StreamableHttpClientTransport(
+        Uri.parse(url),
+        opts: mcp.StreamableHttpClientTransportOptions(
+          requestInit: {
+            'headers': {'authorization': 'Bearer ${state.token}'},
+          },
+        ),
       ),
-    ),
-  );
+    );
+  } else {
+    // Exercise the shipped executable with only this test server's discovery
+    // file. Never connect to or launch a real user backend on fixture failure.
+    final root = await Directory.systemTemp.createTemp('serlink-helper-test-');
+    addTearDown(() => root.delete(recursive: true));
+    final discovery = await File(
+      '${root.path}/mcp-server.json',
+    ).writeAsString(jsonEncode({'url': url, 'token': state.token, 'pid': pid}));
+    await client.connect(
+      mcp.StdioClientTransport(
+        mcp.StdioServerParameters(
+          command: helper,
+          args: ['--discovery', discovery.path, '--connect-timeout', '5'],
+          includeParentEnvironment: false,
+          environment: {
+            'HOME': root.path,
+            'PATH': root.path,
+            'SERLINK_APP_PATH': '${root.path}/unavailable.app',
+          },
+        ),
+      ),
+    );
+  }
   addTearDown(client.close);
+  expect(client.getInstructions(), serlinkMcpInstructions);
+  expect(
+    (await client.listTools()).tools.map((tool) => tool.name),
+    unorderedEquals(serlinkMcpTools.keys),
+  );
   Future<Map<String, dynamic>> call(
     String name,
-    Map<String, dynamic> args,
-  ) async {
+    Map<String, dynamic> args, {
+    String? expectedBlock,
+  }) async {
     final response = await client.callTool(
       mcp.CallToolRequest(name: 'serlink_$name', arguments: args),
     );
     final text = (response.content.single as mcp.TextContent).text;
+    if (expectedBlock != null) {
+      expect(response.isError, isTrue);
+      expect(response.structuredContent?['code'], 'command_blocked');
+      expect(response.structuredContent?['reason'], expectedBlock);
+      expect(response.structuredContent?['retryable'], isFalse);
+      expect(jsonEncode(response.toJson()), isNot(contains('id_fixture')));
+      return response.structuredContent!;
+    }
     expect(response.isError, isNot(true), reason: text);
     return jsonDecode(text) as Map<String, dynamic>;
   }
@@ -337,7 +377,10 @@ void _featureTests() {
         downloadDirectory: () async => dir,
       );
       addTearDown(c.dispose);
-      final call = await _httpCaller(c);
+      final call = await _httpCaller(
+        c,
+        helper: Platform.environment['SERLINK_TEST_MCP_HELPER'],
+      );
       final session = await call('open_session', {
         'hostId': _host.id.value,
         'kind': 'sftp',
@@ -365,6 +408,64 @@ void _featureTests() {
       await finish(
         await call('sftp_upload', {...paths, 'localPath': source.path}),
       );
+      if (fixture['commandJobs'] == true) {
+        // A block must survive transport sanitization without interrupting
+        // subsequent authorized commands on this same client.
+        await call('sftp_manage', {
+          ...ref,
+          'action': 'read',
+          'path': '/home/fixture/.ssh/id_fixture',
+        }, expectedBlock: 'system_credential_read');
+        final terminal = await call('open_session', {
+          'hostId': _host.id.value,
+          'kind': 'terminal',
+        });
+        final handle = {'sessionId': terminal['sessionId']};
+        await call('exec', {
+          ...handle,
+          'mode': 'job',
+          'cwd': '/home/fixture/.ssh',
+          'command': 'cat id_fixture',
+        }, expectedBlock: 'system_credential_read');
+        final work = p.join(
+          fixture['workspace'] as String,
+          p.posix.basename(tree),
+        );
+        var result = await call('exec', {
+          ...handle,
+          'mode': 'job',
+          'cwd': work,
+          'command':
+              'umask 077; cat stage.txt > fixture.key && test -s fixture.key',
+          'timeoutMs': 3000,
+        });
+        final jobId = result['commandId'];
+        for (var i = 0; i < 5 && result['finished'] != true; i++) {
+          result = await call('command_status', {
+            ...handle,
+            'commandId': jobId,
+            'waitMs': 1000,
+          });
+        }
+        expect(result['finished'], isTrue);
+        expect(result['exitCode'], 0);
+        final key = {...ref, 'path': '$tree/fixture.key'};
+        expect(
+          (await call('sftp_manage', {...key, 'action': 'read'}))['text'],
+          'abc',
+        );
+        await call('sftp_manage', {
+          ...key,
+          'action': 'write',
+          'text': 'rotated',
+        });
+        expect(
+          (await call('sftp_manage', {...key, 'action': 'read'}))['text'],
+          'rotated',
+        );
+        await call('sftp_manage', {...key, 'action': 'delete'});
+        await call('close_session', handle);
+      }
       final stage = {...ref, 'path': '$tree/stage.txt'};
       const digest =
           'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad';
@@ -835,6 +936,114 @@ void _featureTests() {
       await b.closeSession(id);
     },
   );
+
+  test(
+    'blocked scripts never open a batch or trigger a snippet approval',
+    () async {
+      final service = _EchoSshSessionService();
+      final modal = _FakeSecurityModalService();
+      final c = _container(
+        service: service,
+        modal: modal,
+        snippets: _MemorySnippets(),
+      );
+      addTearDown(c.dispose);
+      final b = await _bridge(c);
+      final blocked = throwsA(
+        _bridgeException('command_blocked')
+            .having((e) => e.detail, 'reason', 'system_credential_read'),
+      );
+      await expectLater(
+        b.batchExec(_clientName, {
+          'hostIds': [_host.id.value],
+          'preview': false,
+          'command': 'cat id_rsa',
+          'cwd': '/home/test/.ssh',
+        }),
+        blocked,
+      );
+      await expectLater(
+        b.editSnippet(_clientName, AgentOperation.snippetCreate, {
+          'name': 'Fixture',
+          'command': 'cat /etc/shadow',
+        }),
+        blocked,
+      );
+      expect(modal.operations, isEmpty);
+      expect(service.shells, isEmpty);
+      expect(service.commands, isEmpty);
+    },
+  );
+
+  test('MCP file commands apply the read guard before I/O, preserving project access', () async {
+    final service = _EchoSshSessionService();
+    final modal = _FakeSecurityModalService();
+    final c = _container(service: service, modal: modal);
+    addTearDown(c.dispose);
+    final b = await _bridge(c);
+    final id = (await b.openSession(
+      clientName: _clientName,
+      hostId: _host.id,
+      kind: AgentSessionKind.sftp,
+    )).sessionId;
+    final blocked = throwsA(
+      _bridgeException('command_blocked')
+          .having((e) => e.detail, 'reason', 'system_credential_read'),
+    );
+    for (final action in ['read', 'sha256']) {
+      await expectLater(
+        b.manageFile(_clientName, {
+          'sessionId': id.value,
+          'action': action,
+          'path': '/home/test/.ssh/id_rsa',
+        }),
+        blocked,
+      );
+    }
+    await expectLater(
+      b.downloadSftp(
+        clientName: _clientName,
+        sessionId: id,
+        remotePath: '/etc/../etc/shadow',
+      ),
+      blocked,
+    );
+    await expectLater(
+      b.downloadSftp(
+        clientName: _clientName,
+        sessionId: id,
+        remotePath: '/home/test/.aws',
+        itemKind: TransferItemKind.directory,
+      ),
+      blocked,
+    );
+    await expectLater(
+      b.uploadSftp(
+        clientName: _clientName,
+        sessionId: id,
+        localPath: '/Users/fixture/.ssh/id_fake',
+        remotePath: '/stage',
+      ),
+      blocked,
+    );
+    expect(modal.operations, isEmpty);
+    expect(modal.uploadCallCount, 0);
+    for (final path in [
+      '/srv/app/keys/app.pem',
+      '/home/test/.ssh/id_rsa.pub',
+    ]) {
+      final read = await b.manageFile(_clientName, {
+        'sessionId': id.value,
+        'action': 'read',
+        'path': path,
+      });
+      expect(read['text'], 'abc');
+    }
+    expect(modal.operations, [
+      AgentOperation.fileRead,
+      AgentOperation.fileRead,
+    ]);
+  });
 
   test('file preview, confirmation and checked replacement', () async {
     final service = _EchoSshSessionService();

@@ -217,6 +217,7 @@ const _commandReasons = {
   'command_model_blocked',
   'command_model_uncertain',
   'standard_approval',
+  'system_credential_read',
   'fork_bomb',
   'redirect_to_disk_device',
   'dd_to_disk_device',

@@ -127,6 +127,9 @@ extension AgentBatches on AgentSessionBridge {
     final concurrency = (args['concurrency'] as int? ?? 2).clamp(1, 4);
     final cwd = args['cwd'] as String?;
     final stop = args['stopOnFailure'] as bool? ?? true;
+    // Reject a blocked batch before prompting or opening any target. Each
+    // worker rechecks policy and grant state when its turn arrives.
+    _checkLocalBlocks(command, cwd: cwd);
     if (_batchRuns.length >= 16) throw const McpBridgeException('batch_limit');
     await _approveOperation(
       client,

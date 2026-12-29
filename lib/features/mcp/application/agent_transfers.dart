@@ -17,7 +17,9 @@ class _UploadSource {
     void Function() validate,
   ) async {
     try {
+      AgentSessionBridge._checkReadSource(local);
       final path = await File(local).resolveSymbolicLinks();
+      AgentSessionBridge._checkReadSource(path);
       final source = _UploadSource(local, path, kind);
       final stat = await FileStat.stat(path);
       if (kind == TransferItemKind.file) {
@@ -36,6 +38,7 @@ class _UploadSource {
         ).list(recursive: true, followLinks: false)) {
           validate();
           McpRequestContext.current?.checkActive();
+          AgentSessionBridge._checkReadSource(entry.path);
           final rel = p.relative(entry.path, from: path);
           if (source.files.length + source.folders.length >= 4096 ||
               entry is Link ||

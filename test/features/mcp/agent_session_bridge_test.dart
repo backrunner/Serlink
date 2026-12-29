@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mcp_dart/mcp_dart.dart' as mcp;
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:path/path.dart' as p;
 import 'package:serlink/app/app_dependencies.dart';
 import 'package:serlink/core/ids/entity_id.dart';
 import 'package:serlink/core/logging/offline_diagnostic_logger.dart';
@@ -27,6 +28,7 @@ import 'package:serlink/features/mcp/data/provider_command_decision_model.dart';
 import 'package:serlink/features/mcp/data/mcp_activity_store.dart';
 import 'package:serlink/features/mcp/domain/agent_session.dart';
 import 'package:serlink/features/mcp/domain/command_decision.dart';
+import 'package:serlink/features/mcp/domain/mcp_contract.dart';
 import 'package:serlink/features/security/application/security_modal_service.dart';
 import 'package:serlink/features/sftp/application/sftp_connection.dart';
 import 'package:serlink/features/sftp/domain/sftp_entry.dart';
@@ -2232,6 +2234,92 @@ void main() {
     );
   });
   group('model command protection', () {
+    for (final bypass in [false, true]) {
+      test(
+        'system reads stop before model, approval and SSH (bypass=$bypass)',
+        () async {
+          final model = _DecisionModel();
+          final service = _EchoSshSessionService();
+          final modal = _FakeSecurityModalService();
+          final container = _container(
+            service: service,
+            modal: modal,
+            bypass: bypass,
+            decisionGuard: await _enabledGuard(model),
+          );
+          addTearDown(container.dispose);
+          final bridge = await _bridge(container);
+          final id = (await _openSession(bridge)).sessionId;
+          final blocked = throwsA(
+            _bridgeException('command_blocked')
+                .having((e) => e.detail, 'reason', 'system_credential_read'),
+          );
+          await expectLater(
+            bridge.exec(
+              clientName: _clientName,
+              sessionId: id,
+              command: 'cat ~/.ssh/id_ed25519',
+            ),
+            blocked,
+          );
+          await expectLater(
+            bridge.sendInput(
+              clientName: _clientName,
+              sessionId: id,
+              text: 'head </etc/shadow\r',
+            ),
+            blocked,
+          );
+          await expectLater(
+            bridge.startCommand(
+              clientName: _clientName,
+              sessionId: id,
+              command: 'cat id_rsa',
+              cwd: '/home/test/.ssh',
+              wait: Duration.zero,
+            ),
+            blocked,
+          );
+          expect(model.commands, isEmpty);
+          expect(service.commands, isEmpty);
+          expect(service.shells.single.writes, isEmpty);
+          expect(modal.commandCallCount, 0);
+        },
+      );
+    }
+
+    test('unattended project key operations still reach the configured guard and terminal', () async {
+      final model = _DecisionModel();
+      final service = _EchoSshSessionService();
+      final modal = _FakeSecurityModalService()
+        ..commandDecision = AgentCommandDecision.deny;
+      final container = _container(
+        service: service,
+        modal: modal,
+        bypass: true,
+        decisionGuard: await _enabledGuard(model),
+      );
+      addTearDown(container.dispose);
+      final bridge = await _bridge(container);
+      final id = (await _openSession(bridge)).sessionId;
+      const commands = [
+        'cat /srv/app/keys/test.pem',
+        'cp keys/next.key keys/current.key',
+      ];
+      for (final command in commands) {
+        await bridge.exec(
+          clientName: _clientName,
+          sessionId: id,
+          command: command,
+        );
+      }
+      expect(model.commands, commands);
+      expect(service.shells.single.writes, [
+        for (final command in commands) '$command\r',
+      ]);
+      expect(modal.commandCallCount, 0);
+    });
+
     test(
       'blocks semantically dangerous commands missed by local rules',
       () async {

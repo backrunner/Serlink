@@ -46,6 +46,13 @@ void main() {
         }
         expect(body['model'], provider.defaultModel);
         expect((body['questions'] as Map).keys, ['command_risk']);
+        final instructions = jsonEncode(body['questions']);
+        expect(
+          instructions,
+          contains('project keys or application secrets are allowed'),
+        );
+        expect(instructions, contains('read system credentials'));
+        expect(instructions, isNot(contains('read or transmit credentials')));
         final response = _response()..['model'] = provider.defaultModel;
         if (provider == CommandDecisionProvider.gemini) {
           response.remove('model');

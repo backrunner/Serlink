@@ -59,6 +59,10 @@ void main() {
       skill('claude-code').readAsStringSync(),
       allOf([
         contains('serlink_sftp_upload'),
+        contains('read, write, rotate and transfer project keys'),
+        contains('system_credential_read'),
+        isNot(contains('never select credentials')),
+        isNot(contains('do not request or read passwords')),
         contains('explicit `approval_timeout` tool error'),
         contains('identical tool call up to 3 times'),
         contains('After 4 total attempts'),

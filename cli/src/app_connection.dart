@@ -5,6 +5,17 @@ import 'package:mcp_dart/mcp_dart.dart';
 
 import 'discovery.dart';
 
+/// A name lookup can resolve to a different installation (including a
+/// Flutter debug build). A bundled helper already knows which app owns it.
+String desktopLaunchTarget(String executable, {String? override}) {
+  if (override != null && override.isNotEmpty) return override;
+  const suffix = '/Contents/MacOS/serlink-mcp';
+  if (executable.startsWith('/') && executable.endsWith('.app$suffix')) {
+    return executable.substring(0, executable.length - suffix.length);
+  }
+  return 'Serlink';
+}
+
 /// Connects to the desktop backend only when a tool needs app-owned data.
 /// Concurrent callers share one discovery/launch operation. Closing the helper
 /// cancels polling and closes any handshake still in flight.
@@ -210,8 +221,10 @@ class SerlinkAppConnection {
         'Automatic app launch is only supported on macOS.',
       );
     }
-    final app = environment['SERLINK_APP_PATH'];
-    final target = app != null && app.isNotEmpty ? app : 'Serlink';
+    final target = desktopLaunchTarget(
+      Platform.resolvedExecutable,
+      override: environment['SERLINK_APP_PATH'],
+    );
     // Keep the caller focused while Serlink starts for an actual tool call.
     final result = await Process.run('open', ['-g', '-a', target]);
     if (result.exitCode != 0) {

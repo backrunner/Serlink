@@ -39,6 +39,111 @@ void main() {
     });
   });
 
+  group('system credential reads', () {
+    // Analyzer inputs only. No shell or remote file access.
+    test('hard block is independent of approval mode and command wrappers', () {
+      for (final command in [
+        'sudo /bin/cat /private/etc/./shadow',
+        'cd /etc && cat ./gshadow',
+        'cat ~/Library/Keychains/login.keychain-db',
+        'security find-generic-password -s fixture -w',
+        'secret-tool lookup fixture test',
+        'getent shadow',
+        'cp -R /home/test/.aws /stage',
+        'tar cf bundle.tar /home/test/.gnupg',
+        'cat ~/.codex/auth.json',
+        'cat "/Users/example/Library/Application Support/com.alkinum.serlink/mcp-server.json"',
+        'cat /etc/ssh/ssh_host_ed25519_key',
+        'cat ~/.ssh/id_ed25519',
+        r'cat "$HOME/.ssh/id_rsa"',
+        r'cat "${HOME}/.ssh/custom_login"',
+        r'p=/home/test/.aws/credentials; wc -c < "$p"',
+        r'for f in /etc/shadow; do head < "$f"; done',
+        'head </etc/shadow',
+        'exec 3<>/etc/shadow',
+        r'echo "$(</etc/shadow)"',
+        'find /etc/shadow -exec cat {} +',
+        'printf "%s" /etc/shadow | xargs cat',
+        'bash -c "cat /etc/krb5.keytab"',
+        'sh <<EOF\ncat /root/.ssh/id_rsa\nEOF',
+        'python3 -c "open(\'/etc/shadow\').read()"',
+        'python3 -c "from pathlib import Path; Path(\'/etc/shadow\').read_bytes()"',
+        'node -e "require(\'fs\').readFileSync(\'/etc/shadow\')"',
+        'pwsh -Command "Get-Content /etc/shadow"',
+        'rm temp; cat /etc/shadow',
+      ]) {
+        for (final assessment in [
+          policy.assess(command),
+          policy.assess(command, destructiveOnly: true),
+          policy.assess(command, bypass: true),
+        ]) {
+          expect(assessment.level, CommandRiskLevel.blocked, reason: command);
+          expect(
+            assessment.matchedRule,
+            'system_credential_read',
+            reason: command,
+          );
+        }
+      }
+    });
+
+    test(
+      'resolves literal job paths without mistaking project trees for home',
+      () {
+        for (final cwd in ['/root/.ssh', '/Users/test/.ssh', '~/.ssh']) {
+          expect(
+            policy.assess('cat id_rsa', cwd: cwd, bypass: true).matchedRule,
+            'system_credential_read',
+          );
+        }
+        expect(
+          policy.assess('cat ../etc/shadow', cwd: '/var', bypass: true).level,
+          CommandRiskLevel.blocked,
+        );
+        expect(
+          policy
+              .assess('cat .ssh/id_rsa', cwd: '/srv/fixture', bypass: true)
+              .level,
+          CommandRiskLevel.safe,
+        );
+      },
+    );
+
+    test('project key work, public data and prose still work unattended', () {
+      for (final command in [
+        'cat .env',
+        'cat /srv/app/keys/private.pem',
+        'cp keys/tls.key keys/next.key',
+        'cat < config/app.key > config/staged.key',
+        'cat ~/.ssh/id_ed25519.pub ~/.ssh/config ~/.ssh/authorized_keys',
+        'cat /etc/ssh/ssh_host_rsa_key.pub',
+        'ls -la ~/.ssh',
+        'stat /etc/shadow',
+        'grep "/etc/shadow" docs.txt',
+        'security find-identity -v -p codesigning',
+        'ls ~/Library/Keychains',
+        'printf "%s" "/etc/shadow"',
+        'echo "security find-generic-password -w"',
+        'echo ok # cat ~/.ssh/id_rsa',
+        'cat <<EOF\ncat /etc/shadow\nEOF',
+        'python3 -c "print(\'/etc/shadow\')"',
+        'python3 -c "open(\'/srv/app/app.key\', \'wb\')"',
+        'node -e "require(\'fs\').readFileSync(\'keys/token\')"',
+      ]) {
+        expect(
+          policy.assess(command, bypass: true).level,
+          CommandRiskLevel.safe,
+          reason: command,
+        );
+        expect(
+          policy.assess(command, destructiveOnly: true).level,
+          isNot(CommandRiskLevel.blocked),
+          reason: command,
+        );
+      }
+    });
+  });
+
   group('needsConfirm commands', () {
     final cases = <String, String>{
       'rm -rf /': 'rm_recursive_force',

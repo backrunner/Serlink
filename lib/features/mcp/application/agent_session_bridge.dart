@@ -27,6 +27,7 @@ import '../../workspace/domain/workspace_tab.dart';
 import '../data/command_output_store.dart';
 import '../data/command_risk_policy.dart';
 import '../data/mcp_activity_store.dart';
+import '../data/system_credential_policy.dart';
 import '../domain/agent_grant.dart';
 import '../domain/agent_session.dart';
 import '../domain/command_risk.dart';
@@ -722,6 +723,17 @@ class AgentSessionBridge {
     }
   }
 
+  // MCP file commands can read the same bytes without starting a shell.
+  // Apply this only to sources. Metadata and writes keep their existing gates.
+  static void _checkReadSource(String path, {bool directory = false}) {
+    if (isSystemCredentialPath(path, directory: directory)) {
+      throw const McpBridgeException(
+        'command_blocked',
+        'system_credential_read',
+      );
+    }
+  }
+
   Future<List<Map<String, Object?>>> listSftp({
     required String clientName,
     required SessionId sessionId,
@@ -764,6 +776,10 @@ class AgentSessionBridge {
     final entry = _requireAuthorizedSession(clientName, sessionId);
     final original = _requireSftp(clientName, sessionId);
     final generation = _requireUnlockedVault().unlockGeneration;
+    _checkReadSource(
+      remotePath,
+      directory: itemKind == TransferItemKind.directory,
+    );
     final root = await _downloadDirectory();
     _requireSftp(clientName, sessionId);
     await root.create(recursive: true);
@@ -1833,6 +1849,35 @@ class AgentSessionBridge {
     return vault;
   }
 
+  CommandRiskAssessment _checkLocalBlocks(
+    String command, {
+    String? cwd,
+    bool rawInput = false,
+    bool script = true,
+  }) {
+    try {
+      McpCommandApproval.validateInput(
+        command,
+        rawInput: rawInput,
+        script: script,
+      );
+    } on CommandDecisionException catch (error) {
+      throw McpBridgeException('command_blocked', error.code);
+    }
+    if (!script && utf8.encode(command).length > 8192) {
+      throw const McpBridgeException('command_requires_job_mode');
+    }
+    final assessment = _riskPolicy.assess(
+      command,
+      destructiveOnly: true,
+      cwd: cwd,
+    );
+    if (assessment.level == CommandRiskLevel.blocked) {
+      throw McpBridgeException('command_blocked', assessment.matchedRule);
+    }
+    return assessment;
+  }
+
   Future<_CommandPermit> _enforceRiskPolicy({
     required String clientName,
     required _AgentSessionEntry entry,
@@ -1872,30 +1917,13 @@ class AgentSessionBridge {
       }
     };
     request?.checkActive();
-    try {
-      McpCommandApproval.validateInput(
-        command,
-        rawInput: rawInput,
-        script: isolatedShell,
-      );
-    } on CommandDecisionException catch (error) {
-      throw McpBridgeException('command_blocked', error.code);
-    }
-    if (!isolatedShell && utf8.encode(command).length > 8192) {
-      throw const McpBridgeException('command_requires_job_mode');
-    }
     final effectiveCwd = isolatedShell ? cwd : null;
-    final standardAssessment = _riskPolicy.assess(
+    final standardAssessment = _checkLocalBlocks(
       command,
-      destructiveOnly: true,
       cwd: effectiveCwd,
+      script: isolatedShell,
+      rawInput: rawInput,
     );
-    if (standardAssessment.level == CommandRiskLevel.blocked) {
-      throw McpBridgeException(
-        'command_blocked',
-        standardAssessment.matchedRule,
-      );
-    }
     late final McpCommandApprovalSettings approval;
     CommandDecisionPermit? modelPermit;
     try {

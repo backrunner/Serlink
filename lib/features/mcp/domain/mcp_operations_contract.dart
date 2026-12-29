@@ -106,7 +106,7 @@ final _operations = Map.fromEntries([
   ),
   _operation(
     'get_snippet',
-    'Request separate one-time consent to share this snippet source. Never seek credentials.',
+    'Request separate one-time consent to share this snippet source. Keep secret values out of snippets.',
     _snippetRef,
     ['snippetId', 'revision'],
   ),

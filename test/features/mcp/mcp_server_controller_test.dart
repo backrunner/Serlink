@@ -293,6 +293,14 @@ void main() {
               'command_input_reset_required',
             ),
             (
+              const McpBridgeException(
+                'command_blocked',
+                'system_credential_read',
+              ),
+              'command_blocked',
+              'system_credential_read',
+            ),
+            (
               const McpBridgeException('command_denied', private),
               'command_denied',
               null,

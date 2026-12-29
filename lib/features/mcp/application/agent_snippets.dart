@@ -113,7 +113,7 @@ extension AgentSnippets on AgentSessionBridge {
             draft.name.contains(RegExp(r'[\x00-\x1f\x7f]'))) {
           throw const McpBridgeException('invalid_arguments');
         }
-        _validateSnippetDraft(draft);
+        _checkLocalBlocks(draft.command);
       }
       final details = [
         if (previous != null) jsonEncode(previous.name),
@@ -150,21 +150,5 @@ extension AgentSnippets on AgentSessionBridge {
     });
     _snippetQueue = result.then<void>((_) {}, onError: (Object _) {});
     return result;
-  }
-
-  void _validateSnippetDraft(SnippetDraft draft) {
-    try {
-      McpCommandApproval.validateInput(
-        draft.command,
-        rawInput: false,
-        script: true,
-      );
-    } on CommandDecisionException catch (e) {
-      throw McpBridgeException('command_blocked', e.code);
-    }
-    final risk = _riskPolicy.assess(draft.command, destructiveOnly: true);
-    if (risk.level == CommandRiskLevel.blocked) {
-      throw McpBridgeException('command_blocked', risk.matchedRule);
-    }
   }
 }

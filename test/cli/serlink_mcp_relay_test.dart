@@ -14,6 +14,31 @@ import '../../cli/src/discovery.dart';
 import '../../cli/src/relay.dart';
 
 void main() {
+  group('Desktop launch', () {
+    test('a bundled helper targets its own installation, including Dev', () {
+      for (final app in [
+        '/Applications/Serlink.app',
+        '/Applications/Serlink (Dev).app',
+        '/Users/fixture/Applications/终端.app',
+      ]) {
+        final helper = '$app/Contents/MacOS/serlink-mcp';
+        expect(desktopLaunchTarget(helper), app);
+        expect(desktopLaunchTarget(helper, override: ''), app);
+        expect(desktopLaunchTarget(helper, override: 'Other'), 'Other');
+      }
+    });
+
+    test('standalone helpers keep the app name fallback', () {
+      for (final helper in [
+        '/opt/bin/serlink-mcp',
+        '/Applications/Other.app/Contents/Resources/serlink-mcp',
+        'Other.app/Contents/MacOS/serlink-mcp',
+      ]) {
+        expect(desktopLaunchTarget(helper), 'Serlink');
+      }
+    });
+  });
+
   group('DiscoveryInfo', () {
     test('parses a valid discovery file', () {
       final info = DiscoveryInfo.parse(
@@ -230,7 +255,15 @@ void _relayTests() {
         expect(harness.client.getServerVersion()?.version, serlinkMcpVersion);
         expect(harness.client.getServerCapabilities()?.tools, isNotNull);
         expect(harness.client.getInstructions(), serlinkMcpInstructions);
+        expect(serlinkMcpInstructions, contains('Read and write project keys'));
         final tools = await harness.client.listTools();
+        final prompts = [
+          serlinkMcpInstructions,
+          for (final tool in tools.tools) tool.description,
+        ].join(' ');
+        expect(prompts, isNot(contains('Never seek')));
+        expect(prompts, isNot(contains('never request or read credentials')));
+        expect(prompts, isNot(contains('Never select credentials')));
         expect(
           tools.tools.map((tool) => tool.name),
           unorderedEquals(serlinkMcpTools.keys),

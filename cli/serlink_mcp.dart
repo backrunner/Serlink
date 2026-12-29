@@ -18,7 +18,7 @@
 /// Environment:
 ///   SERLINK_MCP_DISCOVERY    Discovery file path; wins over --discovery.
 ///   SERLINK_APP_PATH         App name or .app path passed to `open -a`
-///                            (default: Serlink).
+///                            (default: enclosing app, otherwise Serlink).
 library;
 
 import 'dart:async';
@@ -42,7 +42,8 @@ Options:
 
 Environment:
   SERLINK_MCP_DISCOVERY    Discovery file path (overrides --discovery).
-  SERLINK_APP_PATH         App name or path for `open -a` (default: Serlink).
+  SERLINK_APP_PATH         App name or path for `open -a`. Defaults to the
+                           enclosing app, or Serlink for a standalone helper.
 ''';
 
 void _log(String message) => stderr.writeln(message);

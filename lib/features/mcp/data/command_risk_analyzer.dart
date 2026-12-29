@@ -1,6 +1,7 @@
 import 'package:path/path.dart' as p;
 
 import '../domain/command_risk.dart';
+import 'system_credential_policy.dart';
 
 /// Structural command and inline-script risk analyzer.
 ///
@@ -172,6 +173,9 @@ class StructuredCommandRiskAnalyzer {
       return null;
     }
 
+    if (step.inputPaths.any((path) => isSystemCredentialPath(path, cwd: cwd))) {
+      return _credentialBlock(originalCommand);
+    }
     for (final redirect in step.outputRedirects) {
       final target = _resolvePath(redirect.path, cwd);
       if (isRawDiskDevicePath(target)) {
@@ -220,6 +224,25 @@ class StructuredCommandRiskAnalyzer {
     final executable = _basename(rawExecutable);
     final lowerExec = executable.toLowerCase();
     final args = words.sublist(1);
+
+    if (readsSystemCredentials(lowerExec, args, cwd: cwd)) {
+      return _credentialBlock(originalCommand);
+    }
+    final placeholder = unwrapped.xargsPlaceholder;
+    if (placeholder != null && pipedFrom != null) {
+      final candidates = _extractPipedPathCandidates(pipedFrom);
+      if (candidates.isNotEmpty) {
+        // A large list must not cause a cross product of arguments and
+        // input lines. Bind literal operands at the first insertion point.
+        final index = args.indexOf(placeholder);
+        final bound = index < 0
+            ? [...args, ...candidates]
+            : [...args.take(index), ...candidates, ...args.skip(index + 1)];
+        if (readsSystemCredentials(lowerExec, bound, cwd: cwd)) {
+          return _credentialBlock(originalCommand);
+        }
+      }
+    }
 
     // Direct SysV init scripts (`/etc/init.d/ssh stop`, `/etc/init.d/networking stop`).
     if (rawExecutable.startsWith('/etc/init.d/') &&
@@ -334,6 +357,7 @@ class StructuredCommandRiskAnalyzer {
             args.sublist(idx + 1).join(' '),
             originalCommand: originalCommand,
             bypass: bypass,
+            cwd: cwd,
           ),
         );
         if (blocked != null) return blocked;
@@ -1452,6 +1476,10 @@ class StructuredCommandRiskAnalyzer {
       final name = call.qualifiedName;
       final leaf = call.leafName;
 
+      if (_scriptReadsCredentials(call, cwd)) {
+        return _credentialBlock(originalCommand);
+      }
+
       // 1. Direct write / truncate / rename / move on raw block devices or lockout configs.
       final writeAssessment = _assessScriptWriteOrMove(
         call,
@@ -1589,6 +1617,9 @@ class StructuredCommandRiskAnalyzer {
     required String? cwd,
   }) {
     final parsed = _parseShell(script);
+    if (parsed.readsSystemCredentialsAt(cwd)) {
+      return _credentialBlock(originalCommand);
+    }
     for (final step in parsed.commands) {
       if (step.words.isEmpty) continue;
       final head = step.words.first.toLowerCase();
@@ -1625,8 +1656,12 @@ class StructuredCommandRiskAnalyzer {
     String script, {
     required String originalCommand,
     required bool bypass,
+    required String? cwd,
   }) {
     final parsed = _parseShell(script);
+    if (parsed.readsSystemCredentialsAt(cwd)) {
+      return _credentialBlock(originalCommand);
+    }
     for (final step in parsed.commands) {
       if (step.words.isEmpty) continue;
       final head = step.words.first.toLowerCase();
@@ -1650,6 +1685,12 @@ class StructuredCommandRiskAnalyzer {
     return null;
   }
 }
+
+CommandRiskAssessment _credentialBlock(String command) => CommandRiskAssessment(
+  level: CommandRiskLevel.blocked,
+  matchedRule: 'system_credential_read',
+  command: command,
+);
 
 CommandRiskAssessment _confirm(
   String ruleId,
@@ -2250,6 +2291,9 @@ List<_ParsedShellCommand> _expandLoopVarSteps(
   Map<String, List<String>> loopListVars,
 ) {
   final baseWords = [for (final w in step.words) _expandSimpleVars(w, envVars)];
+  final baseInputs = [
+    for (final path in step.inputPaths) _expandSimpleVars(path, envVars),
+  ];
   final baseRedirects = [
     for (final r in step.outputRedirects)
       _OutputRedirect(_expandSimpleVars(r.path, envVars), append: r.append),
@@ -2260,11 +2304,15 @@ List<_ParsedShellCommand> _expandLoopVarSteps(
       '\\\$\\{${RegExp.escape(entry.key)}\\}|\\\$${RegExp.escape(entry.key)}(?![a-zA-Z0-9_])',
     );
     if (baseWords.any(pattern.hasMatch) ||
+        baseInputs.any(pattern.hasMatch) ||
         baseRedirects.any((r) => pattern.hasMatch(r.path))) {
       return [
         for (final item in entry.value.take(16))
           _ParsedShellCommand(
             words: [for (final w in baseWords) w.replaceAll(pattern, item)],
+            inputPaths: [
+              for (final path in baseInputs) path.replaceAll(pattern, item),
+            ],
             outputRedirects: [
               for (final r in baseRedirects)
                 _OutputRedirect(
@@ -2283,6 +2331,7 @@ List<_ParsedShellCommand> _expandLoopVarSteps(
   return [
     _ParsedShellCommand(
       words: baseWords,
+      inputPaths: baseInputs,
       outputRedirects: baseRedirects,
       heredocs: step.heredocs,
       hereStrings: step.hereStrings,
@@ -3890,6 +3939,7 @@ class _ParsedShellCommand {
   const _ParsedShellCommand({
     required this.words,
     required this.outputRedirects,
+    this.inputPaths = const [],
     required this.heredocs,
     required this.hereStrings,
     required this.pipedToNext,
@@ -3899,6 +3949,7 @@ class _ParsedShellCommand {
   const _ParsedShellCommand.subshellBoundary({required bool enter})
     : words = const [],
       outputRedirects = const [],
+      inputPaths = const [],
       heredocs = const [],
       hereStrings = const [],
       pipedToNext = false,
@@ -3907,6 +3958,7 @@ class _ParsedShellCommand {
 
   final List<String> words;
   final List<_OutputRedirect> outputRedirects;
+  final List<String> inputPaths;
   final List<String> heredocs;
   final List<String> hereStrings;
   final bool pipedToNext;
@@ -3918,6 +3970,17 @@ class _ParsedShellProgram {
   const _ParsedShellProgram(this.commands, this.nestedShells);
   final List<_ParsedShellCommand> commands;
   final List<String> nestedShells;
+
+  bool readsSystemCredentialsAt(String? cwd) => commands.any(
+    (step) =>
+        step.inputPaths.any((path) => isSystemCredentialPath(path, cwd: cwd)) ||
+        (step.words.isNotEmpty &&
+            readsSystemCredentials(
+              _basename(step.words.first).toLowerCase(),
+              step.words.sublist(1),
+              cwd: cwd,
+            )),
+  );
 }
 
 class _UnwrapResult {
@@ -3935,6 +3998,7 @@ enum _RedirectKind {
   output,
   outputAppend,
   inputFile,
+  inputOutput,
   hereString,
   fdDup,
   heredoc,
@@ -3947,6 +4011,7 @@ _ParsedShellProgram _parseShell(String source) {
 
   var words = <String>[];
   var redirects = <_OutputRedirect>[];
+  var inputs = <String>[];
   var heredocs = <String>[];
   var hereStrings = <String>[];
   final pendingHeredocs =
@@ -3994,6 +4059,7 @@ _ParsedShellProgram _parseShell(String source) {
       commands.add(
         _ParsedShellCommand(
           words: List.unmodifiable(words),
+          inputPaths: List.unmodifiable(inputs),
           outputRedirects: List.unmodifiable(redirects),
           heredocs: heredocs,
           hereStrings: List.unmodifiable(hereStrings),
@@ -4002,6 +4068,7 @@ _ParsedShellProgram _parseShell(String source) {
       );
       words = <String>[];
       redirects = <_OutputRedirect>[];
+      inputs = <String>[];
       heredocs = <String>[];
       hereStrings = <String>[];
       caseStack.add(true);
@@ -4036,6 +4103,10 @@ _ParsedShellProgram _parseShell(String source) {
           target: heredocs,
         ));
       case _RedirectKind.inputFile:
+        inputs.add(value);
+      case _RedirectKind.inputOutput:
+        inputs.add(value);
+        redirects.add(_OutputRedirect(value, append: false));
       case _RedirectKind.fdDup:
         break;
     }
@@ -4061,11 +4132,13 @@ _ParsedShellProgram _parseShell(String source) {
     }
     if (words.isNotEmpty ||
         redirects.isNotEmpty ||
+        inputs.isNotEmpty ||
         heredocs.isNotEmpty ||
         hereStrings.isNotEmpty) {
       commands.add(
         _ParsedShellCommand(
           words: List.unmodifiable(words),
+          inputPaths: List.unmodifiable(inputs),
           outputRedirects: List.unmodifiable(redirects),
           heredocs: heredocs,
           hereStrings: List.unmodifiable(hereStrings),
@@ -4075,6 +4148,7 @@ _ParsedShellProgram _parseShell(String source) {
     }
     words = <String>[];
     redirects = <_OutputRedirect>[];
+    inputs = <String>[];
     heredocs = <String>[];
     hereStrings = <String>[];
   }
@@ -4348,7 +4422,7 @@ _ParsedShellProgram _parseShell(String source) {
           continue;
         }
         if (next == '>') {
-          redirectKind = _RedirectKind.output;
+          redirectKind = _RedirectKind.inputOutput;
           i += 2;
           continue;
         }
@@ -5162,6 +5236,56 @@ String? _extractReceiverPathBeforeParen(
   if (groups.isEmpty) return null;
   final ordered = <String>[for (final group in groups.reversed) ...group];
   return ordered.length == 1 ? ordered.single : p.posix.joinAll(ordered);
+}
+
+bool _scriptReadsCredentials(_ScriptCall call, String? cwd) {
+  final leaf = call.leafName;
+  final isOpen = leaf == 'open' || leaf == 'openSync' || leaf == 'fopen';
+  if (!isOpen &&
+      !const {
+        'read_text',
+        'read_bytes',
+        'read',
+        'readlines',
+        'readFile',
+        'readFileSync',
+        'readTextFile',
+        'readTextFileSync',
+        'createReadStream',
+        'file_get_contents',
+        'copy',
+        'copy2',
+        'copyfile',
+        'copyFile',
+        'copyFileSync',
+      }.contains(leaf)) {
+    return false;
+  }
+  // Path('…').read_bytes() uses the receiver, whereas
+  // require('fs').readFileSync('…') uses the first argument.
+  final receiver = call.receiverPathLiteral;
+  final receiverIsStore =
+      receiver != null && isSystemCredentialPath(receiver, cwd: cwd);
+  final argument = call.targetPathLiteral;
+  if (!receiverIsStore &&
+      (argument == null || !isSystemCredentialPath(argument, cwd: cwd))) {
+    return false;
+  }
+  if (isOpen) {
+    final index = receiverIsStore ? 0 : 1;
+    if (index < call.argTokens.length) {
+      final mode = call.argTokens[index];
+      if (mode.any(
+        (t) =>
+            t.value == 'O_WRONLY' ||
+            (t.kind == _ScriptTokenKind.string &&
+                RegExp(r'^[wax][bt]?$').hasMatch(t.value)),
+      )) {
+        return false;
+      }
+    }
+  }
+  return true;
 }
 
 CommandRiskAssessment? _assessScriptWriteOrMove(

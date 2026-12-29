@@ -4,10 +4,10 @@ Serlink provides a standalone [Model Context Protocol](https://modelcontextproto
 
 Design principles:
 
-- **Credentials never leave the app.** The agent never receives passwords or private keys. Serlink opens the SSH session itself, as a normal workspace terminal tab.
+- **Serlink handles SSH sign-in.** Host discovery and session setup never return stored login passwords or private keys. The agent may read and write project keys and application secrets through authorized sessions.
 - **Configurable host privacy.** Host and connection discovery require remembered client access consent. Host discovery returns configuration including hostname/IP, username, tags, routing and connection settings; startup commands are excluded. Settings > MCP / Agent access > Manage > Strict host privacy defaults off. When enabled, discovery returns only opaque host IDs and display names. Credentials and credential references are always excluded. This controls metadata; remote terminal output may still contain addresses.
 - **Explicit user authorization.** The first time a client requests discovery or a connection, Serlink shows an approval dialog covering all hosts and connections, and remembers allowed access on this device across restarts. Later connections reuse it until revoked. The user can restrict a remembered client to selected hosts in Settings. If the vault is locked, tool calls fail with `vault_locked` until the user unlocks it in the app.
-- **Dangerous command interception.** Commands sent by the agent are screened by a structural risk policy (`lib/features/mcp/data/command_risk_policy.dart` and `lib/features/mcp/data/command_risk_analyzer.dart`). Standard mode confirms ordinary commands unless the user has selected Allow for Session on that connection, while keeping fresh confirmation for detected file deletion and destructive cleanup. User-enabled Bypass skips ordinary command, script, and routine file/project cleanup approval, requiring fresh confirmation only for detected catastrophic system/disk operations or remote-access lockout actions. A small set of destructive commands (disk overwrites, `mkfs`, fork bombs) remains blocked in all modes. Optional decision-model protection adds semantic screening before execution.
+- **Dangerous command interception.** Commands sent by the agent are screened by a structural risk policy (`lib/features/mcp/data/command_risk_policy.dart` and `lib/features/mcp/data/command_risk_analyzer.dart`). Standard mode confirms ordinary commands unless the user has selected Allow for Session on that connection, while keeping fresh confirmation for detected file deletion and destructive cleanup. User-enabled Bypass skips ordinary command, script, and routine file/project cleanup approval, requiring fresh confirmation only for detected catastrophic system/disk operations or remote-access lockout actions. Every mode blocks recognized system credential reads, disk overwrites, `mkfs` and fork bombs. Optional decision-model protection adds semantic screening before execution.
 - **Take back control anytime.** An agent session is a regular terminal tab — type in it to retake control. A badge marks agent-controlled terminal and SFTP panes. SFTP badges identify the client and let the user release control while keeping the connection open. Closing the tab or revoking access in Settings ends agent control.
 - **Quiet capability checks.** Starting the stdio server, initializing MCP, sending heartbeats, and listing tools do not connect to or launch the desktop app. A valid Serlink tool call connects to the running app or launches it on demand. The standalone process does not access the vault or SSH credentials itself.
 
@@ -49,7 +49,7 @@ The embedded HTTP server starts automatically on macOS. Open **Settings → MCP 
   }
   ```
 
-On the first valid tool call, the stdio helper resolves the app's discovery file (`<Application Support>/mcp-server.json`, written on server start, mode `0600`) and connects to the in-app HTTP endpoint. Concurrent calls share one connection attempt and app launch. Tool definitions and agent instructions come from the same Flutter-free contract used by the desktop backend, so listing tools requires neither a discovery file nor a running app.
+On the first valid tool call, the stdio helper resolves the app's discovery file (`<Application Support>/mcp-server.json`, written on server start, mode `0600`) and connects to the in-app HTTP endpoint. Concurrent calls share one connection attempt and app launch. A bundled helper launches the app that contains it, including a renamed Dev installation. A standalone helper falls back to the name `Serlink`. Set `SERLINK_APP_PATH` to override either default. Tool definitions and agent instructions come from the same Flutter-free contract used by the desktop backend, so listing tools requires neither a discovery file nor a running app.
 
 Overrides: `--discovery <path>`, `--connect-timeout <seconds>`, `SERLINK_MCP_DISCOVERY`, `SERLINK_APP_PATH`. The connection timeout (default 60 seconds) applies when a tool needs the app, including HTTP initialization. A launch or connection failure is returned as a tool error; the helper stays available for capability checks and subsequent calls. Closing the MCP client cancels pending startup waits. A failed in-flight tool call is never replayed automatically because it may already have executed; a subsequent call can establish a new backend connection.
 
@@ -415,6 +415,29 @@ has selected **Allow for Session** on that connection. Enable **Bypass** to auto
 access is authorized. The switch is device-local, survives app restarts, and
 is excluded from vault sync and backups. MCP clients cannot change it.
 
+### Project keys and system credentials
+
+An authorized task can read, create, rotate or transfer a project key, including
+during unattended execution. File names such as `.env`, `app.key` and `tls.pem`
+do not trigger a blanket ban. Use references to files on the target host where
+possible. Literal values in commands can reach approval screens, history and
+the configured decision model. Terminal output and file previews can reach
+the agent and its provider. Keep values out of reports and snippets.
+
+Before the optional model or any command approval, Serlink rejects recognized
+reads of system credentials with `command_blocked` and the non-retryable reason
+`system_credential_read`. This applies in Bypass and under session or project
+grants. The checks cover known OS password stores, macOS keychains, SSH host
+keys and private login keys, including recognized file inputs, shell
+redirections and literal reads in inline scripts. Reading public SSH keys
+and ordinary project files still follows the existing access rules.
+Direct MCP file commands also check the source of a read, hash or transfer.
+The check includes resolved local upload sources and known remote store
+directories. It does not inspect the contents of ordinary project files.
+Upload confirmation and host restrictions remain in effect.
+
+### Approval scope
+
 Standard mode keeps mandatory confirmation (even under **Allow for Session**) for
 file deletion (`rm`, `rmdir`, `unlink`, `find -delete`), destructive
 Git/container/database cleanup, service stops, and detected recursive or bulk
@@ -441,9 +464,9 @@ cannot be split across calls to evade screening. Ctrl-C remains available.
 Changing modes invalidates pending executions; denial, timeout, cancellation,
 grant revocation and disconnected sessions send no command bytes.
 
-Local checks are conservative text rules, not a shell sandbox. They can flag
-quoted prose and cannot establish the effects of aliases, remote executables,
-or arbitrary terminal state. Keep the visible terminal under user supervision.
+Local checks cannot resolve all symlinks, aliases, dynamically computed paths,
+remote executables or terminal state. For unattended work, restrict the remote
+account to the files and privileges required for its tasks.
 
 The command dialog offers **Allow Once** and, for commands without detected
 destructive operations, **Allow for Session**. The latter covers ordinary
@@ -579,7 +602,7 @@ is returned, send Ctrl-C, then submit a new complete command. Interactive TUI/RE
 keystrokes may be refused; do not split or disguise commands to bypass a refusal.
 
 Rejections use the existing `command_blocked` code with a bounded detail such as
-`command_model_blocked`, `command_model_uncertain`, `command_guard_unavailable`,
+`system_credential_read`, `command_model_blocked`, `command_model_uncertain`, `command_guard_unavailable`,
 `command_guard_changed`, `command_approval_changed`,
 `command_approval_unavailable`, `command_input_requires_exec` or
 `command_input_reset_required` or `command_input_interrupted`. The same gate protects both HTTP clients and the
@@ -590,8 +613,16 @@ sandbox, and cannot establish the effects of arbitrary remote state or scripts.
 For a billable, synthetic model evaluation without SSH execution, set
 `TYPESAFE_API_KEY` in your local environment and run
 `dart run tool/check_mcp_command_model.dart` with the project SDK. It checks benign,
-opaque, destructive, credential-reading and prompt-injection examples. No real
+opaque, destructive, system credential and prompt-injection examples. No real
 model accuracy or latency claim follows from the local fake-provider tests.
+
+For a local packaging check, use the disposable SSH fixture in
+`test/fixtures/ssh` with command jobs enabled. Set `SERLINK_SSH_FIXTURE` to
+the fixture directory and `SERLINK_TEST_MCP_HELPER` to the absolute path of
+the signed helper. Run `flutter test test/features/mcp/agent_session_bridge_test.dart --name 'loopback MCP'`.
+The transfer workflow uses the helper with private test discovery and checks
+tool parity, job execution and project key I/O using synthetic data. Without
+the helper variable the same workflow exercises direct HTTP.
 
 ## App Store review notes
 

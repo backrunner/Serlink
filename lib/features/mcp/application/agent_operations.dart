@@ -72,6 +72,9 @@ extension AgentOperations on AgentSessionBridge {
     if (expected != null && action != 'rename' && action != 'sha256') {
       throw const McpBridgeException('invalid_arguments');
     }
+    if (action == 'read' || action == 'sha256' || expected != null) {
+      AgentSessionBridge._checkReadSource(path);
+    }
     if (operation != null) {
       final details = [
         owner.hostDisplayName,

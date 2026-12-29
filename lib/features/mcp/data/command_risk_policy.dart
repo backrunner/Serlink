@@ -26,8 +26,9 @@ class CommandRiskPolicy {
   final List<RegExp> additionalSafePatterns;
 
   /// Assesses [command] under the requested policy tier:
-  /// - [bypass]: intercepts only irreversible machine/OS/disk damage and
-  ///   remote-access lockout operations.
+  /// - All modes block recognized reads of system credentials.
+  /// - [bypass]: keeps hard blocks and checks for irreversible machine,
+  ///   OS or disk damage and remote-access lockout operations.
   /// - [destructiveOnly]: Standard-mode session-grant boundary; execution
   ///   syntax alone does not prompt, while broader deletion, cleanup, service
   ///   and account modifications still require fresh confirmation.

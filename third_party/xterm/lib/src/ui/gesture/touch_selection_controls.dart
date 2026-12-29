@@ -29,18 +29,34 @@ class _TerminalTouchSelectionControls extends StatefulWidget {
 
 class _TerminalTouchSelectionControlsState
     extends State<_TerminalTouchSelectionControls> {
+  static const double _toolbarClearance = 66.0;
+  static const double _toolbarEstimatedHeight = 50.0;
+
+  final _portalController = OverlayPortalController();
   Offset? _dragOffset;
+  bool _draggingStart = false;
 
   @override
   void initState() {
     super.initState();
     widget.terminal.addListener(_onOutput);
+    widget.controller.addListener(_onSelectionChange);
+    _portalController.show();
   }
 
   @override
   void dispose() {
     widget.terminal.removeListener(_onOutput);
+    widget.controller.removeListener(_onSelectionChange);
     super.dispose();
+  }
+
+  void _onSelectionChange() {
+    final selectionMenu = widget.pasteAnchor == null;
+    final hasSelection = widget.controller.selection != null;
+    if (selectionMenu != hasSelection) {
+      widget.onDismiss();
+    }
   }
 
   void _onOutput() {
@@ -60,88 +76,235 @@ class _TerminalTouchSelectionControlsState
       widget.pasteCursor ==
           CellOffset(widget.buffer.cursorX, widget.buffer.absoluteCursorY);
 
-  ContextMenuButtonItem _pasteButton(BuildContext context) {
+  ContextMenuButtonItem _pasteButton() {
     return ContextMenuButtonItem(
       type: ContextMenuButtonType.paste,
       onPressed: () {
         if (_canPaste) {
           Actions.invoke(
-              context, const PasteTextIntent(SelectionChangedCause.toolbar));
+            context,
+            const PasteTextIntent(SelectionChangedCause.toolbar),
+          );
         }
         widget.onDismiss();
       },
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return ListenableBuilder(
-      listenable:
-          Listenable.merge([widget.controller, widget.scrollController]),
-      builder: (context, _) {
-        return LayoutBuilder(builder: (context, constraints) {
-          final render = widget.view.renderTerminal;
-          final lineHeight = render.lineHeight;
-          final height = constraints.maxHeight;
-          if (widget.pasteAnchor case final cell?) {
-            final position = render.getOffset(cell);
-            if (!_canPaste ||
-                position.dy + lineHeight <= 0 ||
-                position.dy >= height) {
-              return const SizedBox.shrink();
-            }
-            return AdaptiveTextSelectionToolbar.buttonItems(
-              anchors: TextSelectionToolbarAnchors(
-                primaryAnchor: position - const Offset(0, 8),
-                secondaryAnchor: position + Offset(0, lineHeight + 8),
-              ),
-              buttonItems: [_pasteButton(context)],
-            );
-          }
-          final range = widget.controller.selection?.normalized;
-          if (widget.terminal.buffer != widget.buffer ||
-              range == null ||
-              range.isCollapsed) {
-            return const SizedBox.shrink();
-          }
-          final start = render.getOffset(range.begin);
-          final end = render.getOffset(range.end);
-          if (end.dy + lineHeight <= 0 || start.dy >= height) {
-            return const SizedBox.shrink();
-          }
-          final midX = (start.dx + end.dx) / 2;
-          return Stack(children: [
-            _handle(start, startHandle: true),
-            _handle(end, startHandle: false),
-            if (_dragOffset == null)
-              AdaptiveTextSelectionToolbar.buttonItems(
-                anchors: TextSelectionToolbarAnchors(
-                  primaryAnchor: Offset(midX, start.dy.clamp(0, height) - 8),
-                  secondaryAnchor:
-                      Offset(midX, (end.dy + lineHeight).clamp(0, height) + 8),
-                ),
-                buttonItems: [
-                  ContextMenuButtonItem(
-                    type: ContextMenuButtonType.copy,
-                    onPressed: () {
-                      if (widget.terminal.buffer == widget.buffer &&
-                          widget.controller.selection != null) {
-                        Actions.invoke(context, CopySelectionTextIntent.copy);
-                        widget.controller.clearSelection();
-                      }
-                      widget.onDismiss();
-                    },
-                  ),
-                  if (_canPaste) _pasteButton(context),
-                ],
-              ),
-          ]);
-        });
-      },
+  TextSelectionToolbarAnchors _resolveToolbarAnchors({
+    required Offset topOverlay,
+    required Offset bottomOverlay,
+    required EdgeInsets padding,
+    required EdgeInsets viewInsets,
+    required Size overlaySize,
+  }) {
+    final minTopAnchor = padding.top + _toolbarClearance;
+    final bottomObstruction = max(padding.bottom, viewInsets.bottom);
+    final maxBottomAnchor =
+        overlaySize.height - bottomObstruction - _toolbarClearance;
+    if (topOverlay.dy >= minTopAnchor || bottomOverlay.dy <= maxBottomAnchor) {
+      return TextSelectionToolbarAnchors(
+        primaryAnchor: topOverlay,
+        secondaryAnchor: bottomOverlay,
+      );
+    }
+    final minPinnedY = min(minTopAnchor, overlaySize.height);
+    final maxPinnedY = max(
+      minPinnedY,
+      (maxBottomAnchor + _toolbarEstimatedHeight).clamp(
+        0.0,
+        overlaySize.height,
+      ),
+    );
+    final pinnedY =
+        ((topOverlay.dy + bottomOverlay.dy) / 2).clamp(minPinnedY, maxPinnedY);
+    return TextSelectionToolbarAnchors(
+      primaryAnchor: Offset(topOverlay.dx, pinnedY),
+      secondaryAnchor: Offset(bottomOverlay.dx, pinnedY),
     );
   }
 
-  Widget _handle(Offset cell, {required bool startHandle}) {
+  Widget _buildControls({
+    required BuildContext overlayContext,
+    required Size viewportSize,
+    required Matrix4 toOverlayTransform,
+    required Size overlaySize,
+    required EdgeInsets overlayPadding,
+    required EdgeInsets overlayViewInsets,
+  }) {
+    final render = widget.view.renderTerminal;
+    if (!render.attached || !render.hasSize) {
+      return const SizedBox.shrink();
+    }
+    final lineHeight = render.lineHeight;
+    final width = viewportSize.width;
+    final height = viewportSize.height;
+    if (width <= 0 || height <= 0 || lineHeight <= 0) {
+      return const SizedBox.shrink();
+    }
+    Offset toOverlay(Offset local) =>
+        MatrixUtils.transformPoint(toOverlayTransform, local);
+
+    if (widget.pasteAnchor case final cell?) {
+      final position = render.getOffset(cell);
+      if (!_canPaste ||
+          position.dy + lineHeight <= 0 ||
+          position.dy >= height) {
+        return const SizedBox.shrink();
+      }
+      final anchorX = (position.dx + render.cellSize.width / 2).clamp(
+        0.0,
+        width,
+      );
+      final topOverlay = toOverlay(
+        Offset(anchorX, position.dy.clamp(0.0, height)),
+      );
+      final bottomOverlay = toOverlay(
+        Offset(anchorX, (position.dy + lineHeight).clamp(0.0, height)),
+      );
+      return AdaptiveTextSelectionToolbar.buttonItems(
+        anchors: _resolveToolbarAnchors(
+          topOverlay: topOverlay,
+          bottomOverlay: bottomOverlay,
+          padding: overlayPadding,
+          viewInsets: overlayViewInsets,
+          overlaySize: overlaySize,
+        ),
+        buttonItems: [_pasteButton()],
+      );
+    }
+
+    final range = widget.controller.selection?.normalized;
+    if (widget.terminal.buffer != widget.buffer ||
+        range == null ||
+        range.isCollapsed) {
+      return const SizedBox.shrink();
+    }
+    final start = render.getOffset(range.begin);
+    final end = render.getOffset(range.end);
+    if (end.dy + lineHeight <= 0 || start.dy >= height) {
+      return const SizedBox.shrink();
+    }
+    final localMidX =
+        (range.begin.y == range.end.y ? (start.dx + end.dx) / 2 : width / 2)
+            .clamp(0.0, width);
+    final topOverlay = toOverlay(
+      Offset(localMidX, start.dy.clamp(0.0, height)),
+    );
+    final bottomOverlay = toOverlay(
+      Offset(localMidX, (end.dy + lineHeight).clamp(0.0, height)),
+    );
+    final showStartHandle = start.dy + lineHeight >= 0 &&
+        start.dy <= height &&
+        start.dx >= 0 &&
+        start.dx <= width;
+    final showEndHandle = end.dy + lineHeight >= 0 &&
+        end.dy <= height &&
+        end.dx >= 0 &&
+        end.dx <= width;
+
+    return Stack(
+      children: [
+        if (showStartHandle)
+          _handle(
+            overlayContext,
+            localCell: start,
+            overlayCell: toOverlay(start),
+            startHandle: true,
+          ),
+        if (showEndHandle)
+          _handle(
+            overlayContext,
+            localCell: end,
+            overlayCell: toOverlay(end),
+            startHandle: false,
+          ),
+        if (_dragOffset == null)
+          AdaptiveTextSelectionToolbar.buttonItems(
+            anchors: _resolveToolbarAnchors(
+              topOverlay: topOverlay,
+              bottomOverlay: bottomOverlay,
+              padding: overlayPadding,
+              viewInsets: overlayViewInsets,
+              overlaySize: overlaySize,
+            ),
+            buttonItems: [
+              ContextMenuButtonItem(
+                type: ContextMenuButtonType.copy,
+                onPressed: () async {
+                  if (widget.terminal.buffer != widget.buffer) return;
+                  await widget.controller.copySelection(
+                    widget.buffer,
+                    clearAfterCopy: true,
+                  );
+                },
+              ),
+              if (_canPaste) _pasteButton(),
+            ],
+          ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final overlayState = Overlay.maybeOf(context);
+    final mergedListenable = Listenable.merge([
+      widget.controller,
+      widget.scrollController,
+    ]);
+    if (overlayState == null) {
+      return ListenableBuilder(
+        listenable: mergedListenable,
+        builder: (context, _) => LayoutBuilder(
+          builder: (context, constraints) {
+            final media = MediaQuery.of(context);
+            final size = Size(constraints.maxWidth, constraints.maxHeight);
+            return _buildControls(
+              overlayContext: context,
+              viewportSize: size,
+              toOverlayTransform: Matrix4.identity(),
+              overlaySize: size,
+              overlayPadding: media.padding,
+              overlayViewInsets: media.viewInsets,
+            );
+          },
+        ),
+      );
+    }
+
+    return OverlayPortal.overlayChildLayoutBuilder(
+      controller: _portalController,
+      overlayChildBuilder: (portalContext, info) {
+        final overlayMedia = MediaQuery.maybeOf(overlayState.context) ??
+            MediaQuery.of(portalContext);
+        return Positioned.fill(
+          child: MediaQuery(
+            data: overlayMedia,
+            child: ListenableBuilder(
+              listenable: mergedListenable,
+              builder: (innerContext, _) => _buildControls(
+                overlayContext: innerContext,
+                viewportSize: info.childSize,
+                toOverlayTransform: info.childPaintTransform,
+                overlaySize: info.overlaySize,
+                overlayPadding: overlayMedia.padding,
+                overlayViewInsets: overlayMedia.viewInsets,
+              ),
+            ),
+          ),
+        );
+      },
+      child: const SizedBox.expand(),
+    );
+  }
+
+  Widget _handle(
+    BuildContext context, {
+    required Offset localCell,
+    required Offset overlayCell,
+    required bool startHandle,
+  }) {
     final render = widget.view.renderTerminal;
     final lineHeight = render.lineHeight;
     final type = startHandle
@@ -150,7 +313,7 @@ class _TerminalTouchSelectionControlsState
     final controls = defaultTargetPlatform == TargetPlatform.iOS
         ? cupertinoTextSelectionControls
         : materialTextSelectionControls;
-    final origin = cell +
+    final origin = overlayCell +
         Offset(0, lineHeight) -
         controls.getHandleAnchor(type, lineHeight);
     // Keep the grip easy to hit even when the selected word is short.
@@ -163,13 +326,23 @@ class _TerminalTouchSelectionControlsState
         behavior: HitTestBehavior.opaque,
         dragStartBehavior: DragStartBehavior.down,
         onPanStart: (details) {
-          final center = cell + Offset(0, lineHeight / 2);
-          setState(() => _dragOffset =
-              center - render.globalToLocal(details.globalPosition));
+          if (widget.controller.selection == null) return;
+          final center = localCell + Offset(0, lineHeight / 2);
+          setState(() {
+            _draggingStart = startHandle;
+            _dragOffset = center - render.globalToLocal(details.globalPosition);
+          });
         },
         onPanUpdate: (details) {
+          // Output and viewport changes can move or detach either anchor
+          // while the finger is down. Resolve the fixed end on each move.
           final range = widget.controller.selection?.normalized;
-          if (range == null || _dragOffset == null) return;
+          if (range == null ||
+              widget.terminal.buffer != widget.buffer ||
+              _dragOffset == null) {
+            return;
+          }
+          final fixed = _draggingStart ? range.end : range.begin;
           final point =
               render.globalToLocal(details.globalPosition) + _dragOffset!;
           final target = render.getCellOffset(point);
@@ -177,18 +350,19 @@ class _TerminalTouchSelectionControlsState
               .round()
               .clamp(0, widget.terminal.viewWidth);
           final line = widget.buffer.lines[target.y];
-          final boundary = CellOffset(
-            line.isWideContinuation(x) ? (startHandle ? x - 1 : x + 1) : x,
-            target.y,
-          );
-          final begin = startHandle ? boundary : range.begin;
-          final end = startHandle ? range.end : boundary;
-          if (begin.isBefore(end)) {
-            widget.controller.setSelection(
-              widget.buffer.createAnchorFromOffset(begin),
-              widget.buffer.createAnchorFromOffset(end),
-            );
+          var boundary = CellOffset(x, target.y);
+          if (line.isWideContinuation(x)) {
+            final actsAsStart = boundary.isBefore(fixed);
+            boundary = CellOffset(actsAsStart ? x - 1 : x + 1, target.y);
           }
+          if (boundary == fixed) return;
+          _draggingStart = boundary.isBefore(fixed);
+          final begin = _draggingStart ? boundary : fixed;
+          final end = _draggingStart ? fixed : boundary;
+          widget.controller.setSelection(
+            widget.buffer.createAnchorFromOffset(begin),
+            widget.buffer.createAnchorFromOffset(end),
+          );
         },
         onPanEnd: (_) => setState(() => _dragOffset = null),
         onPanCancel: () => setState(() => _dragOffset = null),

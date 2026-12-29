@@ -32,6 +32,9 @@ Current patches:
   CHT/CBT cursor tab CSI sequences used by ncurses applications.
 - Consume unsupported DCS/APC/PM/SOS strings through their terminator, including
   across SSH chunks, so capability probes never become visible TUI text.
+- Parse OSC incrementally across chunks and discard oversized sequences.
+  Serlink offers nonempty OSC 52 text for approval in the active workspace
+  session. Clipboard queries and clear requests are ignored.
 - Preserve omitted CSI parameters, apply cursor-position defaults, and restore
   saved cursor attributes when returning from the 1049 alternate screen.
 - Reserve bare Ctrl+A/C/F/V for remote applications on Windows/Linux; local
@@ -42,9 +45,16 @@ Current patches:
 - Allow touch-first clients to defer keyboard activation until a tap completes,
   so long presses, text selection, and scroll gestures do not summon the IME.
 - Show draggable selection handles and a localized Copy menu after a touch
-  long press or double tap on iOS. Selection gestures leave keyboard input and
-  terminal mouse reporting to single taps. Word selection and handle dragging
-  keep both cells of double-width glyphs together.
+  long press, double tap, or pointer/stylus drag on iOS, rendered through the
+  enclosing `Overlay` with global toolbar anchors and keyboard inset avoidance
+  so viewport clipping and safe-area padding do not block menu hits. Selection
+  gestures leave keyboard input and terminal mouse reporting to single taps,
+  select visible glyphs under the cursor or on punctuation runs, extend cleanly
+  across whitespace during long-press drags, support handle crossing, and keep
+  both cells of double-width glyphs together.
+- Copy the displayed cell range, including cursor-positioned gaps in text.
+  Keep the selection if the clipboard write fails, dismiss menus on hidden
+  panes, and invalidate old anchors when switching terminal buffers.
 - On touch devices, long-press a prompt or blank space to offer Paste even
   when the program hides its cursor. Selections also offer Copy. Paste targets
   the shell input and is hidden if the cursor moves.

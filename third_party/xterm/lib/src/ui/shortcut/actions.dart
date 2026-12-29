@@ -63,19 +63,8 @@ class _TerminalActionsState extends State<TerminalActions> {
           onInvoke: _handlePaste,
         ),
         CopySelectionTextIntent: CallbackAction<CopySelectionTextIntent>(
-          onInvoke: (intent) async {
-            final selection = widget.controller.selection;
-
-            if (selection == null) {
-              return;
-            }
-
-            final text = widget.terminal.buffer.getText(selection);
-
-            await Clipboard.setData(ClipboardData(text: text));
-
-            return null;
-          },
+          onInvoke: (_) =>
+              widget.controller.copySelection(widget.terminal.buffer),
         ),
         SelectAllTextIntent: CallbackAction<SelectAllTextIntent>(
           onInvoke: (intent) {

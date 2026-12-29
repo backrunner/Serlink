@@ -5,6 +5,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:xterm/src/core/buffer/cell_offset.dart';
 import 'package:xterm/src/core/buffer/range.dart';
+import 'package:xterm/src/core/buffer/range_line.dart';
 import 'package:xterm/src/core/buffer/segment.dart';
 import 'package:xterm/src/core/mouse/button.dart';
 import 'package:xterm/src/core/mouse/button_state.dart';
@@ -164,6 +165,7 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
   }
 
   void _onTerminalChange() {
+    _controller.clearInvalidSelection(_terminal.buffer);
     markNeedsLayout();
     _notifyEditableRect();
   }
@@ -253,12 +255,25 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
     );
   }
 
+  BufferRangeLine _cellRange(CellOffset cell) {
+    final line = _terminal.buffer.lines[cell.y];
+    final limit = _terminal.viewWidth;
+    final start =
+        (line.isWideContinuation(cell.x) ? cell.x - 1 : cell.x).clamp(0, limit);
+    final width = line.isWideContinuation(start + 1) ? 2 : 1;
+    final end = (start + width).clamp(0, limit);
+    return BufferRangeLine(
+      CellOffset(start, cell.y),
+      CellOffset(end, cell.y),
+    );
+  }
+
   /// Selects entire words in the terminal that contains [from] and [to].
   void selectWord(Offset from, [Offset? to]) {
     final fromOffset = getCellOffset(from);
-    final fromBoundary = _terminal.buffer.getWordBoundary(fromOffset);
-    if (fromBoundary == null) return;
     if (to == null) {
+      final fromBoundary = _terminal.buffer.getWordBoundary(fromOffset);
+      if (fromBoundary == null) return;
       _controller.setSelection(
         _terminal.buffer.createAnchorFromOffset(fromBoundary.begin),
         _terminal.buffer.createAnchorFromOffset(fromBoundary.end),
@@ -266,9 +281,11 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
       );
     } else {
       final toOffset = getCellOffset(to);
-      final toBoundary = _terminal.buffer.getWordBoundary(toOffset);
-      if (toBoundary == null) return;
-      final range = fromBoundary.merge(toBoundary);
+      final fromRange = _terminal.buffer.getWordBoundary(fromOffset) ??
+          _cellRange(fromOffset);
+      final toRange =
+          _terminal.buffer.getWordBoundary(toOffset) ?? _cellRange(toOffset);
+      final range = fromRange.merge(toRange);
       _controller.setSelection(
         _terminal.buffer.createAnchorFromOffset(range.begin),
         _terminal.buffer.createAnchorFromOffset(range.end),
@@ -285,6 +302,14 @@ class RenderTerminal extends RenderBox with RelayoutWhenSystemFontsChangeMixin {
       _controller.setSelection(
         _terminal.buffer.createAnchorFromOffset(fromPosition),
         _terminal.buffer.createAnchorFromOffset(fromPosition),
+      );
+    } else if (_controller.selectionMode == SelectionMode.line) {
+      // Include both pointed cells, regardless of drag direction or row.
+      final range =
+          _cellRange(fromPosition).merge(_cellRange(getCellOffset(to)));
+      _controller.setSelection(
+        _terminal.buffer.createAnchorFromOffset(range.begin),
+        _terminal.buffer.createAnchorFromOffset(range.end),
       );
     } else {
       var toPosition = getCellOffset(to);

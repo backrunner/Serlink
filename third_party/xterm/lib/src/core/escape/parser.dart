@@ -38,6 +38,10 @@ class EscapeParser {
 
   void _process() {
     while (_queue.isNotEmpty) {
+      if (_inOsc) {
+        _consumeOscChar(_queue.consume());
+        continue;
+      }
       tokenBegin = _queue.totalConsumed;
       final char = _queue.consume();
 
@@ -1081,84 +1085,61 @@ class EscapeParser {
     }
   }
 
-  /// Parse a OSC sequence from the queue. Returns true if a sequence was
-  /// found and handled.
+  // Keep the current OSC across writes. Rewinding an incomplete clipboard
+  // sequence would retain every chunk and reparse it on every SSH packet.
+  static const _maxOscLength = 2 * 1024 * 1024 + 16; // payload and header
+  bool _inOsc = false;
+  bool _oscEscape = false;
+  StringBuffer? _oscPayload;
+
   bool _escHandleOSC() {
-    final consumed = _consumeOsc();
-    if (!consumed) {
-      return false;
-    }
-
-    if (_osc.isEmpty) {
-      return true;
-    }
-
-    // Common OSCs
-    if (_osc.length >= 2) {
-      final ps = _osc[0];
-      final pt = _osc[1];
-
-      switch (ps) {
-        case '0':
-          handler.setTitle(pt);
-          handler.setIconName(pt);
-          return true;
-        case '1':
-          handler.setIconName(pt);
-          return true;
-        case '2':
-          handler.setTitle(pt);
-          return true;
-      }
-    }
-
-    // Private extensions
-    handler.unknownOSC(_osc[0], _osc.sublist(1));
-
+    _inOsc = true;
+    _oscEscape = false;
+    _oscPayload = StringBuffer();
     return true;
   }
 
-  final _osc = <String>[];
-
-  bool _consumeOsc() {
-    _osc.clear();
-    final param = StringBuffer();
-
-    while (true) {
-      if (_queue.isEmpty) {
-        return false;
-      }
-
-      final char = _queue.consume();
-
-      // OSC terminates with BEL
-      if (char == Ascii.BEL) {
-        _osc.add(param.toString());
-        return true;
-      }
-
-      /// OSC terminates with ST
-      if (char == Ascii.ESC) {
-        if (_queue.isEmpty) {
-          return false;
-        }
-
-        if (_queue.consume() == Ascii.backslash) {
-          _osc.add(param.toString());
-        }
-
-        return true;
-      }
-
-      /// Parse next parameter
-      if (char == Ascii.semicolon) {
-        _osc.add(param.toString());
-        param.clear();
-        continue;
-      }
-
-      param.writeCharCode(char);
+  void _consumeOscChar(int char) {
+    final payload = _oscPayload;
+    if (_oscEscape ||
+        char == Ascii.BEL ||
+        char == Ascii.CAN ||
+        char == Ascii.SUB) {
+      _inOsc = false;
+      _oscPayload = null;
+      final complete = _oscEscape ? char == Ascii.backslash : char == Ascii.BEL;
+      if (complete && payload != null) _dispatchOsc(payload.toString());
+      return;
     }
+    if (char == Ascii.ESC) {
+      _oscEscape = true;
+    } else if (payload != null) {
+      if (payload.length >= _maxOscLength) {
+        // Discard through BEL or ST, without painting the remaining data.
+        _oscPayload = null;
+      } else {
+        payload.writeCharCode(char);
+      }
+    }
+  }
+
+  void _dispatchOsc(String payload) {
+    final fields = payload.split(';');
+    if (fields.length >= 2) {
+      switch (fields.first) {
+        case '0':
+          handler.setTitle(fields[1]);
+          handler.setIconName(fields[1]);
+          return;
+        case '1':
+          handler.setIconName(fields[1]);
+          return;
+        case '2':
+          handler.setTitle(fields[1]);
+          return;
+      }
+    }
+    handler.unknownOSC(fields.first, fields.sublist(1));
   }
 }
 

@@ -1099,6 +1099,8 @@
   "terminalLifecycleRunning": "Running",
   "terminalLifecycleStarting": "Starting",
   "terminalLifecycleExited": "Exited",
+  "terminalCopyRequestTitle": "Copy text from this terminal?",
+  "terminalCopyFailed": "Could not copy terminal text.",
   "terminalPasteFailed": "Could not paste into the terminal.",
   "terminalLifecycleFailed": "Failed",
   "terminalLifecycleStopping": "Stopping",

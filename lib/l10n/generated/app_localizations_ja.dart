@@ -2121,6 +2121,12 @@ class AppLocalizationsJa extends AppLocalizations {
   String get terminalLifecycleExited => '終了';
 
   @override
+  String get terminalCopyRequestTitle => 'このターミナルから送られたテキストをコピーしますか？';
+
+  @override
+  String get terminalCopyFailed => 'ターミナルのテキストをコピーできませんでした。';
+
+  @override
   String get terminalPasteFailed => 'ターミナルにペーストできませんでした。';
 
   @override

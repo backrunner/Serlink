@@ -2246,6 +2246,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get terminalLifecycleExited => 'Exited';
 
   @override
+  String get terminalCopyRequestTitle => 'Copy text from this terminal?';
+
+  @override
+  String get terminalCopyFailed => 'Could not copy terminal text.';
+
+  @override
   String get terminalPasteFailed => 'Could not paste into the terminal.';
 
   @override

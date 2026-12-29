@@ -648,6 +648,8 @@
   "terminalLifecycleRunning": "运行中",
   "terminalLifecycleStarting": "正在启动",
   "terminalLifecycleExited": "已退出",
+  "terminalCopyRequestTitle": "要复制此终端发来的文本吗？",
+  "terminalCopyFailed": "无法复制终端文本。",
   "terminalPasteFailed": "无法粘贴到终端。",
   "terminalLifecycleFailed": "失败",
   "terminalLifecycleStopping": "正在停止",

@@ -48,25 +48,39 @@ class TerminalBufferSearchController {
     final queryLower = normalizedQuery.toLowerCase();
     final buffer = terminal.buffer;
     for (var y = 0; y < buffer.height; y += 1) {
-      final lineText = buffer.lines[y].getText();
+      final line = buffer.lines[y];
+      final lineText = line.getCellText();
       final lineLower = lineText.toLowerCase();
+      // String searches use UTF-16 offsets. Walk the matching cells once per
+      // row so wide glyphs and surrogate pairs map to their painted columns.
+      var column = 0;
+      var textOffset = 0;
+      int columnAt(int index) {
+        while (textOffset < index && column < line.length) {
+          textOffset += line.getCodePoint(column) > 0xffff ? 2 : 1;
+          column += line.isWideContinuation(column + 1) ? 2 : 1;
+        }
+        return column;
+      }
+
       var start = 0;
       while (start < lineLower.length) {
         final index = lineLower.indexOf(queryLower, start);
         if (index == -1) {
           break;
         }
-        final end = index + normalizedQuery.length;
+        final begin = columnAt(index);
+        final end = columnAt(index + queryLower.length);
         if (end <= buffer.viewWidth) {
           final highlight = controller.highlight(
-            p1: buffer.createAnchor(index, y),
+            p1: buffer.createAnchor(begin, y),
             p2: buffer.createAnchor(end, y),
             color: highlightColor,
           );
           _highlights.add(highlight);
-          _matches.add(_SearchMatch(y: y, start: index, end: end));
+          _matches.add(_SearchMatch(y: y, start: begin, end: end));
         }
-        start = index + normalizedQuery.length;
+        start = index + queryLower.length;
       }
     }
 

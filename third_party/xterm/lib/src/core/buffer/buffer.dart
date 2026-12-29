@@ -511,22 +511,40 @@ class Buffer {
     r'\'.codeUnitAt(0),
   };
 
+  static bool _isBlankOrWhitespace(int codePoint) =>
+      codePoint == 0 ||
+      codePoint == 0x20 ||
+      codePoint == 0x09 ||
+      codePoint == 0xa0;
+
   BufferRangeLine? getWordBoundary(CellOffset position) {
     if (position.y < 0 || position.y >= lines.length) return null;
     final line = lines[position.y];
     final limit = min(viewWidth, line.length);
-    if (position.x < 0 || position.x > limit) return null;
+    if (position.x < 0 || position.x >= limit) return null;
     final separators = wordSeparators ?? defaultWordSeparators;
     var start =
         line.isWideContinuation(position.x) ? position.x - 1 : position.x;
+    final initialCodePoint = line.getCodePoint(start);
+    if (_isBlankOrWhitespace(initialCodePoint)) {
+      return null;
+    }
+    final selectingSeparatorRun = separators.contains(initialCodePoint);
+    bool matchesRun(int codePoint) {
+      if (_isBlankOrWhitespace(codePoint)) return false;
+      return selectingSeparatorRun
+          ? separators.contains(codePoint)
+          : !separators.contains(codePoint);
+    }
+
     var end = start;
     while (start > 0) {
       final previous =
           line.isWideContinuation(start - 1) ? start - 2 : start - 1;
-      if (separators.contains(line.getCodePoint(previous))) break;
+      if (previous < 0 || !matchesRun(line.getCodePoint(previous))) break;
       start = previous;
     }
-    while (end < limit && !separators.contains(line.getCodePoint(end))) {
+    while (end < limit && matchesRun(line.getCodePoint(end))) {
       end += line.isWideContinuation(end + 1) && end + 1 < limit ? 2 : 1;
     }
 
@@ -543,6 +561,7 @@ class Buffer {
   /// Get the plain text content of the buffer including the scrollback.
   /// Accepts an optional [range] to get a specific part of the buffer.
   String getText([BufferRange? range]) {
+    final selecting = range != null;
     range ??= BufferRangeLine(
       CellOffset(0, 0),
       CellOffset(viewWidth - 1, height - 1),
@@ -562,7 +581,9 @@ class Buffer {
           line.isWrapped)) {
         builder.write("\n");
       }
-      builder.write(line.getText(segment.start, segment.end));
+      builder.write(selecting
+          ? line.getCellText(segment.start, segment.end)
+          : line.getText(segment.start, segment.end));
     }
 
     return builder.toString();

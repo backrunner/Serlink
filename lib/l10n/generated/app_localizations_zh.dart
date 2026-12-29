@@ -2098,6 +2098,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get terminalLifecycleExited => '已退出';
 
   @override
+  String get terminalCopyRequestTitle => '要复制此终端发来的文本吗？';
+
+  @override
+  String get terminalCopyFailed => '无法复制终端文本。';
+
+  @override
   String get terminalPasteFailed => '无法粘贴到终端。';
 
   @override

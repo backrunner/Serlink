@@ -33,6 +33,8 @@ class _TerminalPane extends ConsumerStatefulWidget {
 class _TerminalPaneState extends ConsumerState<_TerminalPane>
     with WidgetsBindingObserver {
   late final WorkspaceRuntimeRegistry _runtimeRegistry;
+  late final StreamSubscription<TerminalClipboardRequest> _clipboardRequests;
+  bool _reviewingClipboard = false;
   late final TextEditingController _searchTextController;
   late List<TerminalController> _terminalControllers;
   late List<FocusNode> _terminalFocusNodes;
@@ -57,14 +59,22 @@ class _TerminalPaneState extends ConsumerState<_TerminalPane>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    FocusManager.instance.addLateKeyEventHandler(_handleUnfocusedHardwareCopy);
     _runtimeRegistry = ref.read(workspaceRuntimeRegistryProvider);
     _searchTextController = TextEditingController();
     _buildPaneControllers();
+    _clipboardRequests = _runtimeRegistry.clipboardRequests.listen(
+      _reviewClipboardRequest,
+    );
   }
 
   @override
   void dispose() {
     _searchRefreshTimer?.cancel();
+    unawaited(_clipboardRequests.cancel());
+    FocusManager.instance.removeLateKeyEventHandler(
+      _handleUnfocusedHardwareCopy,
+    );
     WidgetsBinding.instance.removeObserver(this);
     for (final terminal in _terminals()) {
       terminal.removeListener(_refreshSearchAfterTerminalChange);
@@ -198,22 +208,31 @@ class _TerminalPaneState extends ConsumerState<_TerminalPane>
           ),
         ),
         if (capabilities.mobileTerminalAccessory)
-          _TerminalAccessoryBar(
-            connected:
-                activePaneState.lifecycle == SessionLifecycleState.connected,
-            ctrlLatched: _ctrlLatched,
-            altLatched: _altLatched,
-            shiftLatched: _shiftLatched,
-            onToggleCtrl: _toggleCtrlLatch,
-            onToggleAlt: _toggleAltLatch,
-            onToggleShift: _toggleShiftLatch,
-            onControlKey: _sendActiveTerminalControlKey,
-            pasteBusy: _pasteBusy,
-            onPaste: () => _pasteClipboard(widget.activePane),
-            onToggleSearch: _toggleSearch,
-            onOpenSnippets: () => _showTerminalSnippetPicker(context),
-            keyboardVisible: _softwareKeyboardVisible,
-            onToggleKeyboard: _toggleSoftwareKeyboard,
+          ListenableBuilder(
+            listenable: _activeTerminalController,
+            builder: (context, _) {
+              final selection = _activeTerminalController.selection;
+              return _TerminalAccessoryBar(
+                connected:
+                    activePaneState.lifecycle ==
+                    SessionLifecycleState.connected,
+                ctrlLatched: _ctrlLatched,
+                altLatched: _altLatched,
+                shiftLatched: _shiftLatched,
+                onToggleCtrl: _toggleCtrlLatch,
+                onToggleAlt: _toggleAltLatch,
+                onToggleShift: _toggleShiftLatch,
+                onControlKey: _sendActiveTerminalControlKey,
+                canCopy: selection != null && !selection.isCollapsed,
+                onCopy: () => unawaited(_copySelection(clearSelection: true)),
+                pasteBusy: _pasteBusy,
+                onPaste: () => _pasteClipboard(widget.activePane),
+                onToggleSearch: _toggleSearch,
+                onOpenSnippets: () => _showTerminalSnippetPicker(context),
+                keyboardVisible: _softwareKeyboardVisible,
+                onToggleKeyboard: _toggleSoftwareKeyboard,
+              );
+            },
           ),
       ],
     );
@@ -450,6 +469,79 @@ class _TerminalPaneState extends ConsumerState<_TerminalPane>
     }
   }
 
+  Future<void> _copySelection({required bool clearSelection}) async {
+    final copied = await _activeTerminalController.copySelection(
+      _activeTerminal.buffer,
+      clearAfterCopy: clearSelection,
+    );
+    if (!copied && mounted) {
+      _showSnackBar(context, context.l10n.terminalCopyFailed);
+    }
+  }
+
+  bool get _isCurrentTerminal {
+    if (!mounted ||
+        !TickerMode.valuesOf(context).enabled ||
+        ModalRoute.of(context)?.isCurrent == false) {
+      return false;
+    }
+    final workspace = ref.read(workspaceTabControllerProvider);
+    return workspace.area == WorkspaceArea.sessions &&
+        workspace.activeTabId == widget.tabId;
+  }
+
+  bool _canReviewClipboard(TerminalClipboardRequest request) =>
+      _isCurrentTerminal &&
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+      _activePaneState.sessionId == request.sessionId &&
+      _activePaneState.lifecycle == SessionLifecycleState.connected &&
+      identical(
+        _runtimeRegistry.terminalAdapterFor(request.sessionId),
+        request.adapter,
+      );
+
+  Future<void> _reviewClipboardRequest(TerminalClipboardRequest request) async {
+    if (_reviewingClipboard || !_canReviewClipboard(request)) return;
+    _reviewingClipboard = true;
+    try {
+      final l10n = context.l10n;
+      // Show a bounded, quoted preview, including invisible trailing newlines.
+      final preview = String.fromCharCodes(request.text.runes.take(1200));
+      final approved = await _confirmDialog(
+        context,
+        title: l10n.terminalCopyRequestTitle,
+        body:
+            jsonEncode(preview) +
+            (preview.length < request.text.length ? '…' : ''),
+        confirmLabel: l10n.copyAction,
+      );
+      if (!approved || !_canReviewClipboard(request)) return;
+      await Clipboard.setData(ClipboardData(text: request.text));
+    } on PlatformException {
+      if (mounted) _showSnackBar(context, context.l10n.terminalCopyFailed);
+    } finally {
+      _reviewingClipboard = false;
+    }
+  }
+
+  KeyEventResult _handleUnfocusedHardwareCopy(KeyEvent event) {
+    // Focused editors and terminal views get the first opportunity to copy.
+    // Only fall back for an unclaimed iOS Cmd+C after a touch selection.
+    if (!const SingleActivator(
+          LogicalKeyboardKey.keyC,
+          meta: true,
+          includeRepeats: false,
+        ).accepts(event, HardwareKeyboard.instance) ||
+        !_isCurrentTerminal ||
+        !ref.read(platformCapabilitiesProvider).isIOS ||
+        FocusManager.instance.primaryFocus is! FocusScopeNode ||
+        _activeTerminalController.selection?.isCollapsed != false) {
+      return KeyEventResult.ignored;
+    }
+    unawaited(_copySelection(clearSelection: false));
+    return KeyEventResult.handled;
+  }
+
   void _setActivePane(int index) {
     final normalizedIndex = index.clamp(0, widget.panes.length - 1);
     if (normalizedIndex < _terminalFocusNodes.length &&
@@ -462,17 +554,22 @@ class _TerminalPaneState extends ConsumerState<_TerminalPane>
   }
 
   void _toggleSoftwareKeyboard() {
-    if (_softwareKeyboardVisible) {
-      FocusManager.instance.primaryFocus?.unfocus(
-        disposition: UnfocusDisposition.scope,
-      );
-      return;
-    }
-
     final activeIndex = widget.activePane.clamp(
       0,
       _terminalViewKeys.length - 1,
     );
+    if (_softwareKeyboardVisible) {
+      if (activeIndex < _terminalFocusNodes.length &&
+          _terminalFocusNodes[activeIndex].hasFocus) {
+        _terminalViewKeys[activeIndex].currentState?.closeKeyboard();
+      } else {
+        FocusManager.instance.primaryFocus?.unfocus(
+          disposition: UnfocusDisposition.scope,
+        );
+      }
+      return;
+    }
+
     _terminalViewKeys[activeIndex].currentState?.requestKeyboard();
   }
 
@@ -882,6 +979,13 @@ class _TerminalPaneState extends ConsumerState<_TerminalPane>
     return terminals[widget.activePane.clamp(0, terminals.length - 1)];
   }
 
+  TerminalController get _activeTerminalController {
+    return _terminalControllers[widget.activePane.clamp(
+      0,
+      _terminalControllers.length - 1,
+    )];
+  }
+
   TerminalBufferSearchController get _activeSearchController {
     return _searchControllers[widget.activePane.clamp(
       0,
@@ -1098,6 +1202,8 @@ class _TerminalAccessoryBar extends StatefulWidget {
     required this.onToggleAlt,
     required this.onToggleShift,
     required this.onControlKey,
+    required this.canCopy,
+    required this.onCopy,
     required this.pasteBusy,
     required this.onPaste,
     required this.onToggleSearch,
@@ -1114,6 +1220,8 @@ class _TerminalAccessoryBar extends StatefulWidget {
   final VoidCallback onToggleAlt;
   final VoidCallback onToggleShift;
   final ValueChanged<TerminalControlInputKey> onControlKey;
+  final bool canCopy;
+  final VoidCallback onCopy;
   final bool pasteBusy;
   final VoidCallback onPaste;
   final VoidCallback onToggleSearch;
@@ -1197,8 +1305,16 @@ class _TerminalAccessoryBarState extends State<_TerminalAccessoryBar> {
                       },
                     ),
                     _TerminalAccessoryIconKey(
+                      keyValue: 'terminal-key-copy',
+                      icon: Icons.copy_outlined,
+                      label: context.l10n.copyAction,
+                      enabled: widget.canCopy,
+                      onPressed: widget.onCopy,
+                    ),
+                    _TerminalAccessoryIconKey(
                       keyValue: 'terminal-key-paste',
                       icon: Icons.content_paste,
+                      label: context.l10n.pasteAction,
                       enabled: widget.connected && !widget.pasteBusy,
                       busy: widget.pasteBusy,
                       onPressed: widget.onPaste,
@@ -1507,6 +1623,7 @@ class _TerminalAccessoryIconKey extends StatelessWidget {
   const _TerminalAccessoryIconKey({
     this.keyValue,
     required this.icon,
+    this.label,
     required this.enabled,
     required this.onPressed,
     this.busy = false,
@@ -1514,6 +1631,7 @@ class _TerminalAccessoryIconKey extends StatelessWidget {
 
   final String? keyValue;
   final IconData icon;
+  final String? label;
   final bool enabled;
   final VoidCallback? onPressed;
   final bool busy;
@@ -1550,7 +1668,12 @@ class _TerminalAccessoryIconKey extends StatelessWidget {
                         ),
                       ),
                     )
-                  : Icon(icon, size: 18, color: t.textPrimary),
+                  : Icon(
+                      icon,
+                      size: 18,
+                      color: t.textPrimary,
+                      semanticLabel: label,
+                    ),
             ),
           ),
         ),

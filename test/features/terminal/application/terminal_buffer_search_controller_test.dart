@@ -5,6 +5,22 @@ import 'package:serlink/features/terminal/application/terminal_buffer_search_con
 import 'package:xterm/xterm.dart';
 
 void main() {
+  test('search selection uses cell columns after wide glyphs and gaps', () {
+    final terminal = Terminal();
+    final controller = TerminalController();
+    final search = TerminalBufferSearchController(
+      terminal: terminal,
+      controller: controller,
+    );
+    terminal.write('\x1b[?1049h\x1b[1;3H文🙂字 result');
+    expect(search.search('result').matchCount, 1);
+    expect(terminal.buffer.getText(controller.selection!), 'result');
+    expect(search.search('文🙂字').matchCount, 1);
+    expect(terminal.buffer.getText(controller.selection!), '文🙂字');
+    expect(search.search('文').matchCount, 1);
+    expect(terminal.buffer.getText(controller.selection!), '文');
+  });
+
   test('repeated searches release anchors and publish one update', () {
     final terminal = Terminal(maxLines: 1024);
     terminal.write(List.filled(1000, 'needle\r\n').join());

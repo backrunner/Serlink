@@ -134,6 +134,7 @@ class _TerminalViewState extends State<_TerminalView> {
               child: TerminalView(
                 _terminal,
                 readOnly: !tunnel.ready,
+                deferKeyboardActivation: true,
                 textStyle: const TerminalStyle(fontSize: 13),
                 deleteDetection: true,
                 padding: const EdgeInsets.all(8),

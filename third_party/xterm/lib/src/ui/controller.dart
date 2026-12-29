@@ -1,6 +1,8 @@
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:meta/meta.dart';
 import 'package:xterm/src/base/disposable.dart';
+import 'package:xterm/src/core/buffer/buffer.dart';
 import 'package:xterm/src/core/buffer/cell_offset.dart';
 import 'package:xterm/src/core/buffer/line.dart';
 import 'package:xterm/src/core/buffer/range.dart';
@@ -138,6 +140,48 @@ class TerminalController with ChangeNotifier {
     // Set the new mode.
     _selectionMode = newSelectionMode;
     notifyListeners();
+  }
+
+  /// An alternate screen can keep its lines alive after a switch back to
+  /// the shell. Never apply those anchors to the new screen's contents.
+  @internal
+  void clearInvalidSelection(Buffer buffer) {
+    final base = _selectionBase;
+    final extent = _selectionExtent;
+    if (base == null || extent == null) return;
+    bool belongsToBuffer(CellAnchor anchor) =>
+        anchor.attached &&
+        anchor.y >= 0 &&
+        anchor.y < buffer.lines.length &&
+        identical(anchor.line, buffer.lines[anchor.y]);
+    if (!belongsToBuffer(base) || !belongsToBuffer(extent)) {
+      clearSelection();
+    }
+  }
+
+  /// Use the same cell range for the toolbar, accessory and keyboard. Only
+  /// clear the original selection once the platform accepts the text.
+  Future<bool> copySelection(Buffer buffer,
+      {bool clearAfterCopy = false}) async {
+    clearInvalidSelection(buffer);
+    final range = selection;
+    if (range == null || range.isCollapsed) return false;
+    final text = buffer.getText(range);
+    if (text.isEmpty) return false;
+    final base = _selectionBase;
+    try {
+      await Clipboard.setData(ClipboardData(text: text));
+    } on PlatformException {
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+    if (clearAfterCopy &&
+        identical(base, _selectionBase) &&
+        base?.attached == true) {
+      clearSelection();
+    }
+    return true;
   }
 
   /// Clears the current selection.

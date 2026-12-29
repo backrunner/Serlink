@@ -326,7 +326,15 @@ class BufferLine with IndexedItem {
     return capacity;
   }
 
-  String getText([int? from, int? to]) {
+  String getText([int? from, int? to]) =>
+      _getText(from, to, preserveGaps: false);
+
+  /// Plain text as displayed, including indentation and internal gaps left
+  /// by cursor movement, but excluding unpainted cells after the last glyph.
+  String getCellText([int? from, int? to]) =>
+      _getText(from, to, preserveGaps: true);
+
+  String _getText(int? from, int? to, {required bool preserveGaps}) {
     if (from == null || from < 0) {
       from = 0;
     }
@@ -336,10 +344,16 @@ class BufferLine with IndexedItem {
     }
 
     final builder = StringBuffer();
+    var pendingSpaces = 0;
     for (var i = from; i < to; i++) {
       final codePoint = getCodePoint(i);
-      final width = getWidth(i);
-      if (codePoint != 0 && i + width <= to) {
+      if (codePoint == 0) {
+        if (preserveGaps && !isWideContinuation(i)) pendingSpaces++;
+      } else if (i + getWidth(i) <= to) {
+        if (pendingSpaces > 0) {
+          builder.write(' ' * pendingSpaces);
+          pendingSpaces = 0;
+        }
         builder.writeCharCode(codePoint);
       }
     }

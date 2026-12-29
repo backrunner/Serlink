@@ -3985,6 +3985,18 @@ abstract class AppLocalizations {
   /// **'Exited'**
   String get terminalLifecycleExited;
 
+  /// No description provided for @terminalCopyRequestTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy text from this terminal?'**
+  String get terminalCopyRequestTitle;
+
+  /// No description provided for @terminalCopyFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not copy terminal text.'**
+  String get terminalCopyFailed;
+
   /// No description provided for @terminalPasteFailed.
   ///
   /// In en, this message translates to:

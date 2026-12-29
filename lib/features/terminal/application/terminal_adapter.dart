@@ -21,6 +21,7 @@ class TerminalAdapter {
     required SshShellSession session,
     MultilinePasteConfirmation? confirmMultilinePaste,
     TerminalZModemTransferHandler? zmodemTransferHandler,
+    void Function(String)? onClipboardRequest,
     void Function(String)? onInput,
     Future<void>? Function(String)? onText,
   }) : this._(
@@ -28,6 +29,7 @@ class TerminalAdapter {
          session,
          TerminalPasteGuard(confirmMultilinePaste: confirmMultilinePaste),
          zmodemTransferHandler,
+         onClipboardRequest,
          onInput,
          onText,
        );
@@ -37,6 +39,7 @@ class TerminalAdapter {
     this._session,
     this._pasteGuard,
     this._zmodemTransferHandler,
+    this._onClipboardRequest,
     this._onInput,
     this._onText,
   );
@@ -47,6 +50,7 @@ class TerminalAdapter {
   final SshShellSession _session;
   final TerminalPasteGuard _pasteGuard;
   final TerminalZModemTransferHandler? _zmodemTransferHandler;
+  final void Function(String)? _onClipboardRequest;
   StreamSubscription<void>? _stdoutSubscription;
   StreamSubscription<void>? _stderrSubscription;
   ZModemMux? _zmodemMux;
@@ -59,10 +63,15 @@ class TerminalAdapter {
   void Function(String data)? _previousOutput;
   void Function(int width, int height, int pixelWidth, int pixelHeight)?
   _previousResize;
+  void Function(String code, List<String> args)? _previousPrivateOsc;
   bool _attached = false;
   static const _defaultColumns = 80;
   static const _defaultRows = 24;
   static const _resizeDebounceDuration = Duration(milliseconds: 80);
+  static const _maxOsc52Base64Length = 2 * 1024 * 1024;
+  static final _osc52Targets = RegExp(r'^[cps0]{0,4}$');
+  static final _asciiWhitespace = RegExp(r'[ \t\r\n]+');
+  static final _invalidBase64 = RegExp(r'[^A-Za-z0-9+/=]');
 
   void attach() {
     if (_attached) {
@@ -71,6 +80,7 @@ class TerminalAdapter {
     _attached = true;
     _previousOutput = _terminal.onOutput;
     _previousResize = _terminal.onResize;
+    _previousPrivateOsc = _terminal.onPrivateOSC;
 
     _terminal.onOutput = (data) {
       unawaited(_handleOutput(data));
@@ -84,6 +94,7 @@ class TerminalAdapter {
       );
       _previousResize?.call(width, height, pixelWidth, pixelHeight);
     };
+    _terminal.onPrivateOSC = _handlePrivateOsc;
 
     if (_zmodemTransferHandler == null) {
       // dartssh2 returns Stream<Uint8List> at runtime. Calling transform on
@@ -126,6 +137,7 @@ class TerminalAdapter {
     if (_attached) {
       _terminal.onOutput = _previousOutput;
       _terminal.onResize = _previousResize;
+      _terminal.onPrivateOSC = _previousPrivateOsc;
       _attached = false;
     }
     await _stdoutSubscription?.cancel();
@@ -314,6 +326,34 @@ class TerminalAdapter {
 
   void _writeZModemStatus(String message) {
     _writeTextToTerminal('\r\n$message\r\n');
+  }
+
+  void _handlePrivateOsc(String code, List<String> args) {
+    if (code != '52') {
+      _previousPrivateOsc?.call(code, args);
+      return;
+    }
+    // The shell can request a copy, never read or clear the device clipboard.
+    // Leave the decision and the platform call to the visible session's UI.
+    final request = _onClipboardRequest;
+    if (!_attached ||
+        request == null ||
+        args.length != 2 ||
+        !_osc52Targets.hasMatch(args.first) ||
+        args.last.length > _maxOsc52Base64Length) {
+      return;
+    }
+    final compact = args.last.replaceAll(_asciiWhitespace, '');
+    if (compact.isEmpty || _invalidBase64.hasMatch(compact)) {
+      return;
+    }
+    final String text;
+    try {
+      text = utf8.decode(base64Decode(compact));
+    } on FormatException {
+      return;
+    }
+    if (text.isNotEmpty) request(text);
   }
 
   Future<void>? _captureText(String text) {

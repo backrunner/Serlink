@@ -21,6 +21,7 @@ class TerminalGestureDetector extends StatefulWidget {
     this.onLongPressUp,
     this.onDragStart,
     this.onDragUpdate,
+    this.onDragEnd,
     this.onDoubleTapDown,
   });
 
@@ -54,6 +55,8 @@ class TerminalGestureDetector extends StatefulWidget {
 
   final GestureDragUpdateCallback? onDragUpdate;
 
+  final GestureDragEndCallback? onDragEnd;
+
   @override
   State<TerminalGestureDetector> createState() =>
       _TerminalGestureDetectorState();
@@ -65,9 +68,6 @@ class _TerminalGestureDetectorState extends State<TerminalGestureDetector> {
   Offset? _lastTapOffset;
   TapDownDetails? _touchDown;
   TapDownDetails? _doubleTouchDown;
-
-  bool _deferTouch(PointerDeviceKind? kind) =>
-      widget.deferTouchTaps && kind == PointerDeviceKind.touch;
 
   bool get _waitForDoubleTap =>
       widget.deferTouchTaps && defaultTargetPlatform == TargetPlatform.iOS;
@@ -86,8 +86,9 @@ class _TerminalGestureDetectorState extends State<TerminalGestureDetector> {
   // run before a long press success.
   void _handleTapDown(TapDownDetails details) {
     _isDoubleTap = false;
-    if (_deferTouch(details.kind)) {
-      // A press that becomes a selection must not send a click to the TUI.
+    if (widget.deferTouchTaps) {
+      // A slow pointer or pencil drag can also outlast the tap deadline.
+      // Report the press only once the gesture resolves as a tap.
       _touchDown = details;
       if (_waitForDoubleTap) return;
     } else {
@@ -107,7 +108,7 @@ class _TerminalGestureDetectorState extends State<TerminalGestureDetector> {
   }
 
   void _handleTapUp(TapUpDetails details) {
-    if (_deferTouch(details.kind)) {
+    if (widget.deferTouchTaps) {
       final down = _touchDown;
       _touchDown = null;
       if (down != null && !_isDoubleTap) widget.onTapDown?.call(down);
@@ -162,7 +163,6 @@ class _TerminalGestureDetectorState extends State<TerminalGestureDetector> {
           GestureRecognizerFactoryWithHandlers<DoubleTapGestureRecognizer>(
         () => DoubleTapGestureRecognizer(
           debugOwner: this,
-          supportedDevices: {PointerDeviceKind.touch},
         ),
         (recognizer) {
           recognizer
@@ -200,13 +200,18 @@ class _TerminalGestureDetectorState extends State<TerminalGestureDetector> {
         GestureRecognizerFactoryWithHandlers<PanGestureRecognizer>(
       () => PanGestureRecognizer(
         debugOwner: this,
-        supportedDevices: <PointerDeviceKind>{PointerDeviceKind.mouse},
+        supportedDevices: <PointerDeviceKind>{
+          PointerDeviceKind.mouse,
+          PointerDeviceKind.stylus,
+          PointerDeviceKind.invertedStylus,
+        },
       ),
       (PanGestureRecognizer instance) {
         instance
           ..dragStartBehavior = DragStartBehavior.down
           ..onStart = widget.onDragStart
-          ..onUpdate = widget.onDragUpdate;
+          ..onUpdate = widget.onDragUpdate
+          ..onEnd = widget.onDragEnd;
       },
     );
 

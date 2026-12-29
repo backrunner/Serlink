@@ -9,6 +9,12 @@ import '../../terminal/application/terminal_adapter.dart';
 import '../../terminal/application/terminal_paste_guard.dart';
 import '../../terminal/application/terminal_zmodem_transfer.dart';
 
+typedef TerminalClipboardRequest = ({
+  SessionId sessionId,
+  TerminalAdapter adapter,
+  String text,
+});
+
 class WorkspaceRuntimeRegistry {
   WorkspaceRuntimeRegistry({
     this.terminalPlatform = TerminalTargetPlatform.unknown,
@@ -19,6 +25,10 @@ class WorkspaceRuntimeRegistry {
   final TerminalTargetPlatform terminalPlatform;
   final MultilinePasteConfirmation? confirmMultilinePaste;
   final TerminalZModemTransferHandler? zmodemTransferHandler;
+  final _clipboardRequests =
+      StreamController<TerminalClipboardRequest>.broadcast();
+  Stream<TerminalClipboardRequest> get clipboardRequests =>
+      _clipboardRequests.stream;
   Future<void> Function(SessionId, String)? outputObserver;
   final _inputEvents =
       StreamController<({SessionId sessionId, String text})>.broadcast();
@@ -78,11 +88,21 @@ class WorkspaceRuntimeRegistry {
     if (terminal == null) {
       throw StateError('No terminal exists for session ${sessionId.value}.');
     }
-    final adapter = TerminalAdapter(
+    late final TerminalAdapter adapter;
+    adapter = TerminalAdapter(
       terminal: terminal,
       session: session,
       confirmMultilinePaste: confirmMultilinePaste,
       zmodemTransferHandler: zmodemTransferHandler,
+      onClipboardRequest: (text) {
+        if (identical(_terminalAdapters[sessionId], adapter)) {
+          _clipboardRequests.add((
+            sessionId: sessionId,
+            adapter: adapter,
+            text: text,
+          ));
+        }
+      },
       onText: (text) => outputObserver?.call(sessionId, text),
       onInput: (text) {
         if (!_inputEvents.isClosed) {
@@ -121,6 +141,7 @@ class WorkspaceRuntimeRegistry {
       await closeSession(sessionId);
     }
     _terminals.clear();
+    await _clipboardRequests.close();
     await _inputEvents.close();
   }
 }

@@ -648,6 +648,8 @@
   "terminalLifecycleRunning": "実行中",
   "terminalLifecycleStarting": "起動中",
   "terminalLifecycleExited": "終了",
+  "terminalCopyRequestTitle": "このターミナルから送られたテキストをコピーしますか？",
+  "terminalCopyFailed": "ターミナルのテキストをコピーできませんでした。",
   "terminalPasteFailed": "ターミナルにペーストできませんでした。",
   "terminalLifecycleFailed": "失敗",
   "terminalLifecycleStopping": "停止中",

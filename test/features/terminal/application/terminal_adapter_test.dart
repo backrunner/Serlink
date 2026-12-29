@@ -314,6 +314,73 @@ void main() {
       await adapter.close();
     },
   );
+
+  test(
+    'offers OSC 52 text across chunks and rejects clear and read requests',
+    () async {
+      final terminal = Terminal();
+      final session = _FakeShellSession();
+      final clipboardRequests = <String>[];
+      final forwardedOsc = <(String, List<String>)>[];
+      terminal.onPrivateOSC = (code, args) {
+        forwardedOsc.add((code, List<String>.from(args)));
+      };
+      final adapter = TerminalAdapter(
+        terminal: terminal,
+        session: session,
+        onClipboardRequest: clipboardRequests.add,
+      );
+      adapter.attach();
+
+      // Vim "+y (`c`), Vim "*y (`p`), and tmux (`''` with ST terminator),
+      // including split chunks, wrapped whitespace, and unpadded base64.
+      final vimClip = base64Encode(utf8.encode('vim 编辑模式 🙂\nline 2'));
+      session.emitStdout(utf8.encode('\x1b]52;c;${vimClip.substring(0, 6)}'));
+      await Future<void>.delayed(Duration.zero);
+      session.emitStdout(
+        utf8.encode(
+          '${vimClip.substring(6, 12)}\r\n${vimClip.substring(12)}\x07',
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(clipboardRequests, ['vim 编辑模式 🙂\nline 2']);
+
+      final unpadded = base64Encode(utf8.encode('primary yank'))
+          .replaceAll('=', '');
+      session.emitStdout(utf8.encode('\x1b]52;p;$unpadded\x07'));
+      await Future<void>.delayed(Duration.zero);
+      expect(clipboardRequests.last, 'primary yank');
+
+      final tmuxClip = base64Encode(utf8.encode('tmux osc52'));
+      session.emitStdout(utf8.encode('\x1b]52;;$tmuxClip\x1b\\'));
+      await Future<void>.delayed(Duration.zero);
+      expect(clipboardRequests.last, 'tmux osc52');
+
+      final countBeforeProbes = clipboardRequests.length;
+      session.emitStdout(
+        utf8.encode(
+          '\x1b]52;c;\x07\x1b]52;c;?\x07\x1b]52;;?\x1b\\'
+          '\x1b]52;q;$tmuxClip\x07\x1b]52;invalidc;$tmuxClip\x07'
+          '\x1b]52;c;%%%invalid%%%\x07\x1b]52;c;/w==\x07'
+          '\x1b]133;A\x07visible-after',
+        ),
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(clipboardRequests, hasLength(countBeforeProbes));
+      expect(session.writes, isEmpty);
+      expect(terminal.buffer.getText(), contains('visible-after'));
+      expect(forwardedOsc, hasLength(1));
+      expect(forwardedOsc.single.$1, '133');
+
+      await adapter.close();
+      forwardedOsc.clear();
+      terminal.write('\x1b]52;c;$tmuxClip\x07');
+      expect(forwardedOsc, hasLength(1));
+      expect(forwardedOsc.single.$1, '52');
+      expect(forwardedOsc.single.$2, ['c', tmuxClip]);
+      expect(clipboardRequests, hasLength(countBeforeProbes));
+    },
+  );
 }
 
 class _NoopZModemTransferHandler implements TerminalZModemTransferHandler {

@@ -230,6 +230,10 @@ class _FakeShellSession implements SshShellSession {
   @override
   Stream<List<int>> get stdout => _stdout.stream;
 
+  void emitStdout(String text) {
+    _stdout.add(utf8.encode(text));
+  }
+
   @override
   Future<void> close() async {
     if (!_done.isCompleted) {

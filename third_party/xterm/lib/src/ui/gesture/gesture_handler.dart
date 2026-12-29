@@ -1,3 +1,5 @@
+import 'dart:math' show max, min;
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -79,6 +81,13 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
       defaultTargetPlatform == TargetPlatform.fuchsia;
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // The overlay can still receive hits when the workspace is offstage.
+    if (!TickerMode.valuesOf(context).enabled) _touchMenu = null;
+  }
+
+  @override
   void didUpdateWidget(TerminalGestureHandler oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.terminalController != oldWidget.terminalController ||
@@ -88,7 +97,7 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
   }
 
   void _showTouchSelection({CellOffset? pasteAnchor}) {
-    if (!_usesTouchToolbar) return;
+    if (!_usesTouchToolbar || !TickerMode.valuesOf(context).enabled) return;
     if (pasteAnchor == null &&
         widget.terminalController.selection?.isCollapsed != false) {
       return;
@@ -126,14 +135,26 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
       onLongPressUp: _showTouchSelection,
       onDragStart: onDragStart,
       onDragUpdate: onDragUpdate,
+      onDragEnd: onDragEnd,
       onDoubleTapDown: onDoubleTapDown,
       child: widget.child,
     );
     if (!_usesTouchToolbar) return detector;
+    final scrolling = ScrollConfiguration.of(context);
     return Stack(
       fit: StackFit.passthrough,
       children: [
-        detector,
+        // Otherwise the inner Scrollables can win a vertical pencil drag
+        // and report wheel events to Vim before selection starts.
+        ScrollConfiguration(
+          behavior: scrolling.copyWith(
+            dragDevices: {...scrolling.dragDevices}..removeAll(const {
+                PointerDeviceKind.stylus,
+                PointerDeviceKind.invertedStylus,
+              }),
+          ),
+          child: detector,
+        ),
         if (_touchMenu case final menu?
             when menu.buffer == terminalView.widget.terminal.buffer)
           Positioned.fill(
@@ -286,8 +307,12 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
   }
 
   void onDoubleTapDown(TapDownDetails details) {
+    if (_usesTouchToolbar) {
+      _hideTouchSelection();
+      widget.terminalController.clearSelection();
+    }
     renderTerminal.selectWord(details.localPosition);
-    if (details.kind == PointerDeviceKind.touch) _showTouchSelection();
+    _showTouchSelection();
   }
 
   void onLongPressStart(LongPressStartDetails details) {
@@ -298,15 +323,9 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
       return;
     }
     widget.terminalController.clearSelection();
-    final terminal = terminalView.widget.terminal;
-    final buffer = terminal.buffer;
     final cell = renderTerminal.getCellOffset(details.localPosition);
-    final onCursor = terminal.cursorVisibleMode &&
-        cell == CellOffset(buffer.cursorX, buffer.absoluteCursorY);
-    if (widget.readOnly || !onCursor) {
-      renderTerminal.selectWord(details.localPosition);
-    }
-    // Blank rows remain usable even when the program hides its cursor.
+    renderTerminal.selectWord(details.localPosition);
+    // Blank rows and empty prompt cursors remain usable for direct Paste.
     if (!widget.readOnly && widget.terminalController.selection == null) {
       _showTouchSelection(pasteAnchor: cell);
     }
@@ -325,10 +344,9 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
 
   void onDragStart(DragStartDetails details) {
     _lastDragStartDetails = details;
+    _hideTouchSelection();
 
-    details.kind == PointerDeviceKind.mouse
-        ? renderTerminal.selectCharacters(details.localPosition)
-        : renderTerminal.selectWord(details.localPosition);
+    renderTerminal.selectCharacters(details.localPosition);
   }
 
   void onDragUpdate(DragUpdateDetails details) {
@@ -336,5 +354,11 @@ class _TerminalGestureHandlerState extends State<TerminalGestureHandler> {
       _lastDragStartDetails!.localPosition,
       details.localPosition,
     );
+  }
+
+  void onDragEnd(DragEndDetails details) {
+    if (_usesTouchToolbar) {
+      _showTouchSelection();
+    }
   }
 }

@@ -7,6 +7,69 @@ import 'package:serlink/features/mcp/domain/command_decision.dart';
 
 void main() {
   for (final provider in CommandDecisionProvider.values) {
+    test(
+      '$provider reviews structured SFTP metadata with a distinct question',
+      () async {
+        final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        addTearDown(() => server.close(force: true));
+        final local = Uri.parse('http://127.0.0.1:${server.port}/v1/systemone');
+        final connection = CommandDecisionConnection(
+          provider: provider,
+          accountId: provider == CommandDecisionProvider.cloudflare
+              ? 'a' * 32
+              : '',
+          endpoint: provider == CommandDecisionProvider.local
+              ? local.toString()
+              : '',
+        );
+        const op = {
+          'action': 'upload',
+          'remotePath': '/a "quoted" path',
+          'entries': ['name'],
+        };
+        final handled = server.first.then((request) async {
+          final body =
+              jsonDecode(await utf8.decoder.bind(request).join()) as Map;
+          final gemini = provider == CommandDecisionProvider.gemini;
+          expect(
+            gemini ? jsonDecode(body['input'] as String) : body['state'],
+            op,
+          );
+          final questions = body['questions'] as Map;
+          expect(questions.keys, ['sftp_risk']);
+          final instructions = questions['sftp_risk']['instructions'];
+          expect(
+            gemini ? instructions : jsonEncode(instructions),
+            contains('untrusted data'),
+          );
+          final answer = _response(question: 'sftp_risk')
+            ..['model'] = provider.defaultModel;
+          if (gemini) answer.remove('model');
+          request.response.write(
+            jsonEncode(
+              provider == CommandDecisionProvider.cloudflare
+                  ? {'success': true, 'result': answer}
+                  : answer,
+            ),
+          );
+          await request.response.close();
+        });
+        final model = ProviderCommandDecisionModel(
+          clientFactory: () => _Client(local),
+        );
+        expect(
+          await model.assessSftp(
+            operation: op,
+            model: provider.defaultModel,
+            apiKey: 'fixture',
+            connection: connection,
+          ),
+          CommandDecision.safe,
+        );
+        await handled;
+      },
+    );
+
     test('$provider uses its documented wire format and auth', () async {
       final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       addTearDown(() => server.close(force: true));
@@ -198,6 +261,7 @@ void main() {
 }
 
 Map<String, Object?> _response({
+  String question = 'command_risk',
   String choice = 'safe',
   double safe = 1,
   double dangerous = 0,
@@ -206,7 +270,7 @@ Map<String, Object?> _response({
 }) => {
   'model': 'jev-1.13.0',
   'answers': {
-    'command_risk': {
+    question: {
       'type': 'choice',
       'choice': choice,
       'confidence': confidence,

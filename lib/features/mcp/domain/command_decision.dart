@@ -70,3 +70,13 @@ abstract interface class CommandDecisionModel {
     CommandDecisionConnection connection = const CommandDecisionConnection(),
   });
 }
+
+/// SFTP has its own structured question. Never simulate a shell command.
+abstract interface class SftpDecisionModel {
+  Future<CommandDecision> assessSftp({
+    required Map<String, Object> operation,
+    required String model,
+    required String apiKey,
+    required CommandDecisionConnection connection,
+  });
+}

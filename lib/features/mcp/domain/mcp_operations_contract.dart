@@ -164,7 +164,7 @@ final _operations = Map.fromEntries([
   ),
   _operation(
     'transfer_continue',
-    'Only on explicit request for a failed or canceled regular file. New ID. Upload rechecks the remote prefix against a newly approved snapshot. Download needs expected full sha256 and writes a fresh file. No fallback to restart.',
+    'Only on explicit request for a failed or canceled regular file. New ID and fresh SFTP policy check. Upload verifies the remote prefix against a new snapshot. Download needs expected full sha256 and writes a fresh file. No fallback to restart.',
     {
       'sessionId': _session,
       'taskId': JsonSchema.string(minLength: 1),
@@ -179,7 +179,7 @@ final _operations = Map.fromEntries([
     _operation(
       'transfer_$action',
       action == 'retry'
-          ? 'Only on explicit request after failure or cancellation. Restarts from zero with a new task ID. Uploads require new approval.'
+          ? 'Only on explicit request after failure or cancellation. Restarts from zero with a new task ID and fresh SFTP policy check.'
           : 'Apply $action to a live transfer owned by this SFTP session.',
       {'sessionId': _session, 'taskId': JsonSchema.string()},
       ['sessionId', 'taskId'],
@@ -213,7 +213,7 @@ final _operations = Map.fromEntries([
   ),
   _operation(
     'sftp_batch',
-    'Queue up to 16 uploads or downloads in order. Each upload requires separate approval. Stop at the first failure. Recover accepted tasks with list_transfers. Never replay a batch.',
+    'Queue up to 16 uploads or downloads in order. SFTP policy applies separately to each item. Stop at the first failure. Recover accepted tasks with list_transfers. Never replay a batch.',
     {
       'sessionId': _session,
       'direction': JsonSchema.string(enumValues: ['upload', 'download']),

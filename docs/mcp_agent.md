@@ -226,7 +226,7 @@ All tools are prefixed `serlink_`:
 - `serlink_attach_session` — borrows a connected session returned by `serlink_list_connections`, using remembered client access covering existing terminal history and file access. It does not reconnect, sign again or take a session controlled by another MCP client.
 - `serlink_sftp_list` — lists directory metadata in an authorized SFTP session.
 - `serlink_sftp_download` queues a file or directory in a fresh private location under Downloads or App Store container storage. The result contains a task ID and path. Use Transfers to export completed files from the sandbox.
-- `serlink_sftp_upload` queues a local file or directory after a fresh confirmation even in Bypass mode. Supply absolute source and destination paths, including the final name. Matching remote files can be replaced.
+- `serlink_sftp_upload` queues a local file or directory under the SFTP approval policy. Supply absolute source and destination paths, including the final name. Matching remote files can be replaced.
 - `serlink_transfer_status` reports progress, speed and estimated time when available. Use `waitMs` up to 30000 to wait for a change. Check for `completed`.
 - `serlink_transfer_cancel` cancels this client's task. Partial files may remain. Keep the SFTP session open while transferring.
 - `serlink_exec` accepts interactive terminal commands and managed jobs. Use `compact: true` on exec and command status to reduce repeated response fields.
@@ -250,6 +250,31 @@ Both original calls retain their array response when no options are set.
 
 ### Transfers and file operations
 
+Choose **Settings → MCP / Agent access → Manage → SFTP approval**. This
+device-local setting applies to all authorized MCP clients on their permitted
+hosts. Terminal approval, snippet access and manual transfers are independent.
+
+| Mode | Behavior |
+| --- | --- |
+| Standard (default) | Confirm each upload, text preview and mutation. Listings, downloads and SHA-256 checks run without a prompt. |
+| Bypass | Skip file prompts and model review. An authorized agent can upload local files, overwrite or delete remote data and change permissions. |
+| Automatic model review | Review every listing, file operation and transfer request. Only a validated safe decision proceeds. |
+
+Model review uses the provider and model configured under **Command protection**.
+Command review can stay off. Separately approve sharing SFTP operation metadata,
+including local and remote paths, upload manifests, sizes and permissions.
+The `sftp_risk` question excludes host records, file contents and write text.
+Paths may reveal private information, and metadata alone cannot establish what
+a file contains. Changing the provider, account, endpoint, model or API key
+requires fresh consent. Switch to Standard to stop sharing.
+
+Local credential blocks, authorization and transfer integrity checks apply in
+all modes. Pending operations stop if their policy changes. Each new transfer
+goes through the current policy, including batch items, retries and continuations.
+Status, cancellation, pause and resume of an accepted task need no new review.
+Stop on `sftp_model_*` and `sftp_approval_*` errors. A timeout from the model
+is not an `approval_timeout` and does not permit automatic retry.
+
 Set `itemKind` to `directory` explicitly for recursive transfers. The default
 is `file`. Directory upload approval includes a manifest of at most 4096
 entries, including hidden files. Child links and special files are rejected.
@@ -259,12 +284,12 @@ temporary space for the source. A crash can leave a temporary copy until local c
 
 - `serlink_list_transfers` lists this client's tasks on the same live SFTP session, newest first. Filter by state or search by path. Use `serlink_transfer_pause` and `serlink_transfer_resume` for live transfers.
 - After reopening SFTP on the same host, set `includeHistory: true` on `serlink_list_transfers` to find completed and interrupted tasks from the same authorization. This excludes manual transfers, tasks from other active sessions and older records without an owner. Check `historical` and `successorTaskId` before requesting a new attempt.
-- `serlink_transfer_retry` starts a new task from zero after failure or cancellation. Require an explicit user request. Uploads need fresh approval. A successful retry returns a new task ID.
+- `serlink_transfer_retry` starts a new task from zero after failure or cancellation. Require an explicit user request. A successful retry returns a new task ID.
 - `serlink_transfer_continue` takes the current `sessionId` and a failed or canceled regular file's `taskId`. Only use it on explicit request. It queues a new task. Track that ID until completion and inspect `previousTaskId` and `resumedFromBytes`. Directories cannot continue from an offset. There is no automatic fallback to restarting.
-  - Uploads require fresh approval. Serlink reads back the existing remote prefix and checks it against the newly approved snapshot before writing the suffix. This costs read bandwidth. A prefix mismatch leaves the remote file untouched. Avoid concurrent writers and verify the final digest separately when needed.
+  - For uploads Serlink reads back the existing remote prefix and checks it against the new snapshot before writing the suffix. This costs read bandwidth. A prefix mismatch leaves the remote file untouched. Avoid concurrent writers and verify the final digest separately when needed.
   - Downloads require a trusted 64-digit hex `sha256` for the complete file. Serlink copies the old local prefix into a new private file, downloads the remaining bytes and checks the assembled file. A checksum failure discards the new copy. The original partial file is preserved.
-- `serlink_sftp_batch` takes up to 16 explicit paths in one direction. Each upload is confirmed separately. Check `queued` and `stoppedAt` before monitoring individual tasks.
-- `serlink_sftp_manage` supports `read`, `sha256`, `write`, `mkdir`, `rename`, `chmod`, `delete` and `rmdir` for empty directories. Text previews and writes have a 64 KiB ceiling. Preview and mutations require confirmation.
+- `serlink_sftp_batch` takes up to 16 explicit paths in one direction. Check `queued` and `stoppedAt` before monitoring individual tasks.
+- `serlink_sftp_manage` supports `read`, `sha256`, `write`, `mkdir`, `rename`, `chmod`, `delete` and `rmdir` for empty directories. Text previews and writes have a 64 KiB ceiling.
 
 Direct upload overwrites files in place. For checked replacement, upload to a
 unique staging path in the destination directory and wait for completion.
@@ -310,7 +335,7 @@ older entries. The default page size is 30, the maximum is 100.
 - Approving a client once covers discovery and opening or borrowing terminal/SFTP connections on all hosts. The initial dialog discloses this scope and persistence. The current strict/full privacy setting still controls metadata, and startup commands remain excluded. Changing privacy does not require a new client approval.
 - In **Allowed agents → Host access**, select an explicit set of hosts or allow all current and future hosts. For large collections search by name, address or tag. Saving a change invalidates the old grant and releases its sessions. An empty selection allows no hosts. The restriction applies to discovery, connections and batch targets. Snippet access has separate prompts.
 - Client consent is stored in device-local secure storage, excluded from vault synchronization, and survives app restarts. Revoke it in **Settings → Agent access → Allowed agents**. Revocation is saved; the next connection requires consent again. The settings action also releases controlled sessions while keeping their connections open. Session handles and command permissions are not restored.
-- Consent is keyed by the negotiated MCP implementation name; clients using the same name and transport access reuse it. This is not a cryptographic process identity. The MCP bearer token still gates transport access, and vault unlocking, SSH authentication, command screening and per-upload approval remain separate.
+- Consent is keyed by the negotiated MCP implementation name; clients using the same name and transport access reuse it. This is not a cryptographic process identity. The MCP bearer token still gates transport access, and vault unlocking, SSH authentication, command screening and SFTP approval remain separate.
 - When a new client needs approval, it waits up to 60 seconds; opening then waits up to 120 seconds for the SSH channel. MCP progress distinguishes access approval from connection/authentication; SSH Agent signing may require approval in 1Password or another agent. Cancellation, expired authorization and connection failure clean up the new MCP tab, including late authentication results. Existing user tabs are not reused by MCP opens.
 - Offline diagnostics record `ssh.auth.sign.start`, `ssh.auth.sign.success` or `ssh.auth.sign.failure`, elapsed time and a safe error code. Together with `ssh.auth.summary`, these distinguish a requested signature from a completed signature. They do not prove that a password manager displayed its UI, and contain no key, signature or password material.
 - Access failures include `vault_locked`, `authorization_denied`, `authorization_required` and `authorization_unavailable`. The stdio helper returns `app_unavailable` for discovery or launch failures, `connect_timeout` with reason `app_start_timeout` for a local startup timeout and `app_connection_lost` for failed in-flight calls.
@@ -434,7 +459,7 @@ and ordinary project files still follows the existing access rules.
 Direct MCP file commands also check the source of a read, hash or transfer.
 The check includes resolved local upload sources and known remote store
 directories. It does not inspect the contents of ordinary project files.
-Upload confirmation and host restrictions remain in effect.
+SFTP approval settings and host restrictions remain in effect.
 
 ### Approval scope
 
@@ -558,7 +583,7 @@ the previous recipient's key. Removing the saved key disables model protection a
 clears consent. Editing protection keeps existing agent sessions open and
 invalidates pending execution permits.
 
-All adapters send only the complete command text and the same typed Choice
+For command review all adapters send only the complete command text and the same typed Choice
 question. They do not attach host records, vault credentials, terminal screens
 or command output. Secrets embedded in a command are part of its text and are
 sent too. Retention depends on the selected provider or self-hosted operator.

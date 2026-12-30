@@ -2,6 +2,7 @@ import 'dart:async';
 
 import '../features/mcp/application/mcp_host_visibility.dart';
 import '../features/mcp/application/mcp_command_approval.dart';
+import '../features/mcp/application/mcp_sftp_approval.dart';
 
 import 'dart:io';
 
@@ -4228,6 +4229,14 @@ final mcpCommandApprovalSettingsProvider =
     FutureProvider<McpCommandApprovalSettings>((ref) {
       return ref.watch(mcpCommandApprovalProvider).read();
     });
+
+final mcpSftpApprovalProvider = Provider<McpSftpApproval>((ref) {
+  return McpSftpApproval(ref.watch(secretStoreProvider));
+});
+
+final mcpSftpApprovalSettingsProvider = FutureProvider<McpSftpApprovalSettings>(
+  (ref) => ref.watch(mcpSftpApprovalProvider).read(),
+);
 
 final mcpHostVisibilityProvider = Provider<McpHostVisibility>((ref) {
   return McpHostVisibility(ref.watch(secretStoreProvider));

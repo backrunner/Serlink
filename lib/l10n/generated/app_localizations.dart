@@ -5854,7 +5854,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsMcpGuardEnable.
   ///
   /// In en, this message translates to:
-  /// **'Enable protection'**
+  /// **'Review terminal commands'**
   String get settingsMcpGuardEnable;
 
   /// No description provided for @settingsMcpGuardModel.
@@ -6090,6 +6090,72 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Data & privacy'**
   String get settingsMcpGuardPrivacyPolicy;
+
+  /// No description provided for @settingsMcpSftpTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'SFTP approval'**
+  String get settingsMcpSftpTitle;
+
+  /// No description provided for @settingsMcpSftpStandard.
+  ///
+  /// In en, this message translates to:
+  /// **'Standard'**
+  String get settingsMcpSftpStandard;
+
+  /// No description provided for @settingsMcpSftpStandardHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask before uploads, text previews and file changes. Listing, downloads and checksums need no prompt.'**
+  String get settingsMcpSftpStandardHint;
+
+  /// No description provided for @settingsMcpSftpBypass.
+  ///
+  /// In en, this message translates to:
+  /// **'Bypass'**
+  String get settingsMcpSftpBypass;
+
+  /// No description provided for @settingsMcpSftpBypassHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Authorized agents can upload local files and read, overwrite, delete or change permissions on remote files without a prompt or model review. Host restrictions and system credential read blocks still apply.'**
+  String get settingsMcpSftpBypassHint;
+
+  /// No description provided for @settingsMcpSftpModel.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic model review'**
+  String get settingsMcpSftpModel;
+
+  /// No description provided for @settingsMcpSftpModelHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The model checks each SFTP operation, including listings, downloads and checksums. Only a safe decision allows it to proceed.'**
+  String get settingsMcpSftpModelHint;
+
+  /// No description provided for @settingsMcpSftpSharing.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow Serlink to send operation details, local and remote paths, directory entry names, sizes and permissions to this model. Paths can contain private information. File contents, text to write and host records are excluded.'**
+  String get settingsMcpSftpSharing;
+
+  /// No description provided for @settingsMcpSftpConfigure.
+  ///
+  /// In en, this message translates to:
+  /// **'SFTP uses the model configured here. You can leave command protection off.'**
+  String get settingsMcpSftpConfigure;
+
+  /// No description provided for @settingsMcpSftpRenew.
+  ///
+  /// In en, this message translates to:
+  /// **'SFTP operations are blocked. Check the model settings and confirm sharing again.'**
+  String get settingsMcpSftpRenew;
+
+  /// No description provided for @settingsMcpSftpUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load or save SFTP approval settings.'**
+  String get settingsMcpSftpUnavailable;
 
   /// No description provided for @settingsMcpBypassTitle.
   ///
@@ -6514,7 +6580,7 @@ abstract class AppLocalizations {
   /// No description provided for @securityAgentClientAccessScope.
   ///
   /// In en, this message translates to:
-  /// **'This grants access to discover hosts under the current privacy setting, open terminal and SFTP sessions, and control existing connections, including their terminal history, on all hosts. Command and upload approvals still apply.'**
+  /// **'This grants access to discover hosts under the current privacy setting, open terminal and SFTP sessions, and control existing connections, including their terminal history, on all hosts. Command and SFTP operations follow your approval settings.'**
   String get securityAgentClientAccessScope;
 
   /// No description provided for @securityAgentClientAccessRemember.

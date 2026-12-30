@@ -45,17 +45,9 @@ extension AgentOperations on AgentSessionBridge {
         throw const McpBridgeException('invalid_remote_path');
       }
     }
-    final connection = _requireSftp(client, session);
-    final owner = _requireAuthorizedSession(client, session);
-    final generation = _requireUnlockedVault().unlockGeneration;
-    void validate() {
-      if (generation != _requireUnlockedVault().unlockGeneration ||
-          !identical(_requireSftp(client, session), connection) ||
-          !identical(_sessions[session], owner)) {
-        throw const McpBridgeException('session_not_attached');
-      }
-    }
-
+    final access = _SftpAccess(this, client, session);
+    final connection = access.connection;
+    final validate = access.check;
     final operation = switch (action) {
       'read' => AgentOperation.fileRead,
       'write' when contents != null && utf8.encode(contents).length <= 65536 =>
@@ -75,23 +67,46 @@ extension AgentOperations on AgentSessionBridge {
     if (action == 'read' || action == 'sha256' || expected != null) {
       AgentSessionBridge._checkReadSource(path);
     }
-    if (operation != null) {
-      final details = [
-        owner.hostDisplayName,
-        path,
-        if (action == 'rename') '→ $dest',
-        if (action == 'chmod') mode!,
-        if (action == 'write') contents!,
-        if (expected != null) 'SHA-256  $expected',
-      ].join('\n');
-      await _approveOperation(client, operation, details, validate);
-    }
-    if (action == 'sha256' || expected != null || args['atomic'] == true) {
+    // Only explicitly selected metadata may leave the device for review.
+    final maxBytes = action == 'read'
+        ? (args['maxBytes'] as int? ?? 16384).clamp(1, 65536)
+        : null;
+    final atomic = args['atomic'] == true;
+    await access.approve(
+      {
+        'action': action,
+        'remotePath': path,
+        'maxBytes': ?maxBytes,
+        if (action == 'rename') ...{
+          'destination': dest!,
+          'atomic': atomic,
+          'verifyChecksum': expected != null,
+        },
+        if (action == 'chmod') 'mode': mode!,
+        if (action == 'write') 'sizeBytes': utf8.encode(contents!).length,
+      },
+      confirm: operation == null
+          ? null
+          : () {
+              final details = [
+                access.entry.hostDisplayName,
+                path,
+                if (action == 'rename') '→ $dest',
+                if (action == 'chmod') mode!,
+                if (action == 'write') contents!,
+                if (expected != null) 'SHA-256  $expected',
+              ].join('\n');
+              return _approveOperation(client, operation, details, validate);
+            },
+    );
+    await access.revalidate();
+    validate();
+    if (action == 'sha256' || expected != null || atomic) {
       if (connection is! SftpVerification) {
         throw const McpBridgeException('sftp_unsupported');
       }
       final verified = connection as SftpVerification;
-      if (args['atomic'] == true &&
+      if (atomic &&
           (action != 'rename' ||
               expected == null ||
               !await verified.supportsAtomicRename)) {
@@ -104,13 +119,14 @@ extension AgentOperations on AgentSessionBridge {
         throw const McpBridgeException('checksum_mismatch');
       }
       if (action == 'sha256') return {'sha256': hash};
+      await access.revalidate();
     }
     validate();
     switch (operation) {
       case AgentOperation.fileRead:
         final preview = await connection.readTextPreview(
           path,
-          maxBytes: (args['maxBytes'] as int? ?? 16384).clamp(1, 65536),
+          maxBytes: maxBytes!,
         );
         validate();
         return {

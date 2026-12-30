@@ -13,6 +13,7 @@ class CommandDecisionSettings {
     this.model = 'jev-1.13.0',
     this.hasApiKey = false,
     this.revision = '',
+    this.modelRevision = '',
     this.dataSharingConsent = false,
     this.connection = const CommandDecisionConnection(),
   });
@@ -22,7 +23,16 @@ class CommandDecisionSettings {
   final String model;
   final bool hasApiKey;
   final String revision;
+
+  /// Stable across terminal-only changes, rotated on model or recipient change.
+  final String modelRevision;
   final bool dataSharingConsent;
+
+  bool get readyForSftp =>
+      modelRevision.isNotEmpty &&
+      connection.isValid(enabled: true) &&
+      connection.isValidModel(model) &&
+      (!connection.provider.requiresApiKey || hasApiKey);
 }
 
 class CommandDecisionException implements Exception {
@@ -122,6 +132,8 @@ class CommandDecisionGuard {
         model: decoded['model'] as String,
         hasApiKey: key.isNotEmpty,
         revision: decoded['revision'] as String,
+        modelRevision:
+            (decoded['modelRevision'] ?? decoded['revision']) as String,
         dataSharingConsent:
             decoded['dataSharingConsentVersion'] == dataSharingConsentVersion,
       ),
@@ -166,6 +178,12 @@ class CommandDecisionGuard {
       if (enabled && !consent) {
         throw const CommandDecisionException('command_guard_consent_required');
       }
+      final keepModel =
+          sameRecipient &&
+          previous.apiKey == key &&
+          previous.settings.model == name &&
+          previous.settings.modelRevision.isNotEmpty &&
+          !removeApiKey;
       await _secrets.write(
         secretRef,
         utf8.encode(
@@ -182,6 +200,9 @@ class CommandDecisionGuard {
             if (target.provider != CommandDecisionProvider.typesafe)
               'providerApiKey': key,
             'revision': const Uuid().v4(),
+            'modelRevision': keepModel
+                ? previous.settings.modelRevision
+                : const Uuid().v4(),
             'dataSharingConsentVersion': consent
                 ? dataSharingConsentVersion
                 : 0,
@@ -255,6 +276,54 @@ class CommandDecisionGuard {
     } on Object {
       throw const CommandDecisionException('command_guard_unavailable');
     }
+  }
+
+  /// SFTP shares the connection, but has independent enablement and consent.
+  Future<CommandDecisionPermit> checkSftp({
+    required Map<String, Object> operation,
+    required String consent,
+    required void Function() validate,
+  }) async {
+    final model = _model;
+    if (model is! SftpDecisionModel) {
+      throw const CommandDecisionException('sftp_model_unavailable');
+    }
+    late final _Configuration config;
+    try {
+      config = await _readConfiguration().timeout(timeout);
+    } on Object {
+      throw const CommandDecisionException('sftp_model_unavailable');
+    }
+    final settings = config.settings;
+    if (!settings.readyForSftp || settings.modelRevision != consent) {
+      throw const CommandDecisionException('sftp_model_required');
+    }
+    if (utf8.encode(jsonEncode(operation)).length > maxCommandBytes) {
+      throw const CommandDecisionException('sftp_model_input_too_large');
+    }
+    // Recheck cancellation and policy edits before disclosing any paths.
+    validate();
+    late final CommandDecision decision;
+    try {
+      decision = await (model as SftpDecisionModel)
+          .assessSftp(
+            operation: operation,
+            model: settings.model,
+            apiKey: config.apiKey,
+            connection: settings.connection,
+          )
+          .timeout(timeout);
+    } on Object {
+      throw const CommandDecisionException('sftp_model_unavailable');
+    }
+    if (decision != CommandDecision.safe) {
+      throw CommandDecisionException(
+        decision == CommandDecision.dangerous
+            ? 'sftp_model_blocked'
+            : 'sftp_model_uncertain',
+      );
+    }
+    return CommandDecisionPermit(settings.revision);
   }
 
   /// No result can authorize input after a key, model or enablement change.

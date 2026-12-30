@@ -62,7 +62,9 @@ const serlinkMcpInstructions =
     '- command_blocked / command_denied means the risk policy rejected '
     'the command — do not rephrase, split, encode, or otherwise disguise '
     'it to get it through.\n'
-    'Only users control approval settings. Bypass keeps policy blocks, model checks, critical confirmations and fresh upload approval. '
+    'Only users control approval settings. Command bypass keeps policy blocks, model checks and critical confirmations. '
+    'SFTP approval is independent. Standard confirms uploads, previews and mutations. SFTP bypass skips prompts. '
+    'Model review checks each file operation. Stop on sftp_model_* or sftp_approval_* errors. '
     'Use complete native remote commands. Never prepend local wrappers such as rtk or lean-ctx. serlink_send_input accepts submitted commands or Ctrl-C only. '
     'On command_input_reset_required send Ctrl-C first. command_requires_job_mode permits the identical command in job mode.\n'
     'Prefer serlink_exec mode=job with an explicit cwd for scripts and reliable exit status. Use serlink_command_status until finished and drain hasMore via nextCursor. '
@@ -207,13 +209,13 @@ final serlinkMcpTools = <String, SerlinkMcpTool>{
   'serlink_sftp_upload': SerlinkMcpTool(
     name: 'serlink_sftp_upload',
     description:
-        'Queue a file or explicit directory upload through app-owned SFTP. Requires '
-        'fresh in-app approval of the source, destination and replacement warning '
-        'for every upload, including in bypass mode. '
+        'Queue a file or explicit directory upload through app-owned SFTP. '
+        'The user controls SFTP approval. Standard asks for each upload, '
+        'including when command bypass is enabled. '
         '$_approvalRetry'
         'Existing remote files are replaced. '
         'localPath must be an absolute path readable by the Serlink app; App Store '
-        'sandbox restrictions still apply. Directory approval includes the manifest. '
+        'sandbox restrictions still apply. Directory review includes the manifest. '
         'File bytes are streamed by the app and never returned through MCP. '
         'Returns taskId; poll serlink_transfer_status until completed and keep '
         'the SFTP session open. Queued does not mean completed. '

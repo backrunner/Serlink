@@ -3152,7 +3152,7 @@ class AppLocalizationsZh extends AppLocalizations {
       '代理须提交完整命令。分段输入、历史控制和单独回车将被拦截，仍可使用 Ctrl-C 中断。';
 
   @override
-  String get settingsMcpGuardEnable => '启用防护';
+  String get settingsMcpGuardEnable => '审核终端命令';
 
   @override
   String get settingsMcpGuardModel => '模型';
@@ -3282,6 +3282,42 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsMcpGuardPrivacyPolicy => '数据与隐私';
+
+  @override
+  String get settingsMcpSftpTitle => 'SFTP 审批';
+
+  @override
+  String get settingsMcpSftpStandard => '按需确认';
+
+  @override
+  String get settingsMcpSftpStandardHint => '上传、预览文本和修改文件前逐次确认。列目录、下载和校验无需确认。';
+
+  @override
+  String get settingsMcpSftpBypass => 'Bypass';
+
+  @override
+  String get settingsMcpSftpBypassHint =>
+      '已授权的代理可直接上传本机文件，读取、覆盖、删除远程文件或修改权限，无需人工或模型审核。主机范围限制和系统凭据读取拦截仍然生效。';
+
+  @override
+  String get settingsMcpSftpModel => '模型自动审核';
+
+  @override
+  String get settingsMcpSftpModelHint =>
+      '模型逐次审核 SFTP 操作，包括列目录、下载和校验。只有明确判定安全才会执行。';
+
+  @override
+  String get settingsMcpSftpSharing =>
+      '允许 Serlink 将操作类型、本机和远程路径、目录清单、大小和权限发送给此模型。路径可能含隐私信息。不会发送文件内容、待写入的正文或主机记录。';
+
+  @override
+  String get settingsMcpSftpConfigure => 'SFTP 使用这里配置的模型。可以保持命令防护关闭。';
+
+  @override
+  String get settingsMcpSftpRenew => 'SFTP 操作已暂停。请检查模型设置并重新确认信息共享。';
+
+  @override
+  String get settingsMcpSftpUnavailable => '无法读取或保存 SFTP 审批设置。';
 
   @override
   String get settingsMcpBypassTitle => 'Bypass 命令审批';
@@ -3512,7 +3548,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get securityAgentClientAccessScope =>
-      '允许按当前隐私设置发现主机、打开终端和 SFTP 会话，以及控制所有主机的已有连接并读取其终端历史。命令和上传操作仍按各自规则确认。';
+      '允许按当前隐私设置发现主机、打开终端和 SFTP 会话，以及控制所有主机的已有连接并读取其终端历史。命令和 SFTP 操作按各自的审批设置执行。';
 
   @override
   String get securityAgentClientAccessRemember =>

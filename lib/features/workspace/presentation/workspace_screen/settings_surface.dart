@@ -258,19 +258,20 @@ class _SettingsSurface extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (showInPageTitle) ...[
-                    Row(
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 16,
+                      runSpacing: 8,
                       children: [
-                        Expanded(
-                          child: Text(
-                            l10n.settingsTitle,
-                            style: Theme.of(context).textTheme.headlineSmall
-                                ?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                  color: t.textPrimary,
-                                ),
-                          ),
+                        Text(
+                          l10n.settingsTitle,
+                          style: Theme.of(context).textTheme.headlineSmall
+                              ?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: t.textPrimary,
+                              ),
                         ),
-                        const SizedBox(width: 16),
                         StatusPill(
                           label: _vaultStatusPillLabel(l10n, vaultState),
                           color: vaultState == VaultState.unlocked

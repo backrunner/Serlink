@@ -34,26 +34,27 @@ Both macOS channels support HTTP access. The separate stdio helper is available 
 
 An authorized agent can read, write and rotate project keys and application secrets, including during unattended work. Prefer file references. Values in commands, output and file previews may reach the agent or its provider. The optional command model also receives the full command.
 
-Before execution, Serlink blocks recognized reads of system credentials such as login keys, the OS password database and macOS keychains. This applies even in Bypass mode. The error `system_credential_read` ends the attempt. Local checks cannot resolve every dynamic script or symbolic link. Limit the remote account to the access the task needs. Uploads still require approval.
+Before execution, Serlink blocks recognized reads of system credentials such as login keys, the OS password database and macOS keychains. This applies even in Bypass mode. The error `system_credential_read` ends the attempt. Local checks cannot resolve every dynamic script or symbolic link. Limit the remote account to the access the task needs.
 
 ## Model command protection
 
-In **Settings → MCP / Agent access → Manage → Command protection → Configure**,
-enter your own TypeSafe API key, explicitly agree to complete-command sharing,
-and enable model protection. The default model is
-`jev-1.13.0`; no model requests are made before you enable the feature. Commands
-submitted by agents are sent to TypeSafe for risk assessment. The key and settings
-are stored in device-local secure storage, outside vault sync and backups. The
-key is sent to TypeSafe for authentication. Complete commands may contain secrets
-or personal data. TypeSafe may retain request data under its terms; zero
-retention is not guaranteed. See the [privacy policy](/privacy). Legacy enabled
-configurations must renew consent before sending requests.
+In **Settings → MCP / Agent access → Manage → Command protection → Configure**, choose TypeSafe Jev, Google Gemini Decision, Cloudflare Clef or a self-hosted endpoint. TypeSafe defaults to `jev-1.13.0`. To review terminal commands, agree to share full commands and enable command review. The provider receives the complete command, which may contain secrets or personal data. The key and settings stay in device-local secure storage outside vault sync and backups. See the [privacy policy](/privacy).
 
 Local hard blocks always apply. Dangerous or uncertain model judgments, unavailable
 providers and malformed responses block execution, even after a local rule was
 approved for the session. Use complete commands with `serlink_exec`; partial input,
 history controls and standalone Enter are blocked while model protection is enabled.
 Ctrl-C remains available. These checks are not a shell sandbox or a safety guarantee.
+
+## SFTP approval
+
+In **Settings → MCP / Agent access → Manage → SFTP approval**, choose how Serlink handles file requests from authorized agents on this device. Terminal approval is separate.
+
+- **Standard** asks before each upload, text preview and file change. Listings, downloads and checksums run without a prompt.
+- **Bypass** lets authorized agents upload local files and read, overwrite, delete or change permissions on remote files without a prompt or model review.
+- **Automatic model review** checks every file operation, including listings, downloads and checksums. Only a safe decision allows execution. Uncertain decisions and service failures stop the request.
+
+You can leave command review off. Confirm SFTP sharing separately for the selected model. It sees operation details, paths and upload manifests. It cannot inspect file contents. Host restrictions and credential read blocks apply in all modes. Each batch item, retry and continuation follows the current SFTP setting.
 
 ## Approve and revoke
 
@@ -71,7 +72,7 @@ For reliable exit status use `serlink_exec` with `mode: "job"`. Check `serlink_c
 
 Keep SFTP open until the task completes. Resume a paused task with `serlink_transfer_resume`. After restart, reopen the same host and use `serlink_list_transfers` with `includeHistory: true`. Only request a new attempt explicitly. For failed or canceled regular files, `serlink_transfer_continue` verifies existing data, while `serlink_transfer_retry` starts from zero. Both create a new task ID.
 
-Uploads require fresh approval and continuation reads back the remote prefix for comparison. Download continuation requires the trusted SHA-256 of the entire file. It preserves the partial download and verifies a new copy. Stop on a mismatch.
+Upload continuation reads back the remote prefix for comparison. Download continuation requires the trusted SHA-256 of the entire file. It preserves the partial download and verifies a new copy. Stop on a mismatch.
 
 Mac App Store MCP downloads stage in app-private storage. Use **Export** in
 Transfers to save a completed file through the native Save panel. Direct builds

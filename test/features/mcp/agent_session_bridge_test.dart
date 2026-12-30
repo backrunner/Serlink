@@ -23,6 +23,7 @@ import 'package:serlink/features/mcp/application/mcp_command_approval.dart';
 import 'package:serlink/features/mcp/application/mcp_query.dart';
 import 'package:serlink/features/mcp/application/mcp_request_context.dart';
 import 'package:serlink/features/mcp/application/mcp_server_controller.dart';
+import 'package:serlink/features/mcp/application/mcp_sftp_approval.dart';
 import 'package:serlink/features/mcp/data/command_risk_policy.dart';
 import 'package:serlink/features/mcp/data/provider_command_decision_model.dart';
 import 'package:serlink/features/mcp/data/mcp_activity_store.dart';
@@ -64,8 +65,10 @@ import 'package:serlink/platform/secret_store.dart';
 part 'agent_workflows.dart';
 part 'agent_durability.dart';
 part 'agent_watch.dart';
+part 'agent_sftp_approval.dart';
 
 void main() {
+  group('SFTP policy', _sftpApprovalTests);
   group('agent workflows', _workflowTests);
   group('agent recovery', _durabilityTests);
   group('AI Watch', _watchTests);
@@ -1907,6 +1910,7 @@ void main() {
       'reunlock',
       'cancel',
       'source',
+      'policy',
     ]) {
       test('$change while approving never queues an upload', () async {
         final service = _EchoSshSessionService();
@@ -1935,6 +1939,7 @@ void main() {
           'close' => 'session_not_found',
           'vault' => 'vault_locked',
           'cancel' => 'request_cancelled',
+          'policy' => 'sftp_approval_changed',
           _ => 'local_file_changed',
         };
         final expectation = expectLater(
@@ -1970,6 +1975,10 @@ void main() {
             request.cancel();
           case 'source':
             await file.writeAsString('changed source');
+          case 'policy':
+            await container
+                .read(mcpSftpApprovalProvider)
+                .save(McpSftpApprovalMode.bypass);
         }
         modal.uploadApprovalGate!.complete(
           change == 'deny'

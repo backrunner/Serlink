@@ -40,8 +40,10 @@ import 'mcp_command_job.dart';
 import 'mcp_download_storage.dart';
 import 'mcp_host_visibility.dart';
 import 'mcp_request_context.dart';
+import 'mcp_sftp_approval.dart';
 
 part 'agent_transfers.dart';
+part 'agent_sftp_access.dart';
 part 'agent_operations.dart';
 part 'agent_snippets.dart';
 part 'agent_batches.dart';
@@ -740,8 +742,12 @@ class AgentSessionBridge {
     required String path,
   }) async {
     _validateRemotePath(path);
-    final entries = await _requireSftp(clientName, sessionId).list(path);
-    _requireSftp(clientName, sessionId);
+    final access = _SftpAccess(this, clientName, sessionId);
+    await access.approve({'action': 'list', 'remotePath': path});
+    await access.revalidate();
+    access.check();
+    final entries = await access.connection.list(path);
+    access.check();
     return [
       for (final entry in entries)
         {
@@ -773,44 +779,52 @@ class AgentSessionBridge {
     if (name == '.' || name == '..' || name == '/' || name.contains('\\')) {
       throw const McpBridgeException('invalid_remote_path');
     }
-    final entry = _requireAuthorizedSession(clientName, sessionId);
-    final original = _requireSftp(clientName, sessionId);
-    final generation = _requireUnlockedVault().unlockGeneration;
+    final access = _SftpAccess(this, clientName, sessionId);
+    final entry = access.entry;
     _checkReadSource(
       remotePath,
       directory: itemKind == TransferItemKind.directory,
     );
+    await access.approve({
+      'action': 'download',
+      'remotePath': remotePath,
+      'itemKind': itemKind.name,
+      'continuation': continuation != null,
+    });
+    access.check();
     final root = await _downloadDirectory();
-    _requireSftp(clientName, sessionId);
+    access.check();
     await root.create(recursive: true);
     final directory = await root.createTemp('Serlink-');
-    await LocalFileSecurity.preparePrivateDirectory(directory);
     final file = File(p.join(directory.path, name));
-    if (itemKind == TransferItemKind.file) {
-      await LocalFileSecurity.restrictFile(file);
-    } else {
-      await LocalFileSecurity.preparePrivateDirectory(Directory(file.path));
+    final TransferTaskId taskId;
+    try {
+      await LocalFileSecurity.preparePrivateDirectory(directory);
+      if (itemKind == TransferItemKind.file) {
+        await LocalFileSecurity.restrictFile(file);
+      } else {
+        await LocalFileSecurity.preparePrivateDirectory(Directory(file.path));
+      }
+      await access.revalidate();
+      access.check();
+      _checkPreviousTransfer(previousTaskId, entry);
+      taskId = _ref
+          .read(transferQueueControllerProvider)
+          .enqueueDownload(
+            itemKind: itemKind,
+            connection: access.connection,
+            agentGrantId: entry.handle.grantId,
+            previousTaskId: previousTaskId,
+            continuation: continuation,
+            sourceHostId: entry.handle.hostId,
+            sourceMachineName: entry.hostDisplayName,
+            remotePath: remotePath,
+            localPath: file.path,
+          );
+    } on Object {
+      await directory.delete(recursive: true);
+      rethrow;
     }
-    final connection = _requireSftp(clientName, sessionId);
-    if (!identical(connection, original) ||
-        !identical(entry, _sessions[sessionId]) ||
-        _requireUnlockedVault().unlockGeneration != generation) {
-      throw const McpBridgeException('session_not_attached');
-    }
-    _checkPreviousTransfer(previousTaskId, entry);
-    final taskId = _ref
-        .read(transferQueueControllerProvider)
-        .enqueueDownload(
-          itemKind: itemKind,
-          connection: connection,
-          agentGrantId: entry.handle.grantId,
-          previousTaskId: previousTaskId,
-          continuation: continuation,
-          sourceHostId: entry.handle.hostId,
-          sourceMachineName: entry.hostDisplayName,
-          remotePath: remotePath,
-          localPath: file.path,
-        );
     _observeOutputLifecycle();
     _transfers[taskId] = sessionId;
     return {'taskId': taskId.value, 'localPath': file.path};
@@ -837,62 +851,60 @@ class AgentSessionBridge {
         localPath.contains(RegExp(r'[\x00-\x1f\x7f]'))) {
       throw const McpBridgeException('invalid_local_path');
     }
-    final entry = _requireAuthorizedSession(clientName, sessionId);
-    final vaultGeneration = _requireUnlockedVault().unlockGeneration;
-    final connection = _requireSftp(clientName, sessionId);
-    void validate() {
-      if (_requireUnlockedVault().unlockGeneration != vaultGeneration) {
-        throw const McpBridgeException('authorization_required');
-      }
-      if (!identical(
-            _requireSftp(clientName, sessionId, checkRequest: false),
-            connection,
-          ) ||
-          !identical(_sessions[sessionId], entry)) {
-        throw const McpBridgeException('session_not_attached');
-      }
-    }
-
-    final request = McpRequestContext.current;
-    request?.validate = validate;
+    final access = _SftpAccess(this, clientName, sessionId);
+    final entry = access.entry;
     _observeOutputLifecycle();
-    final source = await _UploadSource.inspect(localPath, itemKind, validate);
-    final sourcePath = source.path;
-    validate();
-    final decision = await _securityModalService.confirmAgentUpload(
-      AgentUploadPrompt(
-        clientName: clientName,
-        hostDisplayName: entry.hostDisplayName,
-        localPath: sourcePath,
-        remotePath: remotePath,
-        sizeBytes: source.bytes,
-        continuation: continuation != null,
-        directoryFiles: itemKind == TransferItemKind.directory
-            ? [
-                for (final folder in source.folders) '$folder/',
-                ...source.files.keys,
-              ]
-            : null,
-      ),
+    final source = await _UploadSource.inspect(
+      localPath,
+      itemKind,
+      access.check,
     );
-    request?.checkActive();
-    validate();
-    if (decision != AgentAccessDecision.allow) {
-      throw const McpBridgeException('upload_denied');
-    }
-    final snapshot = await source.freeze(() {
-      validate();
-      request?.checkActive();
-    });
+    final sourcePath = source.path;
+    final manifest = itemKind == TransferItemKind.directory
+        ? [
+            for (final folder in source.folders) '$folder/',
+            ...source.files.keys,
+          ]
+        : null;
+    await access.approve(
+      {
+        'action': 'upload',
+        'localPath': sourcePath,
+        'remotePath': remotePath,
+        'itemKind': itemKind.name,
+        'sizeBytes': source.bytes,
+        'continuation': continuation != null,
+        'entries': ?manifest,
+      },
+      confirm: () async {
+        final decision = await _securityModalService.confirmAgentUpload(
+          AgentUploadPrompt(
+            clientName: clientName,
+            hostDisplayName: entry.hostDisplayName,
+            localPath: sourcePath,
+            remotePath: remotePath,
+            sizeBytes: source.bytes,
+            continuation: continuation != null,
+            directoryFiles: manifest,
+          ),
+        );
+        access.check();
+        if (decision != AgentAccessDecision.allow) {
+          throw const McpBridgeException('upload_denied');
+        }
+      },
+    );
+    access.check();
+    final snapshot = await source.freeze(access.check);
     final TransferTaskId taskId;
     try {
-      validate();
-      request?.checkActive();
+      await access.revalidate();
+      access.check();
       _checkPreviousTransfer(previousTaskId, entry);
       taskId = _ref
           .read(transferQueueControllerProvider)
           .enqueueUpload(
-            connection: connection,
+            connection: access.connection,
             agentGrantId: entry.handle.grantId,
             previousTaskId: previousTaskId,
             continuation: continuation,

@@ -3197,7 +3197,7 @@ class AppLocalizationsJa extends AppLocalizations {
       'エージェントは完全なコマンドを送信する必要があります。分割入力、履歴操作、Enter のみの入力はブロックされます。Ctrl-C での中断は引き続き利用できます。';
 
   @override
-  String get settingsMcpGuardEnable => '保護を有効にする';
+  String get settingsMcpGuardEnable => '端末のコマンドを審査';
 
   @override
   String get settingsMcpGuardModel => 'モデル';
@@ -3329,6 +3329,45 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get settingsMcpGuardPrivacyPolicy => 'データとプライバシー';
+
+  @override
+  String get settingsMcpSftpTitle => 'SFTP 承認';
+
+  @override
+  String get settingsMcpSftpStandard => '標準';
+
+  @override
+  String get settingsMcpSftpStandardHint =>
+      'アップロード、テキストのプレビュー、ファイル変更の前に毎回確認します。一覧表示、ダウンロード、ハッシュの計算では確認しません。';
+
+  @override
+  String get settingsMcpSftpBypass => 'バイパス';
+
+  @override
+  String get settingsMcpSftpBypassHint =>
+      '許可済みのエージェントは、確認やモデル審査なしでローカルファイルをアップロードし、リモートファイルの読み取り、上書き、削除、権限変更ができます。ホストの制限とシステム認証情報の読み取りブロックは維持されます。';
+
+  @override
+  String get settingsMcpSftpModel => 'モデルによる自動審査';
+
+  @override
+  String get settingsMcpSftpModelHint =>
+      '一覧表示、ダウンロード、ハッシュの計算を含む各 SFTP 操作をモデルが審査します。安全と判定した場合にのみ実行します。';
+
+  @override
+  String get settingsMcpSftpSharing =>
+      '操作の種類、ローカルとリモートのパス、ディレクトリ内の名前、サイズ、権限をこのモデルに送信することを許可します。パスには個人情報が含まれる場合があります。ファイルの内容、書き込むテキスト、ホストの記録は送信しません。';
+
+  @override
+  String get settingsMcpSftpConfigure =>
+      'SFTP はここで設定したモデルを使います。コマンド保護はオフのままでも利用できます。';
+
+  @override
+  String get settingsMcpSftpRenew =>
+      'SFTP 操作はブロックされています。モデル設定を確認し、情報の共有を再度許可してください。';
+
+  @override
+  String get settingsMcpSftpUnavailable => 'SFTP 承認設定を読み込みまたは保存できません。';
 
   @override
   String get settingsMcpBypassTitle => 'コマンド承認をバイパス';
@@ -3563,7 +3602,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get securityAgentClientAccessScope =>
-      '現在のプライバシー設定でのホスト検出、端末と SFTP セッションの開始、すべてのホストの既存接続の操作と端末履歴の読み取りを許可します。コマンドとアップロードの承認は引き続き適用されます。';
+      '現在のプライバシー設定でのホスト検出、端末と SFTP セッションの開始、すべてのホストの既存接続の操作と端末履歴の読み取りを許可します。コマンドと SFTP 操作にはそれぞれの承認設定が適用されます。';
 
   @override
   String get securityAgentClientAccessRemember =>

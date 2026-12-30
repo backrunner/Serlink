@@ -3378,7 +3378,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'Agents must submit complete commands. Partial input, history controls and bare Enter are blocked; Ctrl-C remains available.';
 
   @override
-  String get settingsMcpGuardEnable => 'Enable protection';
+  String get settingsMcpGuardEnable => 'Review terminal commands';
 
   @override
   String get settingsMcpGuardModel => 'Model';
@@ -3520,6 +3520,46 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsMcpGuardPrivacyPolicy => 'Data & privacy';
+
+  @override
+  String get settingsMcpSftpTitle => 'SFTP approval';
+
+  @override
+  String get settingsMcpSftpStandard => 'Standard';
+
+  @override
+  String get settingsMcpSftpStandardHint =>
+      'Ask before uploads, text previews and file changes. Listing, downloads and checksums need no prompt.';
+
+  @override
+  String get settingsMcpSftpBypass => 'Bypass';
+
+  @override
+  String get settingsMcpSftpBypassHint =>
+      'Authorized agents can upload local files and read, overwrite, delete or change permissions on remote files without a prompt or model review. Host restrictions and system credential read blocks still apply.';
+
+  @override
+  String get settingsMcpSftpModel => 'Automatic model review';
+
+  @override
+  String get settingsMcpSftpModelHint =>
+      'The model checks each SFTP operation, including listings, downloads and checksums. Only a safe decision allows it to proceed.';
+
+  @override
+  String get settingsMcpSftpSharing =>
+      'Allow Serlink to send operation details, local and remote paths, directory entry names, sizes and permissions to this model. Paths can contain private information. File contents, text to write and host records are excluded.';
+
+  @override
+  String get settingsMcpSftpConfigure =>
+      'SFTP uses the model configured here. You can leave command protection off.';
+
+  @override
+  String get settingsMcpSftpRenew =>
+      'SFTP operations are blocked. Check the model settings and confirm sharing again.';
+
+  @override
+  String get settingsMcpSftpUnavailable =>
+      'Could not load or save SFTP approval settings.';
 
   @override
   String get settingsMcpBypassTitle => 'Bypass command approval';
@@ -3758,7 +3798,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get securityAgentClientAccessScope =>
-      'This grants access to discover hosts under the current privacy setting, open terminal and SFTP sessions, and control existing connections, including their terminal history, on all hosts. Command and upload approvals still apply.';
+      'This grants access to discover hosts under the current privacy setting, open terminal and SFTP sessions, and control existing connections, including their terminal history, on all hosts. Command and SFTP operations follow your approval settings.';
 
   @override
   String get securityAgentClientAccessRemember =>

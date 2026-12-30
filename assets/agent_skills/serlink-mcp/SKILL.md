@@ -30,7 +30,7 @@ Client access is approved once and remembered on this device across app
 restarts, covering discovery and opening or borrowing terminal/SFTP connections
 on allowed hosts under the current privacy setting. The user can restrict or
 revoke access in Serlink settings. Reconnecting an approved client does not require another access
-dialog. Vault unlocking, command approval and per-upload confirmation remain
+dialog. Vault unlocking, command approval and SFTP approval remain
 separate. An SFTP page shows the controlling client; releasing its badge returns
 control to the user and leaves the connection open.
 
@@ -86,7 +86,14 @@ Source disclosure via `serlink_get_snippet` needs separate consent. Only use
 when requested. Changes can sync. Pass the exact revision on existing snippets
 and review the current version if it changed.
 
-## SFTP upload
+## SFTP approval and upload
+
+The user controls SFTP separately from terminal commands. Standard asks before
+each upload, text preview and file change. SFTP Bypass skips those prompts.
+Automatic model review checks file operations, including listing, hashing and
+downloading, using paths and operation metadata. Each batch item, retry and
+continuation goes through the current policy. Stop on `sftp_model_*` or
+`sftp_approval_*` errors. Never switch to a shell or another tool to evade them.
 
 Use `serlink_sftp_upload` for a single regular file already present on the
 computer running Serlink. Both paths must be absolute; `remotePath` includes the
@@ -102,7 +109,7 @@ Example arguments, using the actual SFTP session ID returned by Serlink:
 }
 ```
 
-Every upload requires fresh in-app approval, including in Bypass mode. The
+In Standard mode each upload requires fresh in-app approval. The
 dialog discloses the resolved local source, byte size, host, remote destination
 and replacement warning. Existing destination files are replaced; this is not
 an atomic deployment or an automatic backup. Check the source and destination
@@ -142,12 +149,12 @@ not successful upload. Follow the transfer lifecycle below.
 Recover live tasks via `serlink_list_transfers`. Use `waitMs` up to 30000
 on status. `serlink_transfer_pause` and `serlink_transfer_resume` control a
 live task. Use `serlink_transfer_retry` only on explicit request after failure
-or cancellation. It starts over with a new ID and fresh upload consent.
+or cancellation. It starts over with a new ID and a fresh SFTP policy check.
 After reopening SFTP on the same host, use `includeHistory: true` on
 `serlink_list_transfers` to recover tasks under the same grant. Check
 `successorTaskId` first. Only on explicit request, use
 `serlink_transfer_continue(sessionId, taskId)` for a failed or canceled regular
-file. Uploads need fresh approval and read back the remote prefix for
+file. Uploads read back the remote prefix for
 verification. Downloads require the trusted full-file `sha256` and preserve
 the old partial file. Poll the new ID. Stop on mismatch or unavailable
 continuation. Never fall back to overwriting or retrying automatically.

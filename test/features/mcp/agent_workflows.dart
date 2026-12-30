@@ -359,6 +359,17 @@ void _featureTests() {
       addTearDown(() => dir.delete(recursive: true));
       final source = await Directory('${dir.path}/source').create();
       await File('${source.path}/stage.txt').writeAsString('abc');
+      final modal = _FakeSecurityModalService();
+      final model = _SftpModel();
+      final guard = CommandDecisionGuard(
+        secrets: InMemorySecretStore(),
+        model: model,
+      );
+      await guard.saveSettings(
+        enabled: false,
+        model: 'fixture',
+        apiKey: 'test-key',
+      );
       final c = _container(
         service: DartSsh2SessionService(
           confirmHostKey: (prompt) async {
@@ -373,7 +384,8 @@ void _featureTests() {
           username: 'serlink-test',
           authMethods: [staticPasswordAuth('fixture-only')],
         ),
-        modal: _FakeSecurityModalService(),
+        modal: modal,
+        decisionGuard: guard,
         downloadDirectory: () async => dir,
       );
       addTearDown(c.dispose);
@@ -408,6 +420,19 @@ void _featureTests() {
       await finish(
         await call('sftp_upload', {...paths, 'localPath': source.path}),
       );
+      expect(modal.uploadCallCount, 1);
+      final policy = c.read(mcpSftpApprovalProvider);
+      await policy.save(
+        McpSftpApprovalMode.model,
+        consentedModel: await guard.readSettings(),
+      );
+      modal.uploadDecision = AgentAccessDecision.deny;
+      modal.operationDecision = AgentAccessDecision.deny;
+      await finish(
+        await call('sftp_upload', {...paths, 'localPath': source.path}),
+      );
+      expect(model.operations.single['entries'], ['stage.txt']);
+      expect(modal.uploadCallCount, 1);
       if (fixture['commandJobs'] == true) {
         // A block must survive transport sanitization without interrupting
         // subsequent authorized commands on this same client.
@@ -488,8 +513,16 @@ void _featureTests() {
         await File("${downloaded['localPath']}/result.txt").readAsString(),
         'abc',
       );
+      expect(
+        model.operations.map((op) => op['action']),
+        containsAllInOrder(['upload', 'sha256', 'write', 'rename', 'download']),
+      );
+      final calls = model.operations.length;
+      await policy.save(McpSftpApprovalMode.bypass);
       await call('sftp_manage', {...file, 'action': 'delete'});
       await call('sftp_manage', {...ref, 'action': 'rmdir', 'path': tree});
+      expect(model.operations, hasLength(calls));
+      expect(modal.operations, isEmpty);
       await call('close_session', ref);
     },
     skip: fixtureRoot == null

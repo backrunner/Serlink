@@ -165,8 +165,9 @@ class _McpCommandGuardSection extends ConsumerWidget {
 }
 
 class _McpCommandGuardDialog extends ConsumerStatefulWidget {
-  const _McpCommandGuardDialog({required this.initial});
+  const _McpCommandGuardDialog({required this.initial, this.forSftp = false});
   final CommandDecisionSettings initial;
+  final bool forSftp;
 
   @override
   ConsumerState<_McpCommandGuardDialog> createState() =>
@@ -247,7 +248,11 @@ class _McpCommandGuardDialogState
     };
     return SerlinkDialog(
       maxWidth: _adaptiveDialogWidth(context, _dialogWidthMedium),
-      title: Text(l10n.settingsMcpGuardDialogTitle),
+      title: Text(
+        widget.forSftp
+            ? l10n.settingsMcpSftpModel
+            : l10n.settingsMcpGuardDialogTitle,
+      ),
       content: SerlinkScrollView(
         key: const ValueKey('settings-mcp-guard-scroll'),
         controller: _scroll,
@@ -255,6 +260,10 @@ class _McpCommandGuardDialogState
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (widget.forSftp) ...[
+              Text(l10n.settingsMcpSftpConfigure),
+              const SizedBox(height: 12),
+            ],
             Row(
               children: [
                 Expanded(child: Text(l10n.settingsMcpGuardEnable)),
@@ -507,9 +516,9 @@ class _McpCommandGuardDialogState
       return;
     }
     if (!removeKey &&
-        (!_connection.isValid(enabled: _enabled) ||
+        (!_connection.isValid(enabled: _enabled || widget.forSftp) ||
             !_connection.isValidModel(_model.text.trim()) ||
-            (_enabled &&
+            ((_enabled || widget.forSftp) &&
                 _provider.requiresApiKey &&
                 !_hasSavedKey &&
                 _apiKey.text.trim().isEmpty))) {
@@ -534,7 +543,7 @@ class _McpCommandGuardDialogState
       if (!mounted) return;
       _apiKey.clear();
       ref.invalidate(commandDecisionSettingsProvider);
-      Navigator.of(context).pop();
+      Navigator.of(context).pop(widget.forSftp && !removeKey ? true : null);
     } on Object {
       if (mounted) {
         setState(() => _saving = false);

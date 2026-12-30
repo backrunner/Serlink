@@ -21,6 +21,7 @@ import 'package:serlink/features/mcp/application/agent_config_installer.dart';
 import 'package:serlink/features/mcp/application/agent_skill_installer.dart';
 import 'package:serlink/features/mcp/application/agent_session_bridge.dart';
 import 'package:serlink/features/mcp/application/mcp_server_controller.dart';
+import 'package:serlink/features/mcp/application/mcp_sftp_approval.dart';
 import 'package:serlink/features/mcp/data/command_risk_policy.dart';
 import 'package:serlink/features/mcp/data/mcp_activity_store.dart';
 import 'package:serlink/features/mcp/domain/agent_session.dart';
@@ -36,6 +37,82 @@ import 'package:serlink/platform/flutter_secure_storage_secret_store.dart';
 import 'package:serlink/platform/platform_capabilities.dart';
 
 void main() {
+  for (final locale in ['en', 'zh', 'ja']) {
+    testWidgets(
+      'SFTP approval is independent and requires consent in $locale',
+      (tester) async {
+        tester.platformDispatcher.localesTestValue = [Locale(locale)];
+        addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+        _useLargeSurface(tester);
+        final container = await _pumpSerlinkApp(
+          tester,
+          serverController: _FakeMcpServerController(),
+        );
+        await _openMcpManager(tester);
+        final bridge = container.read(agentSessionBridgeProvider);
+        final policy = container.read(mcpSftpApprovalProvider);
+        final guard = container.read(commandDecisionGuardProvider);
+        final picker = find.byKey(const ValueKey('settings-mcp-sftp-approval'));
+        final confirm = find.byKey(const ValueKey('settings-mcp-sftp-confirm'));
+        final l10n = tester.element(picker).l10n;
+        tester.view.physicalSize = const Size(600, 480);
+        tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await tester.pumpAndSettle();
+        Future<void> tap(Finder target) async {
+          await tester.ensureVisible(target);
+          await tester.pumpAndSettle();
+          await tester.tap(target);
+          await tester.pumpAndSettle();
+        }
+
+        Future<void> select(String label) async {
+          await tap(picker);
+          await tap(find.text(label).last);
+        }
+
+        expect((await policy.read()).mode, McpSftpApprovalMode.standard);
+        await select(l10n.settingsMcpSftpBypass);
+        await tap(find.text(l10n.cancelAction).last);
+        expect((await policy.read()).mode, McpSftpApprovalMode.standard);
+        await select(l10n.settingsMcpSftpBypass);
+        await tap(confirm);
+        expect((await policy.read()).mode, McpSftpApprovalMode.bypass);
+        expect(
+          (await container.read(mcpCommandApprovalProvider).read()).bypass,
+          isFalse,
+        );
+        await select(l10n.settingsMcpSftpModel);
+        expect(find.text(l10n.settingsMcpSftpConfigure), findsOneWidget);
+        final field = find.byKey(const ValueKey('settings-mcp-guard-api-key'));
+        await tester.ensureVisible(field);
+        await tester.pumpAndSettle();
+        await tester.enterText(field, 'test-key');
+        await tap(find.byKey(const ValueKey('settings-mcp-guard-save')));
+        expect(find.text(l10n.settingsMcpSftpSharing), findsOneWidget);
+        expect((await policy.read()).mode, McpSftpApprovalMode.bypass);
+        await tap(confirm);
+        expect((await policy.read()).mode, McpSftpApprovalMode.model);
+        expect(find.text((await guard.readSettings()).model), findsOneWidget);
+        expect((await guard.readSettings()).enabled, isFalse);
+        expect((await guard.readSettings()).dataSharingConsent, isFalse);
+        await guard.saveSettings(enabled: false, model: 'new-model');
+        container.invalidate(commandDecisionSettingsProvider);
+        await tester.pumpAndSettle();
+        await tap(find.byKey(const ValueKey('settings-mcp-sftp-renew')));
+        expect(find.text('new-model'), findsOneWidget);
+        await tap(confirm);
+        expect(
+          (await policy.read()).modelConsent,
+          (await guard.readSettings()).modelRevision,
+        );
+        await select(l10n.settingsMcpSftpStandard);
+        expect((await policy.read()).mode, McpSftpApprovalMode.standard);
+        expect(container.read(agentSessionBridgeProvider), same(bridge));
+      },
+    );
+  }
+
   testWidgets(
     'command timeout saves and reloads without replacing the bridge',
     (tester) async {

@@ -1,6 +1,6 @@
 export const demoEn = {
   'demo.label': 'Interactive app demo',
-  'demo.caption': 'Explore with sample data. Everything runs in your browser; no server is connected.',
+  'demo.caption': 'Sample data only. No server connection.',
   'demo.hint': 'Try a command',
   'demo.reset': 'Reset demo',
   'demo.nav': 'Demo workspace',
@@ -42,14 +42,13 @@ export const demoEn = {
   'demo.logs': 'Read service logs',
   'demo.release': 'Inspect the current release',
   'demo.fontSize': 'Terminal text size',
-  'demo.settingsHint': 'Adjust this preview. Your preferences in the app are separate.',
   'demo.resetHint': 'Restore the sample workspace and clear this demo’s history.',
   'demo.noScript': 'Enable JavaScript to try the interactive demo.',
 };
 
 export const demoZh: Record<keyof typeof demoEn, string> = {
   'demo.label': '交互演示',
-  'demo.caption': '使用示例数据，所有操作都在浏览器内完成，不连接真实服务器',
+  'demo.caption': '仅使用示例数据，不连接真实服务器。',
   'demo.hint': '试试输入命令',
   'demo.reset': '重置演示',
   'demo.nav': '演示工作区',
@@ -91,14 +90,13 @@ export const demoZh: Record<keyof typeof demoEn, string> = {
   'demo.logs': '查看服务日志',
   'demo.release': '查看当前版本',
   'demo.fontSize': '终端字号',
-  'demo.settingsHint': '调整此演示的显示效果，应用内的偏好设置独立保存',
   'demo.resetHint': '恢复示例工作区并清空本次演示记录',
   'demo.noScript': '启用 JavaScript 即可体验交互演示',
 };
 
 export const demoJa: Record<keyof typeof demoEn, string> = {
   'demo.label': '操作できるデモ',
-  'demo.caption': 'サンプルデータを使用したブラウザ内のデモです。実際のサーバーには接続しません。',
+  'demo.caption': 'サンプルデータのみ使用し、実際のサーバーには接続しません。',
   'demo.hint': 'コマンドを試す',
   'demo.reset': 'デモをリセット',
   'demo.nav': 'デモワークスペース',
@@ -140,7 +138,6 @@ export const demoJa: Record<keyof typeof demoEn, string> = {
   'demo.logs': 'サービスログを表示',
   'demo.release': '現在のリリースを確認',
   'demo.fontSize': 'ターミナルの文字サイズ',
-  'demo.settingsHint': 'このデモの表示を調整します。アプリの設定とは独立しています。',
   'demo.resetHint': 'サンプルワークスペースを復元し、デモの履歴を消去します。',
   'demo.noScript': 'JavaScript を有効にするとデモを操作できます。',
 };

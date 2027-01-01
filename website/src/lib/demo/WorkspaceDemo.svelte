@@ -40,8 +40,8 @@
   $: host = hosts.find((item) => item.id === hostId)!;
   $: terminal = terminals[hostId];
   $: directory = directories[hostId] ?? '/srv/app';
-  $: matchingHosts = hosts.filter((item) => `${item.name} ${item.address}`.toLowerCase().includes(hostQuery.toLowerCase()));
-  $: matchingFiles = files[directory].filter((item) => item.name.toLowerCase().includes(fileQuery.toLowerCase()));
+  $: matchingHosts = hosts.filter((item) => `${item.name} ${item.address}`.toLowerCase().includes(hostQuery.trim().toLowerCase()));
+  $: matchingFiles = files[directory].filter((item) => item.name.toLowerCase().includes(fileQuery.trim().toLowerCase()));
   onMount(() => { ready = true; });
 
   function setView(next: View) {
@@ -99,7 +99,7 @@
         ? Math.min(historyIndex + 1, history.length - 1)
         : Math.max(historyIndex - 1, -1);
       terminal.draft = historyIndex === -1 ? savedDraft : history[history.length - 1 - historyIndex];
-    } else if (event.key === 'Tab' && terminal.draft.trim()) {
+    } else if (event.key === 'Tab' && !event.shiftKey && terminal.draft.trim()) {
       const commands = ['help', 'uptime', 'pwd', 'whoami', 'hostname', 'ls', 'cd', 'cat', 'clear'];
       const matches = commands.filter((command) => command.startsWith(terminal.draft));
       // Do not trap Tab: only consume it when there is one useful completion.
@@ -205,9 +205,13 @@
           </div>
         {:else}
           <header class="demo-heading">
-            <h3>{t(`demo.${view}`)}{#if view === 'hosts'}<small>{hosts.length}</small>{/if}</h3>
+            <h3>{t(`demo.${view}`)}{#if view === 'hosts'}<small>{matchingHosts.length}</small>{/if}</h3>
             {#if view === 'hosts'}
-              <label class="demo-search"><Icon name="search" size={15} /><input aria-label={t('demo.searchHosts')} placeholder={t('demo.searchHosts')} bind:value={hostQuery} /></label>
+              <search class="demo-search" aria-label={t('demo.searchHosts')}>
+                <Icon name="search" size={15} />
+                <input type="search" name="hostQuery" aria-label={t('demo.searchHosts')} placeholder={t('demo.searchHosts')}
+                  autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="search" bind:value={hostQuery} />
+              </search>
             {:else if view === 'transfers' && transfers.length}
               <button type="button" class="demo-text-button" on:click={() => { transfers = []; announcement = ''; }}>{t('demo.clearTransfers')}</button>
             {/if}
@@ -252,7 +256,11 @@
             <div class="demo-file-toolbar">
               <button type="button" class="demo-icon" disabled={directory === '/'} aria-label={t('demo.up')} title={t('demo.up')} on:click={() => { directories = { ...directories, [hostId]: normalizePath('..', directory) }; fileQuery = ''; }}><Icon name="up" size={18} /></button>
               <code>{directory}</code>
-              <label class="demo-search"><Icon name="search" size={15} /><input aria-label={t('demo.searchFiles')} placeholder={t('demo.searchFiles')} bind:value={fileQuery} /></label>
+              <search class="demo-search" aria-label={t('demo.searchFiles')}>
+                <Icon name="search" size={15} />
+                <input type="search" name="fileQuery" aria-label={t('demo.searchFiles')} placeholder={t('demo.searchFiles')}
+                  autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="search" bind:value={fileQuery} />
+              </search>
             </div>
             <div class="demo-content demo-file-list">
               {#each matchingFiles as file}
@@ -280,7 +288,7 @@
         {:else if view === 'snippets'}
           <div class="demo-content"><p class="demo-description">{t('demo.snippetHint')}</p>{#each snippets as snippet}<button type="button" class="demo-snippet" on:click={() => run(snippet.command)}><Icon name="code" size={19} /><span><strong>{t(`demo.${snippet.key}`)}</strong><code>{snippet.command}</code></span><Icon name="play" size={17} /></button>{/each}</div>
         {:else if view === 'settings'}
-          <div class="demo-content"><p class="demo-description">{t('demo.settingsHint')}</p><label class="demo-setting"><span>{t('demo.fontSize')}<output>{fontSize} px</output></span><input type="range" min="12" max="18" step="1" bind:value={fontSize} /></label><div class="demo-reset-setting"><p>{t('demo.resetHint')}</p><button type="button" class="demo-button" on:click={reset}><Icon name="reset" size={16} />{t('demo.reset')}</button></div></div>
+          <div class="demo-content"><label class="demo-setting"><span>{t('demo.fontSize')}<output>{fontSize} px</output></span><input type="range" min="12" max="18" step="1" bind:value={fontSize} /></label><div class="demo-reset-setting"><p>{t('demo.resetHint')}</p><button type="button" class="demo-button" on:click={reset}><Icon name="reset" size={16} />{t('demo.reset')}</button></div></div>
         {/if}
       </div>
     </div>
@@ -331,7 +339,7 @@
   .demo-command-form label { cursor: text; }
   .demo-command-input { display: flex; flex: 1; min-width: 90px; align-items: center; }
   .demo-command-input input { min-width: 0; width: 100%; background: transparent; color: var(--d-terminal-ink); caret-color: var(--d-accent); border: 0; border-radius: 0; padding: 2px 0; }
-  .demo-shell .demo-command-input input:focus { outline: none; box-shadow: none; }
+  .demo-shell .demo-command-input input:focus-visible { outline: 2px solid var(--d-prompt); outline-offset: 1px; border-radius: 3px; }
   .demo-command-form:focus-within .demo-dollar { color: var(--d-accent); }
   .demo-command-input .demo-icon { opacity: .65; }
   .demo-suggestions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 12px 15px; border-top: 1px solid var(--d-line); color: var(--d-muted); font-size: 11px; }
@@ -341,7 +349,9 @@
   .demo-heading h3 { display: flex; align-items: center; gap: 9px; font-size: 16px; font-weight: 600; margin: 0; white-space: nowrap; }
   .demo-heading h3 small { display: grid; place-items: center; background: var(--d-bg); border-radius: 20px; padding: 2px 7px; color: var(--d-muted); font-size: 11px; }
   .demo-search { display: flex; align-items: center; gap: 8px; background: var(--d-bg); color: var(--d-muted); border: 1px solid var(--d-line); border-radius: 20px; padding: 7px 11px; width: 245px; max-width: 60%; }
-  .demo-search input { width: 100%; min-width: 0; border: 0; outline: none; background: transparent; color: var(--d-ink); font-size: 12px; }
+  .demo-search:focus-within { outline: 2px solid var(--d-accent); outline-offset: 1px; }
+  .demo-shell .demo-search input:focus-visible { outline: none; }
+  .demo-search input { width: 100%; min-width: 0; border: 0; background: transparent; color: var(--d-ink); font-size: 12px; }
   .demo-search input::placeholder { color: var(--d-muted); opacity: 1; }
   .demo-content { padding: 13px 15px; overflow: auto; min-height: 0; flex: 1; overscroll-behavior: contain; }
   .demo-host-list { display: flex; flex-direction: column; gap: 9px; }
@@ -388,9 +398,9 @@
     .demo-shell { display: flex; flex-direction: column; height: 520px; padding: 5px; border-radius: 10px; }.demo-fallback { height: 520px; }
     .demo-sidebar { display: contents; }.demo-window-controls { height: 25px; padding-left: 9px; order: 0; gap: 5px; }.demo-sidebar nav { order: 2; flex: 0 0 auto; flex-direction: row; justify-content: space-between; gap: 2px; padding: 5px 0 0; }.demo-sidebar button { flex: 1; gap: 4px; flex-direction: column; min-height: 49px; padding: 5px 2px; }.demo-sidebar button > span { display: block; font-size: 9px; font-weight: 500; }.demo-sidebar button.settings { margin-top: 0; }.demo-sidebar small { right: 7px; }
     .demo-workspace { flex: 1; order: 1; border-radius: 7px; }.demo-session-bar { min-height: 43px; padding: 5px; gap: 4px; }.demo-tab > button { font-size: 11px; gap: 5px; padding-left: 7px; }.demo-session-tools { display: none; }.demo-add { width: 30px; }.demo-tabs { flex: 1; }
-    .demo-terminal-scroll { padding: 12px 11px; }.demo-output, .demo-command-form { font-size: max(12px, calc(var(--demo-font-size) - 1px)); line-height: 1.6; }.demo-cwd { display: none; }.demo-command-form label { flex-basis: 100%; }.demo-command-form label .demo-dollar { display: none; }.demo-command-input input { font-size: 16px; min-height: 36px; }.demo-command-input::before { content: '%'; margin-right: 8px; color: var(--d-muted); }.demo-command-input:focus-within::before { color: var(--d-accent); }.demo-command-input .demo-icon { width: 36px; height: 36px; border: 1px solid var(--d-line); }
+    .demo-terminal-scroll { padding: 12px 11px; }.demo-output, .demo-command-form { font-size: max(12px, calc(var(--demo-font-size) - 1px)); line-height: 1.6; }.demo-cwd { display: none; }.demo-command-form label { flex-basis: 100%; }.demo-command-form label .demo-dollar { display: none; }.demo-command-input input { font-size: 16px; min-height: 48px; }.demo-command-input::before { content: '%'; margin-right: 8px; color: var(--d-muted); }.demo-command-input:focus-within::before { color: var(--d-accent); }.demo-command-input .demo-icon { width: 48px; height: 48px; border: 1px solid var(--d-line); }
     .demo-suggestions { padding: 9px; gap: 5px; }.demo-suggestions > span { flex-basis: 100%; font-size: 10px; }.demo-suggestions button { font-size: 10px; padding: 7px 6px; }
-    .demo-heading { flex-wrap: wrap; min-height: 50px; padding: 12px 10px 7px; gap: 10px; }.demo-heading h3 { font-size: 15px; }.demo-search { max-width: 100%; width: 100%; padding: 6px 10px; }.demo-search input { font-size: 16px; }.demo-content { padding: 10px; }.demo-host { padding: 11px 9px; gap: 8px; }.demo-host > :global(svg) { display: none; }.demo-host-copy strong { font-size: 12px; }.demo-host-copy span { font-size: 10px; }.demo-host-actions { gap: 4px; }.demo-host-actions .demo-button { width: 34px; min-height: 36px; }.demo-host-list { gap: 8px; }
+    .demo-heading { flex-wrap: wrap; min-height: 50px; padding: 12px 10px 7px; gap: 10px; }.demo-heading h3 { font-size: 15px; }.demo-search { max-width: 100%; width: 100%; padding: 0 10px; }.demo-search input { font-size: 16px; min-height: 48px; }.demo-content { padding: 10px; }.demo-host { padding: 11px 9px; gap: 8px; }.demo-host > :global(svg) { display: none; }.demo-host-copy strong { font-size: 12px; }.demo-host-copy span { font-size: 10px; }.demo-host-actions { gap: 4px; }.demo-host-actions .demo-button { width: 44px; min-height: 44px; }.demo-host-list { gap: 8px; }
     .demo-file-toolbar { padding: 7px 10px; gap: 5px; flex-wrap: wrap; }.demo-file-toolbar .demo-search { max-width: 100%; width: 100%; flex-basis: 100%; margin-top: 3px; }.demo-file-row { min-height: 54px; gap: 8px; }.demo-file-open { gap: 8px; }.demo-file-open strong { font-size: 12px; }.demo-file-open small { font-size: 10px; }.demo-file-size { font-size: 10px; }.demo-file-row .demo-icon { width: 36px; height: 40px; }.demo-file-list { padding-top: 0; }.demo-file-preview textarea { font-size: 16px; padding: 12px; }
     .demo-empty { padding: 40px 10px; }.demo-transfer-row { flex-wrap: wrap; }.demo-transfer-row .demo-complete { margin-left: 32px; flex-basis: 100%; }.demo-snippet { padding: 13px 10px; gap: 10px; }.demo-snippet code { font-size: 11px; }.demo-setting { padding: 15px; }
     .demo-caption { align-items: start; gap: 10px; }.demo-caption button { font-size: 10px; padding-top: 14px; }.demo-caption button :global(svg) { display: none; }

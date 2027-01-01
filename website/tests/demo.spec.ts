@@ -13,6 +13,11 @@ for (const [locale, copy] of Object.entries({ en: demoEn, zh: demoZh, ja: demoJa
     const command = page.getByRole('textbox', { name: copy['demo.command'], exact: true });
     const output = page.getByRole('log');
     await command.fill('pw');
+    await command.press('Shift+Tab');
+    await expect(command).not.toBeFocused();
+    await expect(command).toHaveValue('pw');
+    await command.focus();
+    await expect(command).toHaveCSS('outline-style', 'solid');
     await command.press('Tab');
     await expect(command).toHaveValue('pwd');
     await command.press('Tab');
@@ -35,8 +40,14 @@ for (const [locale, copy] of Object.entries({ en: demoEn, zh: demoZh, ja: demoJa
     await expect(output.locator('script')).toHaveCount(0);
 
     await page.locator('.sl-preview-switcher button').nth(0).click();
-    await demo.getByRole('textbox', { name: copy['demo.searchHosts'] }).fill('build');
+    const search = demo.getByRole('searchbox', { name: copy['demo.searchHosts'] });
+    await search.fill(' build ');
     await expect(demo.locator('.demo-host')).toHaveCount(1);
+    await expect(demo.locator('.demo-heading small')).toHaveText('1');
+    await expect(demo.getByRole('search')).toHaveCSS('outline-style', 'solid');
+    await search.press('Escape');
+    await expect(search).toHaveValue('');
+    await expect(demo.locator('.demo-host')).toHaveCount(4);
     await demo.getByRole('button', { name: `${copy['demo.terminal']}: Build Runner`, exact: true }).click();
     await command.fill('hostname');
     await command.press('Enter');

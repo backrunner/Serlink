@@ -36,6 +36,8 @@ class SerlinkApp extends ConsumerWidget {
             unawaited(WatchScreen.open(context, approvals: true));
           }
         };
+      } else {
+        ref.watch(watchVaultBindingProvider);
       }
     }
     if (capabilities.cloudKitSync) {

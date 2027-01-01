@@ -4299,23 +4299,6 @@ final Provider<WatchController> watchControllerProvider =
         ).prepare(plan, validate, cancelled),
       );
       if (platform.watch && !platform.isIOS) {
-        ref.listen(vaultSessionControllerProvider, (_, next) {
-          final session = next.value;
-          if (session == null) {
-            controller.locked();
-            return;
-          }
-          final header = ref
-              .read(vaultSessionControllerProvider.notifier)
-              .service
-              .header;
-          controller.vault(
-            partition: header == null ? null : syncVaultId(header),
-            unlocked:
-                session.vaultState == VaultState.unlocked &&
-                session.localDataHealthy,
-          );
-        }, fireImmediately: true);
         final changes = ref.watch(vaultRecordChangeBusProvider).stream.listen((
           change,
         ) {
@@ -4326,6 +4309,28 @@ final Provider<WatchController> watchControllerProvider =
       ref.onDispose(controller.dispose);
       return controller;
     });
+
+// Keep the listener outside WatchController's provider. The vault must be
+// able to stop Watch synchronously before locking or resetting its data.
+final watchVaultBindingProvider = Provider<void>((ref) {
+  final controller = ref.watch(watchControllerProvider);
+  ref.listen(vaultSessionControllerProvider, (_, next) {
+    final session = next.value;
+    if (session == null) {
+      controller.locked();
+      return;
+    }
+    final header = ref
+        .read(vaultSessionControllerProvider.notifier)
+        .service
+        .header;
+    controller.vault(
+      partition: header == null ? null : syncVaultId(header),
+      unlocked:
+          session.vaultState == VaultState.unlocked && session.localDataHealthy,
+    );
+  }, fireImmediately: true);
+});
 
 final agentSessionBridgeProvider = Provider<AgentSessionBridge>((ref) {
   final platform = ref.watch(platformCapabilitiesProvider);

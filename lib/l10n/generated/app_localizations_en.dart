@@ -109,8 +109,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sessionsEmptyTitle => 'No active tabs';
 
   @override
-  String get sessionsEmptyBody =>
-      'Open a host from Hosts to create a terminal or SFTP tab.';
+  String get sessionsEmptyBody => 'Choose a host for Terminal or SFTP.';
 
   @override
   String get snippetsTitle => 'Snippets';
@@ -128,6 +127,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get snippetsAddTooltip => 'Add snippet';
+
+  @override
+  String get snippetActionsTooltip => 'Snippet actions';
 
   @override
   String get snippetsEmptyTitle => 'No Snippets';
@@ -180,6 +182,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get transfersClearAction => 'Clear';
+
+  @override
+  String get transfersClearFilteredHint =>
+      'Clear the filter to remove all transfers.';
 
   @override
   String get settingsTitle => 'Settings';
@@ -256,18 +262,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get settingsVaultWaitingICloud =>
       'Waiting for iCloud sync. Please wait.';
-
-  @override
-  String get settingsVaultNotCreatedPill => 'Vault not created';
-
-  @override
-  String get settingsVaultLockedPill => 'Vault locked';
-
-  @override
-  String get settingsVaultUnlockedPill => 'Vault unlocked';
-
-  @override
-  String get settingsVaultLoadingPill => 'Vault loading';
 
   @override
   String get settingsVaultNotCreated => 'Not created.';
@@ -557,9 +551,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get settingsImportExportSubtitle =>
       'Backups, OpenSSH files, certificates, known_hosts, and metadata.';
-
-  @override
-  String get settingsImportExportSubtitleMobile => 'Backups and SSH data';
 
   @override
   String get settingsOpenAction => 'Open';
@@ -1137,7 +1128,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get securityAgentAccessWarning =>
-      'Until Serlink quits or you revoke access, the agent can open new sessions on this host, run commands, read terminal output, list remote files and download files.';
+      'The agent can open new sessions on this host, run commands, read terminal output, list remote files and download them.';
 
   @override
   String get securityAgentCommandTitle => 'Agent command confirmation';
@@ -1190,10 +1181,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get hostDisplayNameHostnameHint => 'Same as hostname';
-
-  @override
-  String get hostDisplayNameHostnameHelper =>
-      'Leave blank to use the hostname.';
 
   @override
   String get hostHostnameLabel => 'Hostname';
@@ -1310,16 +1297,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get hostAdvancedConnectionTitle => 'Connection options';
 
   @override
-  String get hostPortForwardingLocalHint =>
-      'Start these local forwards with every SSH session.';
-
-  @override
-  String get hostPortForwardingRemoteHint =>
-      'Start these remote forwards with every SSH session.';
-
-  @override
-  String get hostPortForwardingDynamicHint =>
-      'Start these SOCKS proxies with every SSH session.';
+  String get hostPortForwardingHint => 'Rules start with each SSH session.';
 
   @override
   String get hostTimeoutLabel => 'Timeout (s)';
@@ -1474,6 +1452,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get hostCredentialsHeading => 'Credentials';
 
   @override
+  String get hostHostnameRequired => 'Enter a hostname.';
+
+  @override
+  String get hostUsernameRequired => 'Enter a username.';
+
+  @override
+  String get hostPasswordRequired => 'Enter a password.';
+
+  @override
+  String get hostCredentialOrder => 'Authentication order';
+
+  @override
   String get hostEditCredentialTooltip => 'Edit credential';
 
   @override
@@ -1506,7 +1496,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get hostMoveJumpDown => 'Move down';
 
   @override
-  String get hostPortNumberError => 'Port must be a number.';
+  String get hostPortNumberError => 'Enter a port from 1 to 65535.';
 
   @override
   String get hostSaveFailed => 'Host could not be saved.';
@@ -1697,11 +1687,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'This device will be registered on first sync.';
 
   @override
-  String syncDeviceSingleSubtitle(String name) {
-    return '$name registered for encrypted sync.';
-  }
-
-  @override
   String syncDevicesRegisteredSubtitle(num count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -1710,11 +1695,6 @@ class AppLocalizationsEn extends AppLocalizations {
       one: '1 device registered.',
     );
     return '$_temp0';
-  }
-
-  @override
-  String syncDevicesMultipleSubtitle(num count, String name) {
-    return '$count devices registered. Last writer: $name.';
   }
 
   @override
@@ -1927,6 +1907,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get selectAllAction => 'Select all';
+
+  @override
+  String get selectMatchesAction => 'Select matches';
+
+  @override
+  String get clearMatchesAction => 'Clear matches';
 
   @override
   String get restartAction => 'Restart';
@@ -2197,6 +2183,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get terminalScrollbackLabel => 'Scrollback';
 
   @override
+  String terminalScrollbackCount(int count) {
+    return '$count lines';
+  }
+
+  @override
   String get terminalSaveForHostAction => 'Save for host';
 
   @override
@@ -2219,7 +2210,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get terminalCustomFamilyHelper =>
-      'Type an installed font family, then apply. Nerd Font icons use the built-in font with ordinary fonts.';
+      'Missing icons use the built-in font.';
 
   @override
   String get terminalCustomFamilyHint => 'e.g. JetBrains Mono';
@@ -2392,10 +2383,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Use a strong passphrase for hosts and keys.';
 
   @override
-  String get vaultUnlockSubtitle =>
-      'Enter your passphrase to decrypt your workspace.';
-
-  @override
   String get vaultNewPassphraseLabel => 'New passphrase';
 
   @override
@@ -2491,10 +2478,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get vaultRecoveryKeyTitle => 'Recovery Key';
 
   @override
-  String get vaultRecoveryKeySaveInstruction =>
-      'Save this key before continuing.';
-
-  @override
   String get vaultRecoveryKeyWarningTitle => 'Save this key now';
 
   @override
@@ -2570,10 +2553,6 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get vaultResetSubtitle =>
       'Reset only if you cannot unlock this vault with your passphrase or recovery code.';
-
-  @override
-  String get vaultRecoveryCodeSubtitle =>
-      'Enter your recovery code to unlock this vault.';
 
   @override
   String get vaultRecoveryCodeLabel => 'Recovery code';
@@ -2677,6 +2656,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get syncConflictReviewDialogTitle => 'Review sync conflicts';
 
   @override
+  String get syncConflictMergeTitle => 'Apply selected changes?';
+
+  @override
+  String get syncConflictMergeBody =>
+      'The selected values will replace conflicting fields on this device and the remote server.';
+
+  @override
   String get syncConflictApplying => 'Applying';
 
   @override
@@ -2690,7 +2676,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get syncConflictUnsupportedBody =>
-      'This record type currently requires whole-record resolution. Use the existing local or remote action for this conflict.';
+      'Choose one version for all conflicting records.';
 
   @override
   String syncConflictFieldCount(num count) {
@@ -2705,6 +2691,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sftpParentFolderTooltip => 'Go to parent folder';
+
+  @override
+  String get sftpEntryActionsTooltip => 'File actions';
 
   @override
   String get sftpSearchPlaceholder => 'Search files';
@@ -2997,6 +2986,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get transferRemoteMachineFallback => 'Remote machine';
+
+  @override
+  String get transferLocalPathLabel => 'Local path';
+
+  @override
+  String get transferRemotePathLabel => 'Remote path';
 
   @override
   String get transferFolderKind => 'folder';
@@ -3341,6 +3336,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cancelAction => 'Cancel';
 
   @override
+  String get viewDetailsAction => 'View details';
+
+  @override
   String get selectAction => 'Select';
 
   @override
@@ -3406,6 +3404,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settingsMcpStrictPrivacy => 'Strict host privacy';
+
+  @override
+  String get settingsMcpPrivacyStrictSummary =>
+      'Agents discover only display names and IDs.';
+
+  @override
+  String get settingsMcpPrivacyFullSummary =>
+      'Authorized agents can see host addresses and connection settings.';
 
   @override
   String get settingsMcpStrictPrivacyDescription =>
@@ -3488,7 +3494,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get securityAgentSharingWarning =>
-      'The agent may send shared data to its AI provider under its own settings and policies. Terminal output and files may contain secrets or personal data. Allow only an agent you trust. You can revoke this permission in Settings > Agent access; it expires when Serlink quits.';
+      'Only allow trusted agents. They may send data to their AI provider. Files and terminal output can contain secrets or personal data.';
 
   @override
   String securityAgentAttachBody(String client, String host) {
@@ -3498,6 +3504,10 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get securityAgentAttachWarning =>
       'This allows reading the existing terminal buffer and future output, running commands, listing remote files and downloading files on this connection. Closing agent access leaves your connection open.';
+
+  @override
+  String get securityAgentTemporaryAccess =>
+      'Access expires when Serlink quits. Revoke sooner in Settings → Agent access.';
 
   @override
   String securityAgentSessionIdLabel(String id) {
@@ -3798,11 +3808,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get securityAgentClientAccessScope =>
-      'This grants access to discover hosts under the current privacy setting, open terminal and SFTP sessions, and control existing connections, including their terminal history, on all hosts. Command and SFTP operations follow your approval settings.';
+      'Allow host discovery under your privacy settings, new terminal and SFTP sessions, and control of existing connections and their terminal history on all hosts. Command and SFTP approval settings still apply.';
 
   @override
   String get securityAgentClientAccessRemember =>
-      'Access is remembered across app restarts for clients using this name on this device. Revoke it anytime in Settings → Agent access.';
+      'Applies to clients with this name on this device across app restarts. Revoke in Settings → Agent access.';
 
   @override
   String get securityAgentRememberAction => 'Allow and remember';
@@ -3905,7 +3915,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get watchTestHint =>
-      'Enable notifications on the paired iPhone, lock its screen and send a test. You can test once a minute.';
+      'Lock your iPhone to test alerts. One test per minute.';
 
   @override
   String get watchTestSubmitted =>
@@ -3926,11 +3936,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get watchPairSteps =>
-      'On your Mac, open Settings, choose AI Watch, and show the pairing code. Scan only a code from your own Mac.';
+      'On your Mac, open Settings, then AI Watch. Scan only your own Mac’s code.';
 
   @override
   String get watchPairExplain =>
-      'Your Mac runs the work. Your iPhone signs each request. SSH credentials stay on the Mac.';
+      'iPhone signs requests. Your Mac runs them and keeps your SSH credentials.';
 
   @override
   String get watchMacLocked =>
@@ -3954,14 +3964,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get watchRelayAlertsOff =>
-      'Open Approvals on iPhone to check for requests. Lock screen alerts require the same iCloud account on both devices.';
+      'Check Approvals on iPhone. Alerts require the same iCloud account.';
 
   @override
   String get watchOfficial => 'Serlink relay';
 
   @override
   String get watchOfficialHint =>
-      'Connect to a live terminal without a relay key. Messages are end-to-end encrypted. The relay can see IP addresses and connection times.';
+      'Live terminal, no key needed. Messages are end-to-end encrypted. The relay sees IP addresses and connection times.';
 
   @override
   String get watchOfficialError =>
@@ -4012,7 +4022,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get watchRelayAlertHint =>
-      'Both devices need the same iCloud account. The Mac sends only a random signal to iCloud when a review is needed. Enable notifications on iPhone after pairing.';
+      'Use the same iCloud account and enable iPhone notifications after pairing. iCloud receives only a random signal.';
 
   @override
   String get watchRelayForeground =>
@@ -4112,8 +4122,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get watchAlerts => 'Enable notifications';
 
   @override
-  String get watchAlertsOn =>
-      'Notification permission and iCloud subscription are active.';
+  String get watchAlertsOn => 'iCloud alerts are on.';
 
   @override
   String get watchAlertBody =>
@@ -4121,7 +4130,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get watchAlertHint =>
-      'Notifications hide hosts and commands. If an alert is missed, open the bell on Hosts to check your Mac. Expired requests can’t be approved.';
+      'Alerts hide hosts and commands. Check the bell on Hosts before requests expire.';
 
   @override
   String get watchReady => 'Ready to set up';
@@ -4623,7 +4632,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get watchSetupHint =>
-      'To send tasks from iPhone, choose On demand or Scheduled checks and turn on Codex in the next step.';
+      'For iPhone tasks, choose On demand or Scheduled checks, then enable Codex.';
 
   @override
   String get watchTasksOff =>

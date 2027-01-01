@@ -1,6 +1,54 @@
 part of 'workspace_smoke_test.dart';
 
 void _credentialSelectionTests() {
+  testWidgets('host save errors stay above the keyboard on a narrow phone', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(375, 667);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetViewInsets);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await _pumpLockedVaultApp(
+      tester,
+      capabilities: const PlatformCapabilities(
+        operatingSystem: 'ios',
+        targetPlatform: TargetPlatform.iOS,
+      ),
+    );
+    await _submitVaultPassphrase(tester, 'correct horse battery staple');
+    await _tapAddHost(tester);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    tester.view.viewInsets = const FakeViewPadding(bottom: 290);
+    await tester.pumpAndSettle();
+    Finder keyed(String key) => find.byKey(ValueKey(key));
+    Future<void> check(String message) async {
+      await tester.tap(keyed('host-save-button'));
+      await tester.pumpAndSettle();
+      final error = find.text(message);
+      expect(error, findsOneWidget);
+      final frame = tester.getRect(keyed('host-form-scroll-frame'));
+      expect(tester.getRect(error).top, greaterThan(frame.bottom));
+      expect(tester.getRect(error).bottom, lessThanOrEqualTo(377));
+    }
+
+    await check('Enter a hostname.');
+    await tester.enterText(keyed('host-hostname-field'), 'key.test');
+    await tester.enterText(keyed('host-port-field'), '65536');
+    await check('Enter a port from 1 to 65535.');
+    await tester.enterText(keyed('host-port-field'), '22');
+    await check('Enter a username.');
+    await tester.enterText(keyed('host-username-field'), 'tester');
+    await check('Enter a password.');
+    await tester.enterText(keyed('host-password-field'), 'test-only');
+    tester.view.resetViewInsets();
+    await tester.tap(keyed('host-save-button'));
+    await tester.pumpAndSettle();
+    expect(keyed('host-form-scroll-frame'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final mobile in [false, true]) {
     testWidgets(
       'credential password visibility preserves editing and resets on reopen (mobile: $mobile)',
@@ -1132,6 +1180,16 @@ void _credentialSelectionTests() {
     await tester.pumpAndSettle();
     expect(find.text('Credential 04'), findsOneWidget);
     expect(find.text('All matching credentials are selected'), findsOneWidget);
+    final moveUp = find.byKey(const ValueKey('credential-up-credential-04'));
+    expect(find.text('Authentication order'), findsOneWidget);
+    await tester.ensureVisible(moveUp);
+    await tester.pumpAndSettle();
+    await tester.tap(moveUp);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getTopLeft(find.text('Credential 04')).dy,
+      lessThan(tester.getTopLeft(find.text('Credential 07')).dy),
+    );
     await _searchCredentials(tester, '08');
     await tester.ensureVisible(find.text('Credential 08'));
     await tester.pumpAndSettle();
@@ -1161,8 +1219,8 @@ void _credentialSelectionTests() {
     await tester.pumpAndSettle();
     expect(hosts.hosts.single.identityIds.map((id) => id.value), [
       'credential-09',
-      'credential-07',
       'credential-04',
+      'credential-07',
     ]);
     expect(tester.takeException(), isNull);
   });
@@ -1200,6 +1258,20 @@ void _credentialSelectionTests() {
       expect(
         tester.getTopLeft(find.text('Credential 03')).dy,
         lessThan(tester.getTopLeft(find.text('Credential 00')).dy),
+      );
+      final second = find.text('Credential 00');
+      await tester.ensureVisible(second);
+      await tester.pumpAndSettle();
+      await tester.tap(second);
+      await tester.pumpAndSettle();
+      final move = find.byKey(const ValueKey('credential-down-credential-03'));
+      await tester.ensureVisible(move);
+      await tester.pumpAndSettle();
+      await tester.tap(move);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getTopLeft(second).dy,
+        lessThan(tester.getTopLeft(find.text('Credential 03')).dy),
       );
       expect(tester.takeException(), isNull);
     },

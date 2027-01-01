@@ -78,89 +78,85 @@ class _IdentityEditDialogState extends ConsumerState<_IdentityEditDialog> {
       title: Text(
         _creating ? l10n.credentialAddTitle : l10n.credentialEditTitle,
       ),
-      content: SizedBox(
-        width: 560,
-        child: _loadingSecret
-            ? SizedBox(
-                height: 132,
-                child: Center(
-                  child: SerlinkLoadingIndicator(
-                    semanticsLabel: l10n.credentialLoadingSecretSemantics,
+      content: _EditorContent(
+        error: _errorMessage,
+        child: SizedBox(
+          width: 560,
+          child: _loadingSecret
+              ? SizedBox(
+                  height: 132,
+                  child: Center(
+                    child: SerlinkLoadingIndicator(
+                      semanticsLabel: l10n.credentialLoadingSecretSemantics,
+                    ),
                   ),
-                ),
-              )
-            : SerlinkScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (_creating) ...[
-                      SerlinkScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: SerlinkSegmentedControl<IdentityKind>(
-                            key: const ValueKey('credential-kind-control'),
-                            value: _kind,
-                            segments: [
-                              for (final kind in [
-                                IdentityKind.password,
-                                IdentityKind.privateKey,
-                                IdentityKind.openSshCertificate,
-                                IdentityKind.keyboardInteractive,
-                                if (ref
-                                    .watch(platformCapabilitiesProvider)
-                                    .sshAgentAuth)
-                                  IdentityKind.sshAgent,
-                                if (ref
-                                    .watch(platformCapabilitiesProvider)
-                                    .hardwareKeyAuth)
-                                  IdentityKind.hardwareKey,
-                              ])
-                                SerlinkSegment(
-                                  value: kind,
-                                  icon: _identityKindIcon(kind),
-                                  label: _identityKindLabel(l10n, kind),
-                                ),
-                            ],
-                            onChanged: (kind) {
-                              setState(() {
-                                _kind = kind;
-                              });
-                            },
+                )
+              : SerlinkScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (_creating) ...[
+                        SerlinkScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: SerlinkSegmentedControl<IdentityKind>(
+                              key: const ValueKey('credential-kind-control'),
+                              value: _kind,
+                              segments: [
+                                for (final kind in [
+                                  IdentityKind.password,
+                                  IdentityKind.privateKey,
+                                  IdentityKind.openSshCertificate,
+                                  IdentityKind.keyboardInteractive,
+                                  if (ref
+                                      .watch(platformCapabilitiesProvider)
+                                      .sshAgentAuth)
+                                    IdentityKind.sshAgent,
+                                  if (ref
+                                      .watch(platformCapabilitiesProvider)
+                                      .hardwareKeyAuth)
+                                    IdentityKind.hardwareKey,
+                                ])
+                                  SerlinkSegment(
+                                    value: kind,
+                                    icon: _identityKindIcon(kind),
+                                    label: _identityKindLabel(l10n, kind),
+                                  ),
+                              ],
+                              onChanged: (kind) {
+                                setState(() {
+                                  _kind = kind;
+                                });
+                              },
+                            ),
                           ),
                         ),
+                        const SizedBox(height: 12),
+                      ],
+                      SerlinkTextField(
+                        key: const ValueKey('credential-display-name-field'),
+                        controller: _displayNameController,
+                        decoration: InputDecoration(
+                          labelText: l10n.credentialNameLabel,
+                        ),
+                        textInputAction: TextInputAction.next,
                       ),
                       const SizedBox(height: 12),
-                    ],
-                    SerlinkTextField(
-                      key: const ValueKey('credential-display-name-field'),
-                      controller: _displayNameController,
-                      decoration: InputDecoration(
-                        labelText: l10n.credentialNameLabel,
+                      SerlinkTextField(
+                        key: const ValueKey('credential-username-hint-field'),
+                        controller: _usernameHintController,
+                        decoration: InputDecoration(
+                          labelText: l10n.credentialUsernameHintLabel,
+                        ),
+                        textInputAction: TextInputAction.next,
                       ),
-                      textInputAction: TextInputAction.next,
-                    ),
-                    const SizedBox(height: 12),
-                    SerlinkTextField(
-                      key: const ValueKey('credential-username-hint-field'),
-                      controller: _usernameHintController,
-                      decoration: InputDecoration(
-                        labelText: l10n.credentialUsernameHintLabel,
-                      ),
-                      textInputAction: TextInputAction.next,
-                    ),
-                    const SizedBox(height: 12),
-                    _secretFields(),
-                    if (_errorMessage != null) ...[
                       const SizedBox(height: 12),
-                      SerlinkAlert.danger(
-                        message: _errorMessage!,
-                        compact: true,
-                      ),
+                      _secretFields(),
                     ],
-                  ],
+                  ),
                 ),
-              ),
+        ),
       ),
       actions: [
         SerlinkTextButton(
@@ -169,7 +165,7 @@ class _IdentityEditDialogState extends ConsumerState<_IdentityEditDialog> {
         ),
         SerlinkFilledButton(
           key: const ValueKey('credential-save-button'),
-          onPressed: _loadingSecret || _saving ? null : _save,
+          onPressed: _loadingSecret || _saving || _generatingKey ? null : _save,
           child: Text(_saving ? l10n.savingAction : l10n.saveAction),
         ),
       ],
@@ -208,38 +204,35 @@ class _IdentityEditDialogState extends ConsumerState<_IdentityEditDialog> {
       IdentityKind.privateKey => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Expanded(
-                child: SerlinkScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: SerlinkSegmentedControl<GeneratedSshKeyType>(
-                      key: const ValueKey('credential-key-type-control'),
-                      value: _keyType,
-                      segments: const [
-                        SerlinkSegment(
-                          value: GeneratedSshKeyType.ed25519,
-                          icon: Icons.key_outlined,
-                          label: 'Ed25519',
-                        ),
-                        SerlinkSegment(
-                          value: GeneratedSshKeyType.rsa3072,
-                          icon: Icons.key_outlined,
-                          label: 'RSA 3072',
-                        ),
-                      ],
-                      onChanged: (type) {
-                        setState(() {
-                          _keyType = type;
-                        });
-                      },
+              SerlinkScrollView(
+                scrollDirection: Axis.horizontal,
+                child: SerlinkSegmentedControl<GeneratedSshKeyType>(
+                  key: const ValueKey('credential-key-type-control'),
+                  value: _keyType,
+                  segments: const [
+                    SerlinkSegment(
+                      value: GeneratedSshKeyType.ed25519,
+                      icon: Icons.key_outlined,
+                      label: 'Ed25519',
                     ),
-                  ),
+                    SerlinkSegment(
+                      value: GeneratedSshKeyType.rsa3072,
+                      icon: Icons.key_outlined,
+                      label: 'RSA 3072',
+                    ),
+                  ],
+                  onChanged: (type) {
+                    setState(() {
+                      _keyType = type;
+                    });
+                  },
                 ),
               ),
-              const SizedBox(width: 8),
               SerlinkOutlinedButton.icon(
                 key: const ValueKey('credential-generate-key-button'),
                 onPressed: _generatingKey ? null : _generateKey,
@@ -364,6 +357,7 @@ class _IdentityEditDialogState extends ConsumerState<_IdentityEditDialog> {
   }
 
   Future<void> _save() async {
+    if (_saving || _loadingSecret || _generatingKey) return;
     setState(() {
       _saving = true;
       _errorMessage = null;
@@ -444,7 +438,9 @@ class _IdentityEditDialogState extends ConsumerState<_IdentityEditDialog> {
       if (mounted) {
         setState(() {
           _saving = false;
-          _errorMessage = error.message;
+          _errorMessage = error.code == 'identity.password_required'
+              ? context.l10n.hostPasswordRequired
+              : error.message;
         });
       }
     } on Object {

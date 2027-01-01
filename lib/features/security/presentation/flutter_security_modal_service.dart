@@ -137,7 +137,7 @@ class FlutterSecurityModalService
           : prompt.discoveryStrict != null
           ? l10n.securityAgentDiscoveryTitle
           : l10n.securityAgentAccessTitle,
-      body: _agentAccessDescription(l10n, prompt),
+      body: _agentAccessDisclosure(l10n, prompt).join('\n\n'),
       // Data-sharing scopes need the complete disclosure in the app. Alerts
       // still offer Deny / View details; short command approvals remain direct.
       directApproval: false,
@@ -485,7 +485,10 @@ class _WebDavCertificateDialog extends StatelessWidget {
               ),
               if (certificate.requiresClockReview) ...[
                 const SizedBox(height: 12),
-                Text(l10n.securityCertificateClockWarning),
+                SerlinkAlert.warning(
+                  message: l10n.securityCertificateClockWarning,
+                  compact: true,
+                ),
               ],
             ],
           ),
@@ -707,28 +710,39 @@ class _MultilinePasteDialog extends StatelessWidget {
   }
 }
 
-String _agentAccessDescription(
+/// Use the same scope and lifetime for the notification and full dialog.
+List<String> _agentAccessDisclosure(
   AppLocalizations l10n,
   AgentAccessPrompt prompt,
 ) {
-  if (prompt.rememberClient) {
-    return '${l10n.securityAgentClientAccessBody(prompt.clientName)}\n\n'
-        '${l10n.securityAgentClientAccessScope}\n\n'
-        '${l10n.securityAgentClientAccessRemember}\n\n'
-        '${l10n.securityAgentSharingWarning}';
-  }
-  final strict = prompt.discoveryStrict;
-  if (strict != null) {
-    return '${l10n.securityAgentDiscoveryBody(prompt.clientName)}\n\n'
-        '${strict ? l10n.securityAgentDiscoveryStrict : l10n.securityAgentDiscoveryFull}\n\n'
-        '${l10n.securityAgentSharingWarning}';
-  }
-  if (prompt.existingSessionId != null) {
-    return '${l10n.securityAgentAttachBody(prompt.clientName, prompt.hostDisplayName)}\n\n'
-        '${l10n.securityAgentAttachWarning}\n\n${l10n.securityAgentSharingWarning}';
-  }
-  return '${l10n.securityAgentAccessBody(prompt.clientName, prompt.hostDisplayName)}\n\n'
-      '${l10n.securityAgentAccessWarning}\n\n${l10n.securityAgentSharingWarning}';
+  final (request, scope) = switch (prompt) {
+    AgentAccessPrompt(rememberClient: true) => (
+      l10n.securityAgentClientAccessBody(prompt.clientName),
+      l10n.securityAgentClientAccessScope,
+    ),
+    AgentAccessPrompt(discoveryStrict: final strict?) => (
+      l10n.securityAgentDiscoveryBody(prompt.clientName),
+      strict
+          ? l10n.securityAgentDiscoveryStrict
+          : l10n.securityAgentDiscoveryFull,
+    ),
+    AgentAccessPrompt(existingSessionId: != null) => (
+      l10n.securityAgentAttachBody(prompt.clientName, prompt.hostDisplayName),
+      l10n.securityAgentAttachWarning,
+    ),
+    _ => (
+      l10n.securityAgentAccessBody(prompt.clientName, prompt.hostDisplayName),
+      l10n.securityAgentAccessWarning,
+    ),
+  };
+  return [
+    request,
+    scope,
+    prompt.rememberClient
+        ? l10n.securityAgentClientAccessRemember
+        : l10n.securityAgentTemporaryAccess,
+    l10n.securityAgentSharingWarning,
+  ];
 }
 
 class _AgentAccessDialog extends StatelessWidget {
@@ -755,7 +769,22 @@ class _AgentAccessDialog extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(_agentAccessDescription(l10n, prompt)),
+              for (final (index, paragraph) in _agentAccessDisclosure(
+                l10n,
+                prompt,
+              ).indexed)
+                Padding(
+                  padding: EdgeInsets.only(top: index == 0 ? 0 : 10),
+                  child: Text(
+                    paragraph,
+                    style: index == 0
+                        ? TextStyle(
+                            fontWeight: FontWeight.w600,
+                            color: context.tokens.textPrimary,
+                          )
+                        : null,
+                  ),
+                ),
               if (prompt.hostId.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 Text(l10n.securityAgentAccessHostIdLabel(prompt.hostId)),

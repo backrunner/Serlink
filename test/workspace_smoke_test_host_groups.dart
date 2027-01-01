@@ -1,6 +1,182 @@
 part of 'workspace_smoke_test.dart';
 
 void _hostGroupTests() {
+  testWidgets(
+    'host forwarding shows only the chosen fields and keeps rules visible',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(375, 667);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final hosts = _MemoryHostRepository();
+      await _pumpLockedVaultApp(
+        tester,
+        hostRepository: hosts,
+        capabilities: const PlatformCapabilities(
+          operatingSystem: 'ios',
+          targetPlatform: TargetPlatform.iOS,
+        ),
+      );
+      await _submitVaultPassphrase(tester, 'correct horse battery staple');
+      await _tapAddHost(tester);
+      Finder keyed(String key) => find.byKey(ValueKey(key));
+      await tester.enterText(keyed('host-hostname-field'), 'forward.internal');
+      await tester.enterText(keyed('host-username-field'), 'ops');
+      await tester.enterText(keyed('host-password-field'), 'test-only');
+      tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+      await tester.pumpAndSettle();
+
+      Future<void> tap(String label) async {
+        final target = find.text(label);
+        await tester.ensureVisible(target);
+        await tester.pumpAndSettle();
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+
+      await tap('Port forwarding');
+      expect(find.text('Rules start with each SSH session.'), findsOneWidget);
+      final localPort = keyed('host-local-forward-local-port-field');
+      final remotePort = keyed('host-remote-forward-bind-port-field');
+      final socksPort = keyed('host-dynamic-forward-bind-port-field');
+      expect(localPort, findsNothing);
+      expect(remotePort, findsNothing);
+      expect(socksPort, findsNothing);
+      await tap('Local');
+      expect(remotePort, findsNothing);
+      await tester.enterText(localPort, '8080');
+      await tester.enterText(
+        keyed('host-local-forward-remote-port-field'),
+        '80',
+      );
+      await tap('Create');
+      await tap('Local');
+      expect(find.text('127.0.0.1:8080 → 127.0.0.1:80'), findsOneWidget);
+      await tap('Remote');
+      await tester.enterText(remotePort, '5222');
+      await tester.enterText(
+        keyed('host-remote-forward-local-port-field'),
+        '22',
+      );
+      await tap('Create');
+      await tap('Remote');
+      expect(find.text('127.0.0.1:5222 → 127.0.0.1:22'), findsOneWidget);
+      await tap('SOCKS Proxy');
+      await tester.enterText(socksPort, '1080');
+      await tap('Create');
+      expect(find.text('127.0.0.1:1080'), findsOneWidget);
+      await tester.tap(keyed('host-save-button'));
+      await tester.pumpAndSettle();
+      final rules = hosts.hosts.single.portForwarding;
+      expect(rules.localForwards.single.localPort, 8080);
+      expect(rules.remoteForwards.single.bindPort, 5222);
+      expect(rules.dynamicForwards.single.bindPort, 1080);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  for (final mobile in [false, true]) {
+    testWidgets(
+      'large host group lists support search and cancel (mobile: $mobile)',
+      (tester) async {
+        if (mobile) {
+          tester.view.devicePixelRatio = 1;
+          tester.view.physicalSize = const Size(375, 667);
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          addTearDown(tester.view.resetViewInsets);
+          addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        }
+        final hosts = _MemoryHostRepository();
+        for (var i = 0; i < 100; i++) {
+          await hosts.save(
+            _hostConfig(
+              id: 'grouped-$i',
+              displayName: 'Grouped $i',
+              hostname: 'host-$i.internal',
+              groupId: 'Group ${i.toString().padLeft(2, '0')}',
+              createdAt: DateTime.utc(2026),
+            ),
+          );
+        }
+        await _pumpLockedVaultApp(
+          tester,
+          hostRepository: hosts,
+          capabilities: PlatformCapabilities(
+            operatingSystem: mobile ? 'ios' : 'macos',
+            targetPlatform: mobile ? TargetPlatform.iOS : TargetPlatform.macOS,
+          ),
+        );
+        await _submitVaultPassphrase(tester, 'correct horse battery staple');
+        await tester.pumpAndSettle();
+        final search = find.byKey(const ValueKey('host-group-search'));
+        final option = find.byKey(const ValueKey('host-group-option-Group 99'));
+        if (!mobile) {
+          await _openHostContextMenu(tester, 'Grouped 0');
+          await tester.tap(find.text('Add to group…'));
+          await tester.pumpAndSettle();
+          expect(option, findsNothing);
+          await tester.enterText(search, 'group 99');
+          await tester.pumpAndSettle();
+          await tester.tap(option);
+          await tester.pumpAndSettle();
+          expect((await hosts.read(HostId('grouped-0')))!.groupId, 'Group 99');
+        }
+        await _tapAddHost(tester);
+        if (mobile) tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+        final field = find.byKey(const ValueKey('host-group-select'));
+        Future<void> open() async {
+          await tester.ensureVisible(field);
+          await tester.pumpAndSettle();
+          await tester.tap(field);
+          await tester.pumpAndSettle();
+        }
+
+        await open();
+        expect(option, findsNothing);
+        if (mobile) tester.view.viewInsets = const FakeViewPadding(bottom: 290);
+        await tester.enterText(search, 'missing');
+        await tester.pumpAndSettle();
+        expect(find.text('No Matches'), findsOneWidget);
+        await tester.enterText(search, ' GROUP 99 ');
+        await tester.pumpAndSettle();
+        await tester.tap(option);
+        if (mobile) tester.view.resetViewInsets();
+        await tester.pumpAndSettle();
+        await open();
+        await tester.tap(find.text('Cancel').hitTestable());
+        await tester.pumpAndSettle();
+        expect(search, findsNothing);
+        expect(
+          find.descendant(of: field, matching: find.text('Group 99')),
+          findsOneWidget,
+        );
+        await tester.enterText(
+          find.byKey(const ValueKey('host-hostname-field')),
+          'new.test',
+        );
+        await tester.enterText(
+          find.byKey(const ValueKey('host-username-field')),
+          'ops',
+        );
+        await tester.enterText(
+          find.byKey(const ValueKey('host-password-field')),
+          'test-only',
+        );
+        await tester.tap(find.byKey(const ValueKey('host-save-button')));
+        await tester.pumpAndSettle();
+        expect(
+          hosts.hosts
+              .singleWhere((host) => host.hostname == 'new.test')
+              .groupId,
+          'Group 99',
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   testWidgets('host context menu highlights its row and moves to any group', (
     tester,
   ) async {
@@ -526,6 +702,20 @@ void _hostGroupTests() {
       await tester.tap(find.byKey(const ValueKey('host-group-select')));
       await tester.pumpAndSettle();
       expect(find.text('Production').hitTestable(), findsOneWidget);
+      await tester.tap(find.text('New group…').hitTestable());
+      await tester.pumpAndSettle();
+      final save = find.byKey(const ValueKey('host-save-button'));
+      final group = find.byKey(const ValueKey('host-new-group-field'));
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(find.text('Enter a valid group name.'), findsOneWidget);
+      await tester.enterText(group, ' production ');
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('A group with this name already exists.'),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     },
   );

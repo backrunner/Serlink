@@ -142,6 +142,16 @@ void main() {
     expect(find.text('Remember agent access'), findsOneWidget);
     expect(find.textContaining('on all hosts'), findsOneWidget);
     expect(find.textContaining('across app restarts'), findsOneWidget);
+    expect(find.textContaining('AI provider'), findsOneWidget);
+    expect(find.textContaining('expires when Serlink quits'), findsNothing);
+    expect(
+      notifications.requests.single['body'],
+      contains('across app restarts'),
+    );
+    expect(
+      notifications.requests.single['body'],
+      isNot(contains('expires when Serlink quits')),
+    );
     expect(notifications.requests.single['directApproval'], false);
     await tester.tap(find.text('Allow and remember'));
     await tester.pumpAndSettle();
@@ -213,6 +223,11 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(find.textContaining('AI provider'), findsOneWidget);
+        expect(
+          find.textContaining('expires when Serlink quits'),
+          findsOneWidget,
+        );
+        expect(find.textContaining('across app restarts'), findsNothing);
         expect(notifications.requests.single['directApproval'], false);
         expect(
           find.textContaining(

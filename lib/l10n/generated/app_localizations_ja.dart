@@ -106,7 +106,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get sessionsEmptyTitle => 'アクティブなタブはありません';
 
   @override
-  String get sessionsEmptyBody => 'ホストから開くと、端末または SFTP タブを作成できます。';
+  String get sessionsEmptyBody => 'ターミナルまたは SFTP で接続するホストを選択します。';
 
   @override
   String get snippetsTitle => 'スニペット';
@@ -122,6 +122,9 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get snippetsAddTooltip => 'スニペットを追加';
+
+  @override
+  String get snippetActionsTooltip => 'スニペットの操作';
 
   @override
   String get snippetsEmptyTitle => 'スニペットがありません';
@@ -159,6 +162,9 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get transfersClearAction => 'クリア';
+
+  @override
+  String get transfersClearFilteredHint => 'すべての転送履歴を消去するにはフィルターを解除してください。';
 
   @override
   String get settingsTitle => '設定';
@@ -232,18 +238,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get settingsVaultWaitingICloud => 'iCloud 同期を待っています。しばらくお待ちください。';
-
-  @override
-  String get settingsVaultNotCreatedPill => 'ボールト未作成';
-
-  @override
-  String get settingsVaultLockedPill => 'ボールトはロック中';
-
-  @override
-  String get settingsVaultUnlockedPill => 'ボールトはロック解除済み';
-
-  @override
-  String get settingsVaultLoadingPill => 'ボールトを読み込み中';
 
   @override
   String get settingsVaultNotCreated => '未作成です。';
@@ -515,9 +509,6 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get settingsImportExportSubtitle =>
       'バックアップ、OpenSSH ファイル、証明書、known_hosts、メタデータ。';
-
-  @override
-  String get settingsImportExportSubtitleMobile => 'バックアップと SSH';
 
   @override
   String get settingsOpenAction => '開く';
@@ -1056,7 +1047,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get securityAgentAccessWarning =>
-      'Serlink を終了するか許可を取り消すまで、エージェントはこのホストで新しいセッションを開き、コマンドの実行、端末出力の読み取り、リモートファイルの一覧表示とダウンロードができます。';
+      'このホストで新しいセッションの開始、コマンドの実行、端末出力の読み取り、リモートファイルの一覧表示とダウンロードを許可します。';
 
   @override
   String get securityAgentCommandTitle => 'エージェントのコマンド確認';
@@ -1109,9 +1100,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get hostDisplayNameHostnameHint => 'ホスト名と同じ';
-
-  @override
-  String get hostDisplayNameHostnameHelper => '空のままにするとホスト名が使われます。';
 
   @override
   String get hostHostnameLabel => 'ホスト名';
@@ -1228,14 +1216,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get hostAdvancedConnectionTitle => '接続オプション';
 
   @override
-  String get hostPortForwardingLocalHint => 'SSH セッションの開始時にこれらのローカル転送を開始します。';
-
-  @override
-  String get hostPortForwardingRemoteHint => 'SSH セッションの開始時にこれらのリモート転送を開始します。';
-
-  @override
-  String get hostPortForwardingDynamicHint =>
-      'SSH セッションの開始時にこれらの SOCKS プロキシを開始します。';
+  String get hostPortForwardingHint => 'SSH セッションの開始時にルールを有効にします。';
 
   @override
   String get hostTimeoutLabel => 'タイムアウト（秒）';
@@ -1385,6 +1366,18 @@ class AppLocalizationsJa extends AppLocalizations {
   String get hostCredentialsHeading => '認証情報';
 
   @override
+  String get hostHostnameRequired => 'ホスト名を入力してください。';
+
+  @override
+  String get hostUsernameRequired => 'ユーザー名を入力してください。';
+
+  @override
+  String get hostPasswordRequired => 'パスワードを入力してください。';
+
+  @override
+  String get hostCredentialOrder => '認証順序';
+
+  @override
   String get hostEditCredentialTooltip => '認証情報を編集';
 
   @override
@@ -1415,7 +1408,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get hostMoveJumpDown => '下へ移動';
 
   @override
-  String get hostPortNumberError => 'ポートは数字で入力してください。';
+  String get hostPortNumberError => 'ポート番号は 1 から 65535 の範囲で入力してください。';
 
   @override
   String get hostSaveFailed => 'ホストを保存できませんでした。';
@@ -1599,18 +1592,8 @@ class AppLocalizationsJa extends AppLocalizations {
   String get syncDevicesWillRegister => 'このデバイスは最初の同期時に登録されます。';
 
   @override
-  String syncDeviceSingleSubtitle(String name) {
-    return '$name は暗号化同期用に登録されています。';
-  }
-
-  @override
   String syncDevicesRegisteredSubtitle(num count) {
     return '$count 台のデバイスが登録済みです。';
-  }
-
-  @override
-  String syncDevicesMultipleSubtitle(num count, String name) {
-    return '$count 台のデバイスが登録済みです。最後の書き込み: $name。';
   }
 
   @override
@@ -1817,6 +1800,12 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get selectAllAction => 'すべて選択';
+
+  @override
+  String get selectMatchesAction => '検索結果を選択';
+
+  @override
+  String get clearMatchesAction => '検索結果の選択を解除';
 
   @override
   String get restartAction => '再起動';
@@ -2072,6 +2061,11 @@ class AppLocalizationsJa extends AppLocalizations {
   String get terminalScrollbackLabel => 'スクロールバック';
 
   @override
+  String terminalScrollbackCount(int count) {
+    return '$count 行';
+  }
+
+  @override
   String get terminalSaveForHostAction => 'ホスト用に保存';
 
   @override
@@ -2093,8 +2087,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get terminalCustomFamilyLabel => 'カスタムファミリー';
 
   @override
-  String get terminalCustomFamilyHelper =>
-      'インストール済みフォントファミリーを入力して適用します。通常フォントの Nerd Font アイコンは内蔵フォントで表示します。';
+  String get terminalCustomFamilyHelper => '不足するアイコンには内蔵フォントを使用します。';
 
   @override
   String get terminalCustomFamilyHint => '例: JetBrains Mono';
@@ -2258,9 +2251,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get vaultCreateSubtitle => '強力なパスフレーズでホストと鍵を保護します。';
 
   @override
-  String get vaultUnlockSubtitle => 'ワークスペースを復号するにはパスフレーズを入力してください。';
-
-  @override
   String get vaultNewPassphraseLabel => '新しいパスフレーズ';
 
   @override
@@ -2348,9 +2338,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get vaultRecoveryKeyTitle => '復旧キー';
 
   @override
-  String get vaultRecoveryKeySaveInstruction => '続行する前にこのキーを保存してください。';
-
-  @override
   String get vaultRecoveryKeyWarningTitle => '今すぐこのキーを保存してください';
 
   @override
@@ -2418,9 +2405,6 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get vaultResetSubtitle =>
       'パスフレーズまたは復旧コードでこのボールトを解除できない場合のみリセットしてください。';
-
-  @override
-  String get vaultRecoveryCodeSubtitle => 'このボールトを解除するには復旧コードを入力してください。';
 
   @override
   String get vaultRecoveryCodeLabel => '復旧コード';
@@ -2520,6 +2504,12 @@ class AppLocalizationsJa extends AppLocalizations {
   String get syncConflictReviewDialogTitle => '同期競合を確認';
 
   @override
+  String get syncConflictMergeTitle => '選択した変更を適用しますか？';
+
+  @override
+  String get syncConflictMergeBody => '選択した値で、この端末とリモートの競合フィールドを上書きします。';
+
+  @override
   String get syncConflictApplying => '適用中';
 
   @override
@@ -2532,8 +2522,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get syncConflictRemoteLabel => 'リモート';
 
   @override
-  String get syncConflictUnsupportedBody =>
-      'このレコードタイプは現在、レコード全体での解決が必要です。この競合には既存のローカルまたはリモート操作を使用してください。';
+  String get syncConflictUnsupportedBody => 'すべての競合レコードに適用するバージョンを選んでください。';
 
   @override
   String syncConflictFieldCount(num count) {
@@ -2542,6 +2531,9 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get sftpParentFolderTooltip => '親フォルダへ移動';
+
+  @override
+  String get sftpEntryActionsTooltip => 'ファイル操作';
 
   @override
   String get sftpSearchPlaceholder => 'ファイルを検索';
@@ -2830,6 +2822,12 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get transferRemoteMachineFallback => 'リモートマシン';
+
+  @override
+  String get transferLocalPathLabel => 'ローカルパス';
+
+  @override
+  String get transferRemotePathLabel => 'リモートパス';
 
   @override
   String get transferFolderKind => 'フォルダ';
@@ -3160,6 +3158,9 @@ class AppLocalizationsJa extends AppLocalizations {
   String get cancelAction => 'キャンセル';
 
   @override
+  String get viewDetailsAction => '詳細を表示';
+
+  @override
   String get selectAction => '選択';
 
   @override
@@ -3222,6 +3223,12 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get settingsMcpStrictPrivacy => '厳格なホストプライバシー';
+
+  @override
+  String get settingsMcpPrivacyStrictSummary => '検出時に表示名と ID のみを公開します。';
+
+  @override
+  String get settingsMcpPrivacyFullSummary => '許可したエージェントにホストのアドレスと接続設定を公開します。';
 
   @override
   String get settingsMcpStrictPrivacyDescription =>
@@ -3299,7 +3306,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get securityAgentSharingWarning =>
-      'エージェントは自身の設定とポリシーに従い、共有データを AI 提供者に送信する場合があります。端末出力やファイルには秘密情報や個人情報が含まれる場合があります。信頼できるエージェントのみ許可してください。設定 > エージェントアクセスで取り消せます。Serlink を終了すると許可は失効します。';
+      '信頼できるエージェントにのみ許可してください。データが AI 提供者に送信される場合があります。ファイルや端末出力には秘密情報や個人情報が含まれることがあります。';
 
   @override
   String securityAgentAttachBody(String client, String host) {
@@ -3309,6 +3316,10 @@ class AppLocalizationsJa extends AppLocalizations {
   @override
   String get securityAgentAttachWarning =>
       'この接続の既存の端末バッファと今後の出力の読み取り、コマンド実行、リモートファイルの一覧表示とダウンロードを許可します。エージェントアクセスを終了しても接続は維持されます。';
+
+  @override
+  String get securityAgentTemporaryAccess =>
+      'Serlink を終了すると許可は失効します。「設定 → エージェントアクセス」でいつでも取り消せます。';
 
   @override
   String securityAgentSessionIdLabel(String id) {
@@ -3602,11 +3613,11 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get securityAgentClientAccessScope =>
-      '現在のプライバシー設定でのホスト検出、端末と SFTP セッションの開始、すべてのホストの既存接続の操作と端末履歴の読み取りを許可します。コマンドと SFTP 操作にはそれぞれの承認設定が適用されます。';
+      'プライバシー設定に沿ったホスト検出と、全ホストでの端末および SFTP セッションの開始、既存接続の操作と端末履歴の読み取りを許可します。コマンドと SFTP の承認設定は引き続き適用されます。';
 
   @override
   String get securityAgentClientAccessRemember =>
-      '同じクライアント名のアクセスをこのデバイスに記憶し、アプリ再起動後も維持します。「設定 → エージェントアクセス」でいつでも取り消せます。';
+      'この端末の同名クライアントには再起動後も許可が有効です。「設定 → エージェントアクセス」で取り消せます。';
 
   @override
   String get securityAgentRememberAction => '許可して記憶';
@@ -3696,8 +3707,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get watchTestSending => '送信中…';
 
   @override
-  String get watchTestHint =>
-      'ペアリング済みの iPhone で通知を有効にし、画面をロックしてからテストします。1分に1回送信できます。';
+  String get watchTestHint => 'iPhone をロックして通知をテストします。毎分 1 回までです。';
 
   @override
   String get watchTestSubmitted =>
@@ -3717,11 +3727,10 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get watchPairSteps =>
-      'Mac の設定で「AI 見守り」を開き、ペアリングコードを表示します。自分の Mac のコードだけを読み取ってください。';
+      'Mac の「設定」で「AI 見守り」を開き、自分の Mac のコードだけを読み取ってください。';
 
   @override
-  String get watchPairExplain =>
-      'Mac が作業を実行し、iPhone が操作ごとに署名します。見守り用の SSH 認証情報は Mac に保管されます。';
+  String get watchPairExplain => 'iPhone で署名し、Mac で実行します。SSH 認証情報は Mac に残ります。';
 
   @override
   String get watchMacLocked => 'この Mac でボールトのロックを解除してから、ペアリングや権限の変更を行ってください。';
@@ -3743,14 +3752,14 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get watchRelayAlertsOff =>
-      'オフの場合も iPhone の「承認」で依頼を確認できます。ロック画面の通知には両方で同じ iCloud アカウントが必要です。';
+      '承認は iPhone で確認できます。通知には同じ iCloud アカウントが必要です。';
 
   @override
   String get watchOfficial => 'Serlink 公式中継';
 
   @override
   String get watchOfficialHint =>
-      '中継キーの設定なしで対話型端末を使えます。メッセージはエンドツーエンドで暗号化されます。中継側では IP アドレスと接続時刻が分かります。';
+      '鍵なしでリアルタイム接続できます。通信はエンドツーエンドで暗号化され、中継側には IP アドレスと接続時刻が伝わります。';
 
   @override
   String get watchOfficialError =>
@@ -3799,7 +3808,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get watchRelayAlertHint =>
-      '同じ iCloud アカウントが必要です。承認待ちになると Mac はランダムな値だけを iCloud に送ります。ペアリング後に iPhone で通知を有効にしてください。';
+      '同じ iCloud アカウントでペアリング後、iPhone の通知を有効にします。iCloud に送るのはランダムな信号だけです。';
 
   @override
   String get watchRelayForeground =>
@@ -3896,14 +3905,13 @@ class AppLocalizationsJa extends AppLocalizations {
   String get watchAlerts => '通知を有効にする';
 
   @override
-  String get watchAlertsOn => 'システム通知の許可と iCloud のサブスクリプションは有効です。';
+  String get watchAlertsOn => 'iCloud 通知はオンです。';
 
   @override
   String get watchAlertBody => '承認依頼や見守りの更新を Serlink で確認してください。';
 
   @override
-  String get watchAlertHint =>
-      '通知にホストやコマンドは表示されません。通知が届かない場合はホスト画面のベルから Mac に問い合わせてください。期限切れの依頼は承認できません。';
+  String get watchAlertHint => '通知にホストやコマンドは表示されません。期限前にホスト画面のベルから確認してください。';
 
   @override
   String get watchReady => '設定できます';
@@ -4377,7 +4385,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get watchSetupHint =>
-      'iPhone から依頼するには、オンデマンドまたは定期チェックを選び、次の画面で Codex を有効にします。';
+      'iPhone からタスクを送るには、オンデマンドまたは定期チェックを選び、次に Codex を有効にします。';
 
   @override
   String get watchTasksOff =>

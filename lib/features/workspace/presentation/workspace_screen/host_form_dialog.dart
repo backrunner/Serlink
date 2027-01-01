@@ -209,306 +209,314 @@ class _HostFormDialogState extends ConsumerState<_HostFormDialog> {
       titlePadding: layout.titlePadding,
       contentPadding: layout.contentPadding,
       actionsPadding: layout.actionsPadding,
-      content: _DialogScrollFrame(
-        key: const ValueKey('host-form-scroll-frame'),
-        width: layout.contentWidth,
-        height: capabilities.isIOS ? double.infinity : layout.contentHeight,
-        controller: _scrollController,
-        fillHeight: true,
-        padding: layout.scrollPadding,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _HostFormSection(
-              title: l10n.hostSectionConnection,
-              icon: Icons.dns_outlined,
-              padding: layout.sectionPadding,
-              child: Column(
-                children: [
-                  SerlinkTextField(
-                    key: const ValueKey('host-display-name-field'),
-                    controller: _displayNameController,
-                    decoration: InputDecoration(
-                      labelText: l10n.hostDisplayNameOptionalLabel,
-                      hintText: l10n.hostDisplayNameHostnameHint,
-                      helperText: l10n.hostDisplayNameHostnameHelper,
+      content: _EditorContent(
+        error: _errorMessage,
+        child: _DialogScrollFrame(
+          key: const ValueKey('host-form-scroll-frame'),
+          width: layout.contentWidth,
+          height: capabilities.isIOS ? double.infinity : layout.contentHeight,
+          controller: _scrollController,
+          fillHeight: true,
+          padding: layout.scrollPadding,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _HostFormSection(
+                title: l10n.hostSectionConnection,
+                icon: Icons.dns_outlined,
+                padding: layout.sectionPadding,
+                child: Column(
+                  children: [
+                    SerlinkTextField(
+                      key: const ValueKey('host-display-name-field'),
+                      controller: _displayNameController,
+                      decoration: InputDecoration(
+                        labelText: l10n.hostDisplayNameOptionalLabel,
+                        hintText: l10n.hostDisplayNameHostnameHint,
+                      ),
+                      textInputAction: TextInputAction.next,
                     ),
-                    textInputAction: TextInputAction.next,
-                  ),
-                  SizedBox(height: layout.fieldGap),
-                  Row(
-                    children: [
-                      Expanded(
-                        flex: 3,
-                        child: SerlinkTextField(
-                          key: const ValueKey('host-hostname-field'),
-                          controller: _hostnameController,
-                          decoration: InputDecoration(
-                            labelText: l10n.hostHostnameLabel,
-                          ),
-                          textInputAction: TextInputAction.next,
-                        ),
-                      ),
-                      SizedBox(width: layout.inlineGap),
-                      Expanded(
-                        child: SerlinkTextField(
-                          controller: _portController,
-                          decoration: InputDecoration(
-                            labelText: l10n.hostPortLabel,
-                          ),
-                          keyboardType: TextInputType.number,
-                          textInputAction: TextInputAction.next,
-                        ),
-                      ),
-                    ],
-                  ),
-                  SizedBox(height: layout.fieldGap),
-                  _HostGroupField(
-                    groupOptions: _groupOptions,
-                    selectedGroup: _selectedGroup,
-                    creatingNewGroup: _creatingNewGroup,
-                    newGroupController: _newGroupController,
-                    fieldGap: layout.fieldGap,
-                    onChanged: (value) {
-                      setState(() {
-                        if (value.isEmpty) {
-                          _selectedGroup = null;
-                          _creatingNewGroup = false;
-                        } else if (value == _kNewGroupSentinel) {
-                          _creatingNewGroup = true;
-                        } else {
-                          _selectedGroup = value;
-                          _creatingNewGroup = false;
-                        }
-                      });
-                    },
-                  ),
-                  if (capabilities.sshConfigImport) ...[
                     SizedBox(height: layout.fieldGap),
-                    _buildWriteBackSwitch(l10n, blocked: writebackBlocked),
+                    Row(
+                      children: [
+                        Expanded(
+                          flex: 3,
+                          child: SerlinkTextField(
+                            key: const ValueKey('host-hostname-field'),
+                            controller: _hostnameController,
+                            autocorrect: false,
+                            enableSuggestions: false,
+                            decoration: InputDecoration(
+                              labelText: l10n.hostHostnameLabel,
+                            ),
+                            textInputAction: TextInputAction.next,
+                          ),
+                        ),
+                        SizedBox(width: layout.inlineGap),
+                        Expanded(
+                          child: SerlinkTextField(
+                            key: const ValueKey('host-port-field'),
+                            controller: _portController,
+                            decoration: InputDecoration(
+                              labelText: l10n.hostPortLabel,
+                            ),
+                            keyboardType: TextInputType.number,
+                            textInputAction: TextInputAction.next,
+                          ),
+                        ),
+                      ],
+                    ),
+                    SizedBox(height: layout.fieldGap),
+                    _HostGroupField(
+                      groupOptions: _groupOptions,
+                      selectedGroup: _selectedGroup,
+                      creatingNewGroup: _creatingNewGroup,
+                      newGroupController: _newGroupController,
+                      fieldGap: layout.fieldGap,
+                      onChanged: (value) {
+                        setState(() {
+                          if (value.isEmpty) {
+                            _selectedGroup = null;
+                            _creatingNewGroup = false;
+                          } else if (value == _kNewGroupSentinel) {
+                            _creatingNewGroup = true;
+                          } else {
+                            _selectedGroup = value;
+                            _creatingNewGroup = false;
+                          }
+                        });
+                      },
+                    ),
+                    if (capabilities.sshConfigImport) ...[
+                      SizedBox(height: layout.fieldGap),
+                      _buildWriteBackSwitch(l10n, blocked: writebackBlocked),
+                    ],
                   ],
-                ],
+                ),
               ),
-            ),
-            SizedBox(height: layout.sectionGap),
-            _HostCollapsibleSection(
-              title: l10n.hostSectionAuthentication,
-              icon: Icons.lock_outline_rounded,
-              expanded: _showAuthentication,
-              compact: layout.compact,
-              onToggle: () {
-                setState(() {
-                  _showAuthentication = !_showAuthentication;
-                });
-              },
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SerlinkTextField(
-                    key: const ValueKey('host-username-field'),
-                    controller: _usernameController,
-                    decoration: InputDecoration(
-                      labelText: l10n.hostUsernameLabel,
-                    ),
-                    textInputAction: TextInputAction.next,
-                  ),
-                  SizedBox(height: layout.fieldGap),
-                  _HostAuthenticationFields(
-                    authMode: _authMode,
-                    loadingOptions: _loadingOptions,
-                    passwordController: _passwordController,
-                    passwordVisible: _passwordVisible,
-                    privateKeyController: _privateKeyController,
-                    keyPassphraseController: _keyPassphraseController,
-                    agentSocketController: _agentSocketController,
-                    agentPublicKeyController: _agentPublicKeyController,
-                    showSshAgent: capabilities.sshAgentAuth,
-                    identityOptions: _identityOptions,
-                    selectedIdentityIds: _selectedIdentityIds,
-                    onAuthModeChanged: (authMode) {
-                      setState(() {
-                        _authMode = authMode;
-                      });
-                    },
-                    onTogglePasswordVisible: () {
-                      setState(() {
-                        _passwordVisible = !_passwordVisible;
-                      });
-                    },
-                    onToggleIdentity: _toggleIdentity,
-                    onEditIdentity: _editIdentity,
-                    onDeleteIdentity: _deleteIdentity,
-                    onSubmit: _save,
-                    compact: layout.compact,
-                  ),
-                ],
-              ),
-            ),
-            SizedBox(height: layout.sectionGap),
-            _HostCollapsibleSection(
-              title: l10n.hostSectionStartup,
-              icon: Icons.rocket_launch_outlined,
-              expanded: _showStartup,
-              compact: layout.compact,
-              onToggle: () {
-                setState(() {
-                  _showStartup = !_showStartup;
-                });
-              },
-              child: Column(
-                children: [
-                  SerlinkTextField(
-                    key: const ValueKey('host-startup-commands-field'),
-                    controller: _startupCommandsController,
-                    minLines: 2,
-                    maxLines: 5,
-                    decoration: InputDecoration(
-                      labelText: l10n.hostStartupCommandsLabel,
-                    ),
-                  ),
-                  SizedBox(height: layout.fieldGap),
-                  SerlinkTextField(
-                    controller: _tagsController,
-                    decoration: InputDecoration(labelText: l10n.hostTagsLabel),
-                    textInputAction: TextInputAction.done,
-                    onSubmitted: (_) => _save(),
-                  ),
-                ],
-              ),
-            ),
-            SizedBox(height: layout.sectionGap),
-            _HostCollapsibleSection(
-              title: l10n.hostRemoteSessionTitle,
-              icon: Icons.terminal_outlined,
-              expanded: _showRemoteSession,
-              compact: layout.compact,
-              onToggle: () {
-                setState(() {
-                  _showRemoteSession = !_showRemoteSession;
-                });
-              },
-              child: _RemoteSessionSection(
-                enabled: _remoteSessionEnabled,
-                manager: _remoteSessionManager,
-                sessionNameController: _remoteSessionNameController,
-                createIfMissing: _remoteSessionCreateIfMissing,
-                fallbackToShell: _remoteSessionFallbackToShell,
-                compact: layout.compact,
-                onEnabledChanged: (value) {
-                  setState(() {
-                    _remoteSessionEnabled = value;
-                  });
-                },
-                onManagerChanged: (value) {
-                  setState(() {
-                    _remoteSessionManager = value;
-                  });
-                },
-                onCreateIfMissingChanged: (value) {
-                  setState(() {
-                    _remoteSessionCreateIfMissing = value;
-                  });
-                },
-                onFallbackToShellChanged: (value) {
-                  setState(() {
-                    _remoteSessionFallbackToShell = value;
-                  });
-                },
-              ),
-            ),
-            if (_jumpHostOptions.isNotEmpty ||
-                _selectedJumpHostIds.isNotEmpty) ...[
               SizedBox(height: layout.sectionGap),
               _HostCollapsibleSection(
-                title: l10n.hostSectionRouting,
-                icon: Icons.alt_route_rounded,
-                expanded: _showRouting,
+                title: l10n.hostSectionAuthentication,
+                icon: Icons.lock_outline_rounded,
+                expanded: _showAuthentication,
                 compact: layout.compact,
                 onToggle: () {
                   setState(() {
-                    _showRouting = !_showRouting;
+                    _showAuthentication = !_showAuthentication;
                   });
                 },
-                child: _JumpHostSelectionSection(
-                  hosts: _jumpHostOptions,
-                  selectedHostIds: _selectedJumpHostIds,
-                  enabled: !_loadingOptions && !_saving,
-                  onChanged: (ids) =>
-                      setState(() => _selectedJumpHostIds = ids),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SerlinkTextField(
+                      key: const ValueKey('host-username-field'),
+                      controller: _usernameController,
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      decoration: InputDecoration(
+                        labelText: l10n.hostUsernameLabel,
+                      ),
+                      textInputAction: TextInputAction.next,
+                    ),
+                    SizedBox(height: layout.fieldGap),
+                    _HostAuthenticationFields(
+                      authMode: _authMode,
+                      loadingOptions: _loadingOptions,
+                      passwordController: _passwordController,
+                      passwordVisible: _passwordVisible,
+                      privateKeyController: _privateKeyController,
+                      keyPassphraseController: _keyPassphraseController,
+                      agentSocketController: _agentSocketController,
+                      agentPublicKeyController: _agentPublicKeyController,
+                      showSshAgent: capabilities.sshAgentAuth,
+                      identityOptions: _identityOptions,
+                      selectedIdentityIds: _selectedIdentityIds,
+                      onAuthModeChanged: (authMode) {
+                        setState(() {
+                          _authMode = authMode;
+                        });
+                      },
+                      onTogglePasswordVisible: () {
+                        setState(() {
+                          _passwordVisible = !_passwordVisible;
+                        });
+                      },
+                      onToggleIdentity: _toggleIdentity,
+                      onSwapIdentities: _swapIdentities,
+                      onEditIdentity: _editIdentity,
+                      onDeleteIdentity: _deleteIdentity,
+                      onSubmit: _save,
+                      compact: layout.compact,
+                    ),
+                  ],
                 ),
               ),
-            ],
-            SizedBox(height: layout.sectionGap),
-            _HostCollapsibleSection(
-              title: l10n.hostSectionPortForwarding,
-              icon: Icons.settings_ethernet,
-              expanded: _showPortForwarding,
-              compact: layout.compact,
-              onToggle: () {
-                setState(() {
-                  _showPortForwarding = !_showPortForwarding;
-                });
-              },
-              child: _HostPortForwardingSection(
-                localForwards: _localForwards,
-                remoteForwards: _remoteForwards,
-                dynamicForwards: _dynamicForwards,
-                localPortController: _localForwardLocalPortController,
-                localRemoteHostController: _localForwardRemoteHostController,
-                localRemotePortController: _localForwardRemotePortController,
-                remoteBindHostController: _remoteForwardBindHostController,
-                remoteBindPortController: _remoteForwardBindPortController,
-                remoteLocalHostController: _remoteForwardLocalHostController,
-                remoteLocalPortController: _remoteForwardLocalPortController,
-                dynamicBindHostController: _dynamicForwardBindHostController,
-                dynamicBindPortController: _dynamicForwardBindPortController,
-                onAddLocal: _addLocalForward,
-                onRemoveLocal: _removeLocalForward,
-                onAddRemote: _addRemoteForward,
-                onRemoveRemote: _removeRemoteForward,
-                onAddDynamic: _addDynamicForward,
-                onRemoveDynamic: _removeDynamicForward,
-              ),
-            ),
-            SizedBox(height: layout.sectionGap),
-            _HostCollapsibleSection(
-              title: l10n.hostSftpAction,
-              icon: Icons.folder_open_outlined,
-              expanded: _showSftp,
-              compact: layout.compact,
-              onToggle: () {
-                setState(() {
-                  _showSftp = !_showSftp;
-                });
-              },
-              child: SerlinkTextField(
-                key: const ValueKey('host-sftp-default-directory-field'),
-                controller: _sftpDefaultDirectoryController,
-                decoration: InputDecoration(
-                  labelText: l10n.hostStartFolderLabel,
+              SizedBox(height: layout.sectionGap),
+              _HostCollapsibleSection(
+                title: l10n.hostSectionStartup,
+                icon: Icons.rocket_launch_outlined,
+                expanded: _showStartup,
+                compact: layout.compact,
+                onToggle: () {
+                  setState(() {
+                    _showStartup = !_showStartup;
+                  });
+                },
+                child: Column(
+                  children: [
+                    SerlinkTextField(
+                      key: const ValueKey('host-startup-commands-field'),
+                      controller: _startupCommandsController,
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      minLines: 2,
+                      maxLines: 5,
+                      decoration: InputDecoration(
+                        labelText: l10n.hostStartupCommandsLabel,
+                      ),
+                    ),
+                    SizedBox(height: layout.fieldGap),
+                    SerlinkTextField(
+                      controller: _tagsController,
+                      decoration: InputDecoration(
+                        labelText: l10n.hostTagsLabel,
+                      ),
+                      textInputAction: TextInputAction.done,
+                      onSubmitted: (_) => _save(),
+                    ),
+                  ],
                 ),
-                textInputAction: TextInputAction.next,
               ),
-            ),
-            SizedBox(height: layout.sectionGap),
-            _AdvancedConnectionSettingsSection(
-              expanded: _showAdvancedConnection,
-              connectTimeoutController: _connectTimeoutController,
-              keepAliveIntervalController: _keepAliveIntervalController,
-              reconnectAttemptsController: _reconnectAttemptsController,
-              reconnectBackoffController: _reconnectBackoffController,
-              compact: layout.compact,
-              onToggle: () {
-                setState(() {
-                  _showAdvancedConnection = !_showAdvancedConnection;
-                });
-              },
-            ),
-            if (_errorMessage != null) ...[
-              const SizedBox(height: 12),
-              _HostFormError(message: _errorMessage!),
+              SizedBox(height: layout.sectionGap),
+              _HostCollapsibleSection(
+                title: l10n.hostRemoteSessionTitle,
+                icon: Icons.terminal_outlined,
+                expanded: _showRemoteSession,
+                compact: layout.compact,
+                onToggle: () {
+                  setState(() {
+                    _showRemoteSession = !_showRemoteSession;
+                  });
+                },
+                child: _RemoteSessionSection(
+                  enabled: _remoteSessionEnabled,
+                  manager: _remoteSessionManager,
+                  sessionNameController: _remoteSessionNameController,
+                  createIfMissing: _remoteSessionCreateIfMissing,
+                  fallbackToShell: _remoteSessionFallbackToShell,
+                  compact: layout.compact,
+                  onEnabledChanged: (value) {
+                    setState(() {
+                      _remoteSessionEnabled = value;
+                    });
+                  },
+                  onManagerChanged: (value) {
+                    setState(() {
+                      _remoteSessionManager = value;
+                    });
+                  },
+                  onCreateIfMissingChanged: (value) {
+                    setState(() {
+                      _remoteSessionCreateIfMissing = value;
+                    });
+                  },
+                  onFallbackToShellChanged: (value) {
+                    setState(() {
+                      _remoteSessionFallbackToShell = value;
+                    });
+                  },
+                ),
+              ),
+              if (_jumpHostOptions.isNotEmpty ||
+                  _selectedJumpHostIds.isNotEmpty) ...[
+                SizedBox(height: layout.sectionGap),
+                _HostCollapsibleSection(
+                  title: l10n.hostSectionRouting,
+                  icon: Icons.alt_route_rounded,
+                  expanded: _showRouting,
+                  compact: layout.compact,
+                  onToggle: () {
+                    setState(() {
+                      _showRouting = !_showRouting;
+                    });
+                  },
+                  child: _JumpHostSelectionSection(
+                    hosts: _jumpHostOptions,
+                    selectedHostIds: _selectedJumpHostIds,
+                    enabled: !_loadingOptions && !_saving,
+                    onChanged: (ids) =>
+                        setState(() => _selectedJumpHostIds = ids),
+                  ),
+                ),
+              ],
+              SizedBox(height: layout.sectionGap),
+              _HostCollapsibleSection(
+                title: l10n.hostSectionPortForwarding,
+                icon: Icons.settings_ethernet,
+                expanded: _showPortForwarding,
+                compact: layout.compact,
+                onToggle: () {
+                  setState(() {
+                    _showPortForwarding = !_showPortForwarding;
+                  });
+                },
+                child: _HostPortForwardingSection(
+                  localForwards: _localForwards,
+                  remoteForwards: _remoteForwards,
+                  dynamicForwards: _dynamicForwards,
+                  localPortController: _localForwardLocalPortController,
+                  localRemoteHostController: _localForwardRemoteHostController,
+                  localRemotePortController: _localForwardRemotePortController,
+                  remoteBindHostController: _remoteForwardBindHostController,
+                  remoteBindPortController: _remoteForwardBindPortController,
+                  remoteLocalHostController: _remoteForwardLocalHostController,
+                  remoteLocalPortController: _remoteForwardLocalPortController,
+                  dynamicBindHostController: _dynamicForwardBindHostController,
+                  dynamicBindPortController: _dynamicForwardBindPortController,
+                  onAddLocal: _addLocalForward,
+                  onRemoveLocal: _removeLocalForward,
+                  onAddRemote: _addRemoteForward,
+                  onRemoveRemote: _removeRemoteForward,
+                  onAddDynamic: _addDynamicForward,
+                  onRemoveDynamic: _removeDynamicForward,
+                ),
+              ),
+              SizedBox(height: layout.sectionGap),
+              _HostCollapsibleSection(
+                title: l10n.hostSftpAction,
+                icon: Icons.folder_open_outlined,
+                expanded: _showSftp,
+                compact: layout.compact,
+                onToggle: () {
+                  setState(() {
+                    _showSftp = !_showSftp;
+                  });
+                },
+                child: SerlinkTextField(
+                  key: const ValueKey('host-sftp-default-directory-field'),
+                  controller: _sftpDefaultDirectoryController,
+                  decoration: InputDecoration(
+                    labelText: l10n.hostStartFolderLabel,
+                  ),
+                  textInputAction: TextInputAction.next,
+                ),
+              ),
+              SizedBox(height: layout.sectionGap),
+              _AdvancedConnectionSettingsSection(
+                expanded: _showAdvancedConnection,
+                connectTimeoutController: _connectTimeoutController,
+                keepAliveIntervalController: _keepAliveIntervalController,
+                reconnectAttemptsController: _reconnectAttemptsController,
+                reconnectBackoffController: _reconnectBackoffController,
+                compact: layout.compact,
+                onToggle: () {
+                  setState(() {
+                    _showAdvancedConnection = !_showAdvancedConnection;
+                  });
+                },
+              ),
             ],
-          ],
+          ),
         ),
       ),
       actions: [
@@ -527,21 +535,29 @@ class _HostFormDialogState extends ConsumerState<_HostFormDialog> {
     );
   }
 
-  String? _resolveGroupId() {
-    if (_creatingNewGroup) {
-      final name = _newGroupController.text.trim();
-      return name.isEmpty ? null : name;
-    }
-    return _selectedGroup;
-  }
-
   Future<void> _save() async {
-    final port = int.tryParse(_portController.text.trim());
+    if (_saving || _loadingOptions) return;
+    final port = _parsePort(_portController.text);
     if (port == null) {
       setState(() {
         _errorMessage = context.l10n.hostPortNumberError;
       });
       return;
+    }
+    final groupId = _creatingNewGroup
+        ? _newGroupController.text.trim()
+        : _selectedGroup;
+    if (_creatingNewGroup && groupId != null) {
+      if (groupId.isEmpty || groupId == _kNewGroupSentinel) {
+        setState(() => _errorMessage = context.l10n.hostGroupNameRequired);
+        return;
+      }
+      if (_groupOptions.any(
+        (group) => group.toLowerCase() == groupId.toLowerCase(),
+      )) {
+        setState(() => _errorMessage = context.l10n.hostGroupNameExists);
+        return;
+      }
     }
     final connectionSettings = _parseConnectionSettings();
     if (connectionSettings == null) {
@@ -571,7 +587,6 @@ class _HostFormDialogState extends ConsumerState<_HostFormDialog> {
         fallbackToShell: _remoteSessionFallbackToShell,
       );
       final jumpHostIds = _selectedJumpHostIds.toList(growable: false);
-      final groupId = _resolveGroupId();
       if (widget.mode == _HostFormMode.edit && host != null) {
         await service.updateHostMetadata(
           HostMetadataDraft(
@@ -706,14 +721,21 @@ class _HostFormDialogState extends ConsumerState<_HostFormDialog> {
       if (mounted) {
         setState(() {
           _saving = false;
-          _errorMessage = error.message;
+          _errorMessage = error.code == 'identity.password_required'
+              ? context.l10n.hostPasswordRequired
+              : error.message;
         });
       }
     } on HostWriteException catch (error) {
       if (mounted) {
         setState(() {
           _saving = false;
-          _errorMessage = error.message;
+          _errorMessage = switch (error.code) {
+            'host.hostname_required' => context.l10n.hostHostnameRequired,
+            'host.username_required' => context.l10n.hostUsernameRequired,
+            'host.password_required' => context.l10n.hostPasswordRequired,
+            _ => error.message,
+          };
         });
       }
     } on Object {
@@ -880,6 +902,16 @@ class _HostFormDialogState extends ConsumerState<_HostFormDialog> {
     });
   }
 
+  void _swapIdentities(IdentityId first, IdentityId second) {
+    // Keep unsupported credentials in their original positions.
+    setState(() {
+      _selectedIdentityIds = {
+        for (final id in _selectedIdentityIds)
+          if (id == first) second else if (id == second) first else id,
+      };
+    });
+  }
+
   void _addLocalForward() {
     final localPort = _parsePort(_localForwardLocalPortController.text);
     final remoteHost = _localForwardRemoteHostController.text.trim();
@@ -995,7 +1027,9 @@ class _HostFormDialogState extends ConsumerState<_HostFormDialog> {
       title: context.l10n.credentialDeleteTitle,
       body: linkedHosts.isEmpty
           ? context.l10n.credentialDeleteBody
-          : context.l10n.credentialDeleteLinkedBody(linkedHosts.join(', ')),
+          : context.l10n.credentialDeleteLinkedBody(
+              context.l10n.joinMetadata(linkedHosts),
+            ),
       confirmLabel: linkedHosts.isEmpty
           ? context.l10n.deleteAction
           : context.l10n.closeAction,

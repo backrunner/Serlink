@@ -25,6 +25,9 @@ class _SettingsSurface extends ConsumerWidget {
         vault?.busyReason ?? ref.watch(vaultSessionBusyReasonProvider);
     final vaultPreparingLabel = _vaultPreparingLabel(l10n, vaultBusyReason);
     final canImportHostData = vaultState == VaultState.unlocked;
+    final canSetLocalUnlock =
+        vaultState == VaultState.unlocked &&
+        vault?.biometricUnlockSupported == true;
     final language = ref.watch(appLanguageProvider).value ?? AppLanguage.system;
     final protectBackground = ref.watch(appProtectBackgroundProvider);
     final appPackageInfo = ref.watch(appPackageInfoProvider);
@@ -120,11 +123,11 @@ class _SettingsSurface extends ConsumerWidget {
         _SettingsActionRow(
           icon: Icons.fingerprint,
           title: l10n.settingsLocalUnlockTitle,
-          subtitle: _localUnlockLabel(l10n, vault, true),
+          subtitle: canSetLocalUnlock
+              ? null
+              : _localUnlockLabel(l10n, vault, true),
           helpText: _localUnlockLabel(l10n, vault, false),
-          action:
-              vaultState == VaultState.unlocked &&
-                  vault?.biometricUnlockSupported == true
+          action: canSetLocalUnlock
               ? _SettingsSwitch(
                   key: const ValueKey('settings-local-unlock-switch'),
                   semanticsLabel: l10n.settingsLocalUnlockSemantics,
@@ -216,7 +219,7 @@ class _SettingsSurface extends ConsumerWidget {
         _SettingsActionRow(
           icon: Icons.import_export_outlined,
           title: l10n.settingsImportExportTitle,
-          subtitle: _settingsImportExportSubtitle(l10n, true),
+          helpText: l10n.settingsImportExportSubtitle,
           action: _SettingsTextButton(
             key: const ValueKey('settings-data-exchange-button'),
             onPressed: () => _showDataExchangeDialog(
@@ -258,27 +261,13 @@ class _SettingsSurface extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (showInPageTitle) ...[
-                    Wrap(
-                      alignment: WrapAlignment.spaceBetween,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      spacing: 16,
-                      runSpacing: 8,
-                      children: [
-                        Text(
-                          l10n.settingsTitle,
-                          style: Theme.of(context).textTheme.headlineSmall
-                              ?.copyWith(
-                                fontWeight: FontWeight.w700,
-                                color: t.textPrimary,
-                              ),
-                        ),
-                        StatusPill(
-                          label: _vaultStatusPillLabel(l10n, vaultState),
-                          color: vaultState == VaultState.unlocked
-                              ? t.accentPrimary
-                              : t.textMuted,
-                        ),
-                      ],
+                    Text(
+                      l10n.settingsTitle,
+                      style: Theme.of(context).textTheme.headlineSmall
+                          ?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: t.textPrimary,
+                          ),
                     ),
                     const SizedBox(height: _settingsHeaderGap),
                   ],
@@ -460,35 +449,35 @@ class _SettingsAboutFooter extends StatelessWidget {
     final t = context.tokens;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-      child: Row(
+      child: Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 12,
+        runSpacing: 4,
         children: [
-          Icon(Icons.hub_outlined, size: 20, color: t.textMuted),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Wrap(
-              spacing: 10,
-              runSpacing: 2,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Text(
-                  l10n.appTitle,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: t.textSecondary,
-                  ),
+          Wrap(
+            spacing: 10,
+            runSpacing: 2,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Icon(Icons.hub_outlined, size: 20, color: t.textMuted),
+              Text(
+                l10n.appTitle,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: t.textSecondary,
                 ),
-                DemoEntry(
-                  child: Text(
-                    _settingsAppVersionLabel(l10n, packageInfo),
-                    key: const ValueKey('settings-about-version-label'),
-                    style: Theme.of(context).textTheme.bodySmall
-                        ?.copyWith(color: t.textMuted),
-                  ),
+              ),
+              DemoEntry(
+                child: Text(
+                  _settingsAppVersionLabel(l10n, packageInfo),
+                  key: const ValueKey('settings-about-version-label'),
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: t.textMuted),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-          const SizedBox(width: 12),
           _SettingsTextButton.icon(
             key: const ValueKey('settings-about-github-button'),
             onPressed: () => unawaited(_openSerlinkRepository(context)),

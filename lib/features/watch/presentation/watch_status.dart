@@ -371,7 +371,7 @@ class _StatusState extends State<_Status> {
                 if (history.isEmpty && error != 'ledger')
                   _Hint(l.watchNoReviews),
                 for (final row in history) _receipt(context, row),
-                _Hint(l.watchHistoryHint),
+                if (history.isNotEmpty) _Hint(l.watchHistoryHint),
               ],
               key: const ValueKey('watch-review-history'),
               icon: Icons.history,

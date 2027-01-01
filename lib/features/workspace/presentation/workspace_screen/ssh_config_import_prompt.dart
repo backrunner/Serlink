@@ -118,43 +118,44 @@ Future<_SshConfigStartupPromptDecision?> _showSshConfigStartupImportDialog(
           return SerlinkDialog(
             maxWidth: _adaptiveDialogWidth(context, _dialogWidthPrompt),
             title: Text(context.l10n.sshConfigNewHostsTitle),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  context.l10n.sshConfigNewHostsBody(
-                    scan.importPreview.entries.length,
+            content: SerlinkScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    context.l10n.sshConfigNewHostsBody(
+                      scan.importPreview.entries.length,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 18),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        context.l10n.sshConfigAutoImportFutureTitle,
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
+                  const SizedBox(height: 18),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          context.l10n.sshConfigAutoImportFutureTitle,
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(fontWeight: FontWeight.w600),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    _SettingsSwitch(
-                      key: const ValueKey(
-                        'ssh-config-prompt-auto-import-switch',
+                      const SizedBox(width: 12),
+                      _SettingsSwitch(
+                        key: const ValueKey(
+                          'ssh-config-prompt-auto-import-switch',
+                        ),
+                        semanticsLabel:
+                            context.l10n.settingsSshConfigAutoImportSemantics,
+                        value: enableAutoImport,
+                        onChanged: (value) {
+                          setState(() {
+                            enableAutoImport = value;
+                          });
+                        },
                       ),
-                      semanticsLabel:
-                          context.l10n.settingsSshConfigAutoImportSemantics,
-                      value: enableAutoImport,
-                      onChanged: (value) {
-                        setState(() {
-                          enableAutoImport = value;
-                        });
-                      },
-                    ),
-                  ],
-                ),
-              ],
+                    ],
+                  ),
+                ],
+              ),
             ),
             actions: [
               SerlinkTextButton(

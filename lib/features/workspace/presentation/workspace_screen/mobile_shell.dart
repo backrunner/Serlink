@@ -75,7 +75,7 @@ class _MobileHeader extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final count = _mobileHeaderCount(ref, area);
+    final count = ref.watch(_mobileHeaderCountProvider(area));
     return FHeader(
       key: const ValueKey('mobile-workspace-header'),
       style: const FHeaderStyleDelta.delta(
@@ -96,43 +96,48 @@ class _MobileHeader extends ConsumerWidget {
   }
 }
 
-int? _mobileHeaderCount(WidgetRef ref, WorkspaceArea area) {
-  switch (area) {
-    case WorkspaceArea.hosts:
-      final session = ref.watch(vaultSessionControllerProvider).value;
-      if (session?.vaultState != VaultState.unlocked) {
-        return null;
+// A null count suppresses search and the badge on an empty collection.
+// A filtered list with zero matches still needs its search field.
+final _mobileHeaderCountProvider = Provider.autoDispose
+    .family<int?, WorkspaceArea>((ref, area) {
+      switch (area) {
+        case WorkspaceArea.hosts:
+          final session = ref.watch(vaultSessionControllerProvider).value;
+          if (session?.vaultState != VaultState.unlocked) {
+            return null;
+          }
+          final hosts = ref
+              .watch(hostSummariesProvider(session!.unlockGeneration))
+              .value;
+          final query = ref.watch(_workspaceSearchQueryProvider(area));
+          return hosts == null || (hosts.isEmpty && query.isEmpty)
+              ? null
+              : filterHostSummaries(hosts, query).length;
+        case WorkspaceArea.sessions:
+          final state = ref.watch(workspaceTabControllerProvider);
+          return state.tabs.isEmpty ? null : state.tabs.length;
+        case WorkspaceArea.transfers:
+          final queue = ref.watch(transferQueueStateProvider).value;
+          final query = ref.watch(_workspaceSearchQueryProvider(area));
+          return queue == null || (queue.tasks.isEmpty && query.isEmpty)
+              ? null
+              : filterTransferTasks(queue.tasks, query).length;
+        case WorkspaceArea.snippets:
+          final session = ref.watch(vaultSessionControllerProvider).value;
+          if (session?.vaultState != VaultState.unlocked) {
+            return null;
+          }
+          final snippets = ref
+              .watch(snippetsProvider(session!.unlockGeneration))
+              .value;
+          final query = ref.watch(_workspaceSearchQueryProvider(area));
+          return snippets == null || (snippets.isEmpty && query.isEmpty)
+              ? null
+              : filterCommandSnippets(snippets, query).length;
+        case WorkspaceArea.settings:
+          return null;
       }
-      final hosts = ref
-          .watch(hostSummariesProvider(session!.unlockGeneration))
-          .value;
-      final query = ref.watch(_workspaceSearchQueryProvider);
-      return hosts == null ? null : filterHostSummaries(hosts, query).length;
-    case WorkspaceArea.sessions:
-      final state = ref.watch(workspaceTabControllerProvider);
-      return state.tabs.isEmpty ? null : state.tabs.length;
-    case WorkspaceArea.transfers:
-      final queue = ref.watch(transferQueueStateProvider).value;
-      final query = ref.watch(_workspaceSearchQueryProvider);
-      return queue == null
-          ? null
-          : filterTransferTasks(queue.tasks, query).length;
-    case WorkspaceArea.snippets:
-      final session = ref.watch(vaultSessionControllerProvider).value;
-      if (session?.vaultState != VaultState.unlocked) {
-        return null;
-      }
-      final snippets = ref
-          .watch(snippetsProvider(session!.unlockGeneration))
-          .value;
-      final query = ref.watch(_workspaceSearchQueryProvider);
-      return snippets == null
-          ? null
-          : filterCommandSnippets(snippets, query).length;
-    case WorkspaceArea.settings:
-      return null;
-  }
-}
+    });
 
 class _MobileHeaderTitle extends StatelessWidget {
   const _MobileHeaderTitle({required this.title, this.count});
@@ -214,7 +219,10 @@ class _MobileHeaderActions extends ConsumerWidget {
     if (session?.vaultState != VaultState.unlocked) {
       return _watchButton(context, ref);
     }
-    final sortOrder = ref.watch(_hostSortOrderProvider);
+    final canSort = ref.watch(
+      hostSummariesProvider(session!.unlockGeneration)
+          .select((hosts) => (hosts.value?.length ?? 0) > 1),
+    );
     return _MobileHeaderActionGroup(
       action: Row(
         mainAxisSize: MainAxisSize.min,
@@ -223,12 +231,14 @@ class _MobileHeaderActions extends ConsumerWidget {
             _watchButton(context, ref),
             const SizedBox(width: _mobileHeaderControlGap),
           ],
-          _HostSortMenuButton(
-            selectedOrder: sortOrder,
-            onSelected: ref.read(_hostSortOrderProvider.notifier).setOrder,
-            mobile: true,
-          ),
-          const SizedBox(width: _mobileHeaderControlGap),
+          if (canSort) ...[
+            _HostSortMenuButton(
+              selectedOrder: ref.watch(_hostSortOrderProvider),
+              onSelected: ref.read(_hostSortOrderProvider.notifier).setOrder,
+              mobile: true,
+            ),
+            const SizedBox(width: _mobileHeaderControlGap),
+          ],
           _MobileHeaderIconButton(
             key: const ValueKey('add-host-button'),
             tooltip: context.l10n.hostsAddTooltip,
@@ -247,7 +257,9 @@ class _MobileHeaderActions extends ConsumerWidget {
         tooltip: context.l10n.tabsNewConnectionTooltip,
         icon: Icons.add,
         onPressed: () {
-          ref.read(_workspaceSearchQueryProvider.notifier).clear();
+          ref
+              .read(_workspaceSearchQueryProvider(WorkspaceArea.hosts).notifier)
+              .clear();
           ref
               .read(workspaceTabControllerProvider.notifier)
               .selectArea(WorkspaceArea.hosts);
@@ -258,10 +270,15 @@ class _MobileHeaderActions extends ConsumerWidget {
 
   Widget _buildTransfersActions(BuildContext context, WidgetRef ref) {
     final queue = ref.watch(transferQueueStateProvider).value;
-    if (queue == null) {
+    if (queue == null || queue.tasks.isEmpty) {
       return const SizedBox.shrink();
     }
-    final activeCount = queue.tasks.where(_transferIsActive).length;
+    final query = ref.watch(
+      _workspaceSearchQueryProvider(WorkspaceArea.transfers),
+    );
+    final visible = filterTransferTasks(queue.tasks, query);
+    final filtered = visible.length != queue.tasks.length;
+    final activeCount = visible.where(_transferIsActive).length;
     return _MobileHeaderActionGroup(
       status: activeCount > 0
           ? StatusPill(
@@ -271,9 +288,11 @@ class _MobileHeaderActions extends ConsumerWidget {
           : null,
       action: _MobileHeaderIconButton(
         key: const ValueKey('clear-transfers-button'),
-        tooltip: context.l10n.transfersClearAction,
+        tooltip: filtered
+            ? context.l10n.transfersClearFilteredHint
+            : context.l10n.transfersClearAction,
         icon: Icons.delete_sweep_outlined,
-        onPressed: queue.tasks.isEmpty
+        onPressed: filtered
             ? null
             : () => unawaited(_clearTransfers(context, ref, queue)),
       ),
@@ -358,77 +377,36 @@ class _MobileHeaderIconButton extends StatelessWidget {
   }
 }
 
-class _MobileMainSurface extends StatelessWidget {
+class _MobileMainSurface extends ConsumerWidget {
   const _MobileMainSurface({required this.state});
 
   final WorkspaceState state;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final area = state.area;
+    final searchable = switch (area) {
+      WorkspaceArea.hosts ||
+      WorkspaceArea.snippets ||
+      WorkspaceArea.transfers => ref.watch(
+        _mobileHeaderCountProvider(area).select((count) => count != null),
+      ),
+      WorkspaceArea.sessions || WorkspaceArea.settings => false,
+    };
     return Column(
       children: [
-        if (_showsMobileWorkspaceSearch(state.area))
-          _MobileWorkspaceSearchBar(
-            placeholder: _workspaceSearchPlaceholder(context.l10n, state.area),
+        if (searchable)
+          Padding(
+            key: const ValueKey('mobile-workspace-search-bar'),
+            padding: _mobileSearchBarPadding,
+            child: _WorkspaceHeaderSearch(
+              key: ValueKey(area),
+              area: area,
+              mobile: true,
+            ),
           ),
         Expanded(child: _MainSurface(state: state)),
       ],
-    );
-  }
-}
-
-class _MobileWorkspaceSearchBar extends ConsumerStatefulWidget {
-  const _MobileWorkspaceSearchBar({required this.placeholder});
-
-  final String placeholder;
-
-  @override
-  ConsumerState<_MobileWorkspaceSearchBar> createState() =>
-      _MobileWorkspaceSearchBarState();
-}
-
-class _MobileWorkspaceSearchBarState
-    extends ConsumerState<_MobileWorkspaceSearchBar> {
-  late final TextEditingController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = TextEditingController();
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final query = ref.watch(_workspaceSearchQueryProvider);
-    if (_controller.text != query) {
-      _controller.value = TextEditingValue(
-        text: query,
-        selection: TextSelection.collapsed(offset: query.length),
-      );
-    }
-    return Padding(
-      key: const ValueKey('mobile-workspace-search-bar'),
-      padding: _mobileSearchBarPadding,
-      child: _WorkspaceSearchPill(
-        fieldKey: const ValueKey('mobile-workspace-search-field'),
-        controller: _controller,
-        placeholder: widget.placeholder,
-        enabled: true,
-        hasQuery: query.trim().isNotEmpty,
-        onChanged: (value) {
-          ref.read(_workspaceSearchQueryProvider.notifier).setQuery(value);
-        },
-        onClear: () {
-          _controller.clear();
-          ref.read(_workspaceSearchQueryProvider.notifier).clear();
-        },
-      ),
     );
   }
 }

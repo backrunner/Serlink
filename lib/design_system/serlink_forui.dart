@@ -1148,11 +1148,11 @@ class SerlinkTextField extends StatelessWidget {
             style: style ?? TextStyle(color: t.textPrimary, fontSize: 16),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
-              color: t.surfaceSunken,
+              color: t.surfaceRaised,
               borderRadius: SerlinkRadii.control,
               border: Border.all(
                 color: inputDecoration.errorText == null
-                    ? t.borderSubtle
+                    ? t.borderStrong
                     : t.statusDanger,
                 width: 0.5,
               ),

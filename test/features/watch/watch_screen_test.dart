@@ -837,9 +837,12 @@ void main() {
     await tester.ensureVisible(toggle);
     await pumpWatchView(tester);
     expect(tester.widget<SerlinkSwitch>(toggle).value, isFalse);
+    final explanation = find.text(tester.element(toggle).l10n.watchManualHint);
+    expect(explanation, findsNothing);
     await tester.tap(toggle);
     await pumpWatchView(tester);
     expect(tester.widget<SerlinkSwitch>(toggle).value, isTrue);
+    expect(explanation, findsOneWidget);
     await tapWatchControl(tester, 'watch-back');
     await host(87);
     await tapWatchControl(tester, 'watch-next');

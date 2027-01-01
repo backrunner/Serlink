@@ -34,6 +34,9 @@ class _TerminalSearchBar extends StatelessWidget {
     final l10n = context.l10n;
     final t = context.tokens;
     final hasMatches = result.matchCount > 0;
+    final buttonConstraints = BoxConstraints.tight(
+      Size.square(context.usesTouchControls ? 44 : 32),
+    );
     final countLabel = hasMatches
         ? '${result.displayIndex}/${result.matchCount}'
         : l10n.terminalNoSearchResults;
@@ -49,7 +52,9 @@ class _TerminalSearchBar extends StatelessWidget {
             // Unified find-bar pill: borderless field + inline count + nav.
             Expanded(
               child: Container(
-                height: 38,
+                constraints: BoxConstraints(
+                  minHeight: context.usesTouchControls ? 44 : 38,
+                ),
                 padding: const EdgeInsets.only(left: 12, right: 4),
                 decoration: BoxDecoration(
                   color: t.surfaceSunken,
@@ -58,8 +63,10 @@ class _TerminalSearchBar extends StatelessWidget {
                 ),
                 child: Row(
                   children: [
-                    Icon(Icons.search, size: 16, color: t.textMuted),
-                    const SizedBox(width: 8),
+                    if (!context.usesTouchControls) ...[
+                      Icon(Icons.search, size: 16, color: t.textMuted),
+                      const SizedBox(width: 8),
+                    ],
                     Expanded(
                       child: SerlinkTextField(
                         key: const ValueKey('terminal-search-field'),
@@ -79,29 +86,44 @@ class _TerminalSearchBar extends StatelessWidget {
                         onSubmitted: (_) => onNext(),
                       ),
                     ),
-                    Text(
-                      countLabel,
-                      style: TextStyle(
-                        color: hasMatches ? t.textSecondary : t.textMuted,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                        fontFeatures: const [FontFeature.tabularFigures()],
+                    if (controller.text.trim().isNotEmpty)
+                      ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: hasMatches ? 80 : 120,
+                        ),
+                        child: Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            countLabel,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: hasMatches ? t.textSecondary : t.textMuted,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w500,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 4),
-                    Container(width: 1, height: 18, color: t.borderSubtle),
-                    SerlinkIconButton(
-                      tooltip: l10n.terminalPreviousMatchTooltip,
-                      visualDensity: VisualDensity.compact,
-                      onPressed: hasMatches ? onPrevious : null,
-                      icon: const Icon(Icons.keyboard_arrow_up, size: 18),
-                    ),
-                    SerlinkIconButton(
-                      tooltip: l10n.terminalNextMatchTooltip,
-                      visualDensity: VisualDensity.compact,
-                      onPressed: hasMatches ? onNext : null,
-                      icon: const Icon(Icons.keyboard_arrow_down, size: 18),
-                    ),
+                    if (hasMatches) ...[
+                      const SizedBox(width: 4),
+                      Container(width: 1, height: 18, color: t.borderSubtle),
+                      SerlinkIconButton(
+                        tooltip: l10n.terminalPreviousMatchTooltip,
+                        constraints: buttonConstraints,
+                        onPressed: onPrevious,
+                        icon: const Icon(Icons.keyboard_arrow_up, size: 18),
+                      ),
+                      SerlinkIconButton(
+                        tooltip: l10n.terminalNextMatchTooltip,
+                        constraints: buttonConstraints,
+                        onPressed: onNext,
+                        icon: const Icon(Icons.keyboard_arrow_down, size: 18),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -109,6 +131,7 @@ class _TerminalSearchBar extends StatelessWidget {
             const SizedBox(width: 8),
             SerlinkIconButton(
               tooltip: l10n.terminalCloseSearchTooltip,
+              constraints: buttonConstraints,
               onPressed: onClose,
               icon: const Icon(Icons.close, size: 18),
             ),
@@ -537,7 +560,9 @@ class _TerminalSettingsContent extends StatelessWidget {
               min: 1000,
               max: 100000,
               divisions: 99,
-              displayValue: _formatScrollbackLines(settings.scrollbackLines),
+              displayValue: l10n.terminalScrollbackCount(
+                settings.scrollbackLines,
+              ),
               onChanged: (value) {
                 onChanged(settings.copyWith(scrollbackLines: value.round()));
               },
@@ -655,6 +680,7 @@ class _TerminalFontPicker extends StatefulWidget {
 
 class _TerminalFontPickerState extends State<_TerminalFontPicker> {
   late final TextEditingController _customFontController;
+  bool _editingCustomFont = false;
 
   @override
   void initState() {
@@ -683,6 +709,7 @@ class _TerminalFontPickerState extends State<_TerminalFontPicker> {
     final fontFamily = _customFontController.text.trim();
     if (fontFamily.isNotEmpty) {
       widget.onFontFamilyChanged(fontFamily);
+      setState(() => _editingCustomFont = false);
     }
   }
 
@@ -713,14 +740,31 @@ class _TerminalFontPickerState extends State<_TerminalFontPicker> {
           ],
           onChanged: (fontFamily) {
             _customFontController.text = fontFamily;
+            setState(() => _editingCustomFont = false);
             widget.onFontFamilyChanged(fontFamily);
           },
         ),
-        const SizedBox(height: 16),
-        SerlinkLabeledField(
-          label: l10n.terminalCustomFamilyLabel,
-          helper: l10n.terminalCustomFamilyHelper,
-          child: SerlinkTextFormField(
+        const SizedBox(height: 4),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: Semantics(
+            expanded: _editingCustomFont,
+            child: SerlinkTextButton.icon(
+              key: const ValueKey('terminal-custom-font-toggle'),
+              size: SerlinkButtonSize.sm,
+              icon: Icon(
+                _editingCustomFont ? Icons.expand_less : Icons.expand_more,
+                size: 18,
+              ),
+              label: Text(l10n.terminalCustomFamilyLabel),
+              onPressed: () =>
+                  setState(() => _editingCustomFont = !_editingCustomFont),
+            ),
+          ),
+        ),
+        if (_editingCustomFont) ...[
+          const SizedBox(height: 4),
+          SerlinkTextFormField(
             controller: _customFontController,
             decoration: InputDecoration(
               isDense: true,
@@ -735,8 +779,14 @@ class _TerminalFontPickerState extends State<_TerminalFontPicker> {
             textInputAction: TextInputAction.done,
             onFieldSubmitted: (_) => _applyCustomFont(),
           ),
-        ),
-        const SizedBox(height: 16),
+          const SizedBox(height: 6),
+          Text(
+            l10n.terminalCustomFamilyHelper,
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: context.tokens.textMuted),
+          ),
+        ],
+        const SizedBox(height: 8),
         _TerminalFontPreview(settings: widget.settings),
       ],
     );
@@ -919,11 +969,4 @@ class _SettingsSlider extends StatelessWidget {
       ],
     );
   }
-}
-
-String _formatScrollbackLines(int lines) {
-  if (lines >= 1000) {
-    return '${(lines / 1000).toStringAsFixed(0)}k lines';
-  }
-  return '$lines lines';
 }

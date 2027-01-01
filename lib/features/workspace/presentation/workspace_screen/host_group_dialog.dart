@@ -1,16 +1,94 @@
 part of '../workspace_screen.dart';
 
+const _inlineGroupLimit = 8;
+
+String _groupOptionLabel(AppLocalizations l10n, String option) =>
+    switch (option) {
+      '' => l10n.hostGroupNone,
+      _kNewGroupSentinel => l10n.hostGroupNew,
+      _ => option,
+    };
+
+Future<String?> _pickHostGroup(
+  BuildContext context,
+  List<String> groups,
+  String selected,
+) {
+  final l10n = context.l10n;
+  return showSerlinkFormDialog<String>(
+    context: context,
+    barrierDismissible: true,
+    builder: (context) => SerlinkDialog(
+      title: Text(l10n.hostGroupLabel),
+      maxWidth: _adaptiveDialogWidth(context, _dialogWidthPrompt),
+      content: _SearchableOptions<String>(
+        keyPrefix: 'host-group',
+        hint: l10n.searchAction,
+        items: ['', _kNewGroupSentinel, ...groups],
+        filter: (options, query) {
+          final term = normalizeWorkspaceSearchQuery(query);
+          if (term == null) return options;
+          return [
+            for (final option in options)
+              if (_groupOptionLabel(l10n, option).toLowerCase().contains(term))
+                option,
+          ];
+        },
+        onUniqueSubmit: (option) => Navigator.pop(context, option),
+        itemBuilder: (option) => Semantics(
+          selected: option == selected,
+          child: SerlinkPressable(
+            key: ValueKey('host-group-option-$option'),
+            onTap: () => Navigator.pop(context, option),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+            child: Row(
+              children: [
+                Icon(
+                  switch (option) {
+                    '' => Icons.folder_off_outlined,
+                    _kNewGroupSentinel => Icons.create_new_folder_outlined,
+                    _ => Icons.folder_outlined,
+                  },
+                  size: 18,
+                  color: context.tokens.textSecondary,
+                ),
+                const SizedBox(width: 10),
+                Expanded(child: Text(_groupOptionLabel(l10n, option))),
+                if (option == selected)
+                  Icon(
+                    Icons.check,
+                    size: 18,
+                    color: context.tokens.accentPrimary,
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      actions: [
+        SerlinkTextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(l10n.cancelAction),
+        ),
+      ],
+    ),
+  );
+}
+
 SerlinkMenuAction _newHostGroupAction(BuildContext context, {HostId? hostId}) {
   return SerlinkMenuAction(
     label: context.l10n.hostGroupNew,
     icon: Icons.create_new_folder_outlined,
-    onPressed: () => showSerlinkFormDialog<void>(
+    onPressed: () => _createHostGroup(context, hostId: hostId),
+  );
+}
+
+Future<void> _createHostGroup(BuildContext context, {HostId? hostId}) =>
+    showSerlinkFormDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (context) => _HostGroupDialog(hostId: hostId),
-    ),
-  );
-}
+    );
 
 class _HostGroupDialog extends ConsumerStatefulWidget {
   const _HostGroupDialog({required this.hostId});
@@ -68,7 +146,9 @@ class _HostGroupDialogState extends ConsumerState<_HostGroupDialog> {
         await groups.save(name);
         if (!mounted) return;
         ref.invalidate(hostGroupNamesProvider);
-        ref.read(_workspaceSearchQueryProvider.notifier).clear();
+        ref
+            .read(_workspaceSearchQueryProvider(WorkspaceArea.hosts).notifier)
+            .clear();
       }
       if (mounted) Navigator.of(context).pop();
     } on Object {

@@ -642,7 +642,24 @@ void main() {
       find.text('Start the agent server to use the HTTP config.'),
       findsOneWidget,
     );
-    expect(find.text('Start the server to generate a token.'), findsOneWidget);
+    final details = find.byKey(const ValueKey('settings-mcp-details'));
+    final l10n = tester.element(details).l10n;
+    expect(find.text(l10n.settingsMcpTokenNotAvailable), findsNothing);
+    expect(find.text(l10n.settingsMcpStrictPrivacyDescription), findsNothing);
+    expect(find.text(l10n.settingsMcpPrivacyFullSummary), findsOneWidget);
+    expect(find.text(l10n.settingsMcpBypassDescription), findsOneWidget);
+    expect(find.text(l10n.settingsMcpApprovalTimeoutDescription), findsNothing);
+    await tester.tap(details);
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.settingsMcpTokenNotAvailable), findsOneWidget);
+    expect(find.text(l10n.settingsMcpStrictPrivacyDescription), findsOneWidget);
+    expect(
+      find.text(l10n.settingsMcpApprovalTimeoutDescription),
+      findsOneWidget,
+    );
+    await tester.tap(details);
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.settingsMcpStrictPrivacyDescription), findsNothing);
 
     // The stdio tab shows the helper config with an enabled copy action.
     await tester.tap(find.text('stdio'));

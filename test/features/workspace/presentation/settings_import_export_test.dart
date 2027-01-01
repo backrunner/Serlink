@@ -13,6 +13,7 @@ import 'package:serlink/app/serlink_app.dart';
 import 'package:serlink/core/logging/offline_diagnostic_logger.dart';
 import 'package:serlink/database/database_recovery.dart';
 import 'package:serlink/database/serlink_database.dart';
+import 'package:serlink/design_system/design_system.dart';
 import 'package:serlink/features/hosts/application/host_write_service.dart';
 import 'package:serlink/features/import_export/application/automatic_vault_backup_service.dart';
 import 'package:serlink/features/security/application/security_modal_service.dart';
@@ -131,6 +132,92 @@ void main() {
         ),
         isTrue,
       );
+    },
+  );
+
+  testWidgets(
+    'export picker filters lazily and preserves selections outside the search',
+    (tester) async {
+      final gateway = _FakeDocumentGateway();
+      final harness = await _pumpUnlockedSettings(tester, gateway: gateway);
+      final service = harness.container.read(hostWriteServiceProvider);
+      for (var index = 0; index < 18; index++) {
+        await service.createPasswordHost(
+          PasswordHostDraft(
+            displayName: index < 2 ? 'Same name' : 'Node $index',
+            hostname: 'node-$index.example.test',
+            username: 'ops',
+            port: 22,
+            password: 'pw',
+            tags: {if (index < 2) 'production'},
+          ),
+        );
+      }
+      await tester.pumpAndSettle();
+
+      final button = find.byKey(
+        const ValueKey('settings-data-exchange-button'),
+      );
+      await tester.ensureVisible(button);
+      await tester.pumpAndSettle();
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      final details = find.byKey(
+        const ValueKey('data-exchange-details-button'),
+      );
+      final hint = find.text('Host names, addresses, tags, and options.');
+      expect(hint, findsNothing);
+      await tester.tap(details);
+      await tester.pumpAndSettle();
+      expect(hint, findsOneWidget);
+      await tester.tap(details);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Export host metadata'));
+      await tester.pumpAndSettle();
+
+      final search = find.byKey(const ValueKey('export-host-filter'));
+      final confirm = find.byKey(const ValueKey('export-host-confirm'));
+      expect(
+        find.byType(SerlinkCheckboxListTile).evaluate().length,
+        lessThan(18),
+      );
+      expect(find.text('Export (18)'), findsOneWidget);
+      await tester.tap(find.text('Clear all'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<SerlinkFilledButton>(confirm).onPressed, isNull);
+      await tester.enterText(search, 'PRODUCTION');
+      await tester.pumpAndSettle();
+      expect(find.text('Same name'), findsNWidgets(2));
+      await tester.tap(find.text('Select matches'));
+      await tester.pumpAndSettle();
+      expect(find.text('Export (2)'), findsOneWidget);
+      await tester.enterText(search, 'node-1.example');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Clear matches'));
+      await tester.pumpAndSettle();
+      expect(find.text('Export (1)'), findsOneWidget);
+      await tester.enterText(search, 'no-such-host');
+      await tester.pumpAndSettle();
+      expect(find.text('No Matches'), findsOneWidget);
+      expect(find.text('Export (1)'), findsOneWidget);
+
+      tester.view.physicalSize = const Size(390, 650);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(search);
+      await tester.pumpAndSettle();
+      await tester.enterText(search, 'node-0.example');
+      await tester.pumpAndSettle();
+      final row = find.widgetWithText(SerlinkCheckboxListTile, 'Same name');
+      expect(tester.widget<SerlinkCheckboxListTile>(row).value, isTrue);
+      expect(confirm.hitTestable(), findsOneWidget);
+      await tester.tap(confirm);
+      await tester.pumpAndSettle();
+      final exported = utf8.decode(gateway.exportedBytes.single.bytes);
+      expect(exported, contains('node-0.example.test'));
+      expect(exported, isNot(contains('node-1.example.test')));
+      expect(tester.takeException(), isNull);
     },
   );
 

@@ -24,15 +24,18 @@ class _SyncConflictReviewDialogState
     extends ConsumerState<_SyncConflictReviewDialog> {
   final Map<String, Map<String, bool>> _choices = {};
   var _saving = false;
+  late final _canMergeFields = widget.conflicts.every(
+    (conflict) => conflict.fieldSet?.supportsFieldMerge == true,
+  );
 
   @override
   void initState() {
     super.initState();
+    // A single unsupported record requires batch resolution. Never offer
+    // per-field controls whose choices the batch operation would ignore.
+    if (!_canMergeFields) return;
     for (final conflict in widget.conflicts) {
-      final fieldSet = conflict.fieldSet;
-      if (fieldSet == null) {
-        continue;
-      }
+      final fieldSet = conflict.fieldSet!;
       _choices[conflict.id.value] = {
         for (final field in fieldSet.fields) field.key: false,
       };
@@ -53,21 +56,26 @@ class _SyncConflictReviewDialogState
         child: SerlinkScrollFade(
           child: ListView.separated(
             shrinkWrap: true,
-            itemCount: widget.conflicts.length,
+            itemCount: widget.conflicts.length + (_canMergeFields ? 0 : 1),
             separatorBuilder: (_, _) =>
                 const SizedBox(height: SerlinkSpacing.md),
             itemBuilder: (context, index) {
-              final conflict = widget.conflicts[index];
-              final fieldSet = conflict.fieldSet;
-              if (fieldSet == null) {
-                return _SyncConflictUnsupportedCard(conflict: conflict);
+              if (!_canMergeFields && index == 0) {
+                return SerlinkAlert.warning(
+                  message: l10n.syncConflictUnsupportedBody,
+                );
               }
-              if (!fieldSet.supportsFieldMerge) {
-                return _SyncConflictUnsupportedCard(conflict: conflict);
+              final conflict =
+                  widget.conflicts[_canMergeFields ? index : index - 1];
+              if (!_canMergeFields) {
+                return SerlinkListTile(
+                  title: Text(conflict.title),
+                  subtitle: Text(conflict.subtitle),
+                );
               }
               return _SyncConflictFieldCard(
                 conflict: conflict,
-                fieldSet: fieldSet,
+                fieldSet: conflict.fieldSet!,
                 useRemoteByField: _choices[conflict.id.value] ?? const {},
                 onChanged: (fieldKey, useRemote) {
                   setState(() {
@@ -87,31 +95,52 @@ class _SyncConflictReviewDialogState
           onPressed: _saving ? null : () => Navigator.of(context).pop(),
           child: Text(l10n.cancelAction),
         ),
-        SerlinkFilledButton(
-          onPressed: _saving ? null : _apply,
-          child: Text(
-            _saving
-                ? l10n.syncConflictApplying
-                : l10n.syncConflictApplyMergeAction,
+        if (_canMergeFields)
+          SerlinkFilledButton(
+            onPressed: _saving ? null : _apply,
+            child: Text(
+              _saving
+                  ? l10n.syncConflictApplying
+                  : l10n.syncConflictApplyMergeAction,
+            ),
+          )
+        else ...[
+          SerlinkOutlinedButton(
+            onPressed: _saving
+                ? null
+                : () => _resolveAll(SyncConflictResolution.useRemote),
+            child: Text(l10n.syncUseRemoteAction),
           ),
-        ),
+          SerlinkOutlinedButton(
+            onPressed: _saving
+                ? null
+                : () => _resolveAll(SyncConflictResolution.keepLocal),
+            child: Text(l10n.syncKeepLocalAction),
+          ),
+        ],
       ],
     );
   }
 
+  Future<void> _resolveAll(SyncConflictResolution resolution) async {
+    final confirmed = await _confirmSyncConflictResolution(context, resolution);
+    if (!mounted || !confirmed) return;
+    setState(() => _saving = true);
+    final result = await _applySyncConflictResolution(
+      context,
+      ref,
+      resolution,
+      widget.conflicts,
+    );
+    if (mounted) Navigator.of(context).pop(result);
+  }
+
   Future<void> _apply() async {
     final l10n = context.l10n;
-    if (widget.conflicts.any((conflict) {
-      final fieldSet = conflict.fieldSet;
-      return fieldSet == null || !fieldSet.supportsFieldMerge;
-    })) {
-      _showSnackBar(context, l10n.syncConflictUnsupportedBody);
-      return;
-    }
     final confirmed = await _confirmDialog(
       context,
-      title: l10n.syncKeepLocalTitle,
-      body: l10n.syncKeepLocalBody,
+      title: l10n.syncConflictMergeTitle,
+      body: l10n.syncConflictMergeBody,
       confirmLabel: l10n.syncConflictApplyMergeAction,
       destructive: true,
     );
@@ -140,11 +169,7 @@ class _SyncConflictReviewDialogState
       if (!mounted) {
         return;
       }
-      if (result != null) {
-        Navigator.of(context).pop(result);
-      } else {
-        Navigator.of(context).pop();
-      }
+      Navigator.of(context).pop(result);
     } on Object catch (error) {
       if (!mounted) {
         return;
@@ -346,19 +371,22 @@ class _ConflictFieldRow extends StatelessWidget {
         ),
         child: LayoutBuilder(
           builder: (context, constraints) {
+            final narrow = constraints.maxWidth < _conflictNarrowBreakpoint;
             final localTile = _ConflictChoiceTile(
+              showTitle: narrow,
               title: localLabel,
               value: describeConflictValue(field.localValue),
               selected: !useRemote,
               onSelected: () => onChanged(field.key, false),
             );
             final remoteTile = _ConflictChoiceTile(
+              showTitle: narrow,
               title: remoteLabel,
               value: describeConflictValue(field.remoteValue),
               selected: useRemote,
               onSelected: () => onChanged(field.key, true),
             );
-            if (constraints.maxWidth < _conflictNarrowBreakpoint) {
+            if (narrow) {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -400,12 +428,14 @@ class _ConflictChoiceTile extends StatelessWidget {
     required this.title,
     required this.value,
     required this.selected,
+    required this.showTitle,
     required this.onSelected,
   });
 
   final String title;
   final String value;
   final bool selected;
+  final bool showTitle;
   final VoidCallback onSelected;
 
   @override
@@ -420,80 +450,67 @@ class _ConflictChoiceTile extends StatelessWidget {
             t.surfaceRaised,
           )
         : t.surfaceSunken.withValues(alpha: 0.72);
-    return SerlinkPressable(
-      onTap: onSelected,
-      borderRadius: SerlinkRadii.control,
-      hoverColor: t.accentPrimary.withValues(alpha: 0.06),
-      pressedColor: t.accentPrimary.withValues(alpha: 0.12),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 140),
-        curve: Curves.easeOut,
-        constraints: const BoxConstraints(minHeight: _conflictChoiceMinHeight),
-        padding: const EdgeInsets.symmetric(
-          horizontal: SerlinkSpacing.md,
-          vertical: SerlinkSpacing.sm,
-        ),
-        decoration: BoxDecoration(
-          borderRadius: SerlinkRadii.control,
-          border: Border.all(color: borderColor),
-          color: background,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(
-                  selected
-                      ? Icons.check_circle_rounded
-                      : Icons.radio_button_unchecked_rounded,
-                  size: 16,
-                  color: selected ? t.accentPrimary : t.textMuted,
-                ),
-                const SizedBox(width: SerlinkSpacing.xs),
-                Flexible(
-                  child: Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: selected ? t.accentPrimary : t.textMuted,
-                      fontWeight: FontWeight.w600,
+    return Semantics(
+      selected: selected,
+      label: showTitle ? null : title,
+      child: SerlinkPressable(
+        onTap: onSelected,
+        borderRadius: SerlinkRadii.control,
+        hoverColor: t.accentPrimary.withValues(alpha: 0.06),
+        pressedColor: t.accentPrimary.withValues(alpha: 0.12),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          curve: Curves.easeOut,
+          constraints: const BoxConstraints(
+            minHeight: _conflictChoiceMinHeight,
+          ),
+          padding: const EdgeInsets.symmetric(
+            horizontal: SerlinkSpacing.md,
+            vertical: SerlinkSpacing.sm,
+          ),
+          decoration: BoxDecoration(
+            borderRadius: SerlinkRadii.control,
+            border: Border.all(color: borderColor),
+            color: background,
+          ),
+          child: Row(
+            children: [
+              Icon(
+                selected
+                    ? Icons.check_circle_rounded
+                    : Icons.radio_button_unchecked_rounded,
+                size: 16,
+                color: selected ? t.accentPrimary : t.textMuted,
+              ),
+              const SizedBox(width: SerlinkSpacing.sm),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (showTitle) ...[
+                      Text(
+                        title,
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: selected ? t.accentPrimary : t.textMuted,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: SerlinkSpacing.xs),
+                    ],
+                    Text(
+                      value,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: t.textPrimary,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
-                  ),
+                  ],
                 ),
-              ],
-            ),
-            const SizedBox(height: SerlinkSpacing.sm),
-            Text(
-              value,
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodySmall
-                  ?.copyWith(color: t.textPrimary, fontWeight: FontWeight.w600),
-            ),
-          ],
+              ),
+            ],
+          ),
         ),
-      ),
-    );
-  }
-}
-
-class _SyncConflictUnsupportedCard extends StatelessWidget {
-  const _SyncConflictUnsupportedCard({required this.conflict});
-
-  final SyncRecordConflict conflict;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    return SerlinkAlert.warning(
-      title: conflict.title,
-      message: conflict.subtitle,
-      child: Text(
-        context.l10n.syncConflictUnsupportedBody,
-        style: Theme.of(context).textTheme.bodySmall
-            ?.copyWith(color: t.textSecondary),
       ),
     );
   }

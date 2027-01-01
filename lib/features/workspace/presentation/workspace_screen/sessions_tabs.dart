@@ -21,10 +21,17 @@ class _WorkspaceTabsState extends ConsumerState<_WorkspaceTabs> {
     final toolbar = _toolbarFor(active);
     final capabilities = ref.watch(platformCapabilitiesProvider);
     final mobile = capabilities.prefersMobileWorkspaceShell;
+    final tabHeight = math.max(
+      mobile ? 44.0 : 30.0,
+      MediaQuery.textScalerOf(context).scale(20) + 6,
+    );
+    final tabInset = mobile ? 0.0 : 7.0;
     final tabDragEnabled = !capabilities.isIOS && state.tabs.length > 1;
 
     void openNewConnection() {
-      ref.read(_workspaceSearchQueryProvider.notifier).clear();
+      ref
+          .read(_workspaceSearchQueryProvider(WorkspaceArea.hosts).notifier)
+          .clear();
       controller.selectArea(WorkspaceArea.hosts);
     }
 
@@ -33,13 +40,18 @@ class _WorkspaceTabsState extends ConsumerState<_WorkspaceTabs> {
         icon: Icons.terminal_rounded,
         title: context.l10n.sessionsEmptyTitle,
         body: context.l10n.sessionsEmptyBody,
+        action: SerlinkFilledButton.icon(
+          onPressed: openNewConnection,
+          icon: const Icon(Icons.add, size: 18),
+          label: Text(context.l10n.tabsNewConnectionTooltip),
+        ),
       );
     }
 
     return Column(
       children: [
         Container(
-          height: 44,
+          height: tabHeight + 2 * tabInset,
           decoration: BoxDecoration(color: context.tokens.surfaceBase),
           child: SafeArea(
             left: mobile,
@@ -53,9 +65,9 @@ class _WorkspaceTabsState extends ConsumerState<_WorkspaceTabs> {
                     child: ListView.separated(
                       key: const ValueKey('workspace-tab-strip'),
                       scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.symmetric(
+                      padding: EdgeInsets.symmetric(
                         horizontal: 8,
-                        vertical: 7,
+                        vertical: tabInset,
                       ),
                       itemBuilder: (context, index) {
                         if (!mobile && index == state.tabs.length) {
@@ -179,7 +191,7 @@ class _TabPill extends StatelessWidget {
         hoverColor: t.surfaceOverlay,
         pressedColor: t.surfaceOverlay,
         child: SizedBox(
-          height: 30,
+          height: double.infinity,
           child: Padding(
             padding: const EdgeInsets.only(left: 10, right: 6),
             child: Row(
@@ -195,6 +207,7 @@ class _TabPill extends StatelessWidget {
                   constraints: const BoxConstraints(maxWidth: 180),
                   child: Text(
                     tab.title,
+                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       color: selected ? t.textPrimary : t.textSecondary,
@@ -213,6 +226,7 @@ class _TabPill extends StatelessWidget {
         ),
       ),
     );
+    pill = Semantics(selected: selected, child: pill);
     if (AppWindow.usesMacStyleChrome) {
       pill = _MacTabWindowDragExclusion(child: pill);
     }
@@ -371,7 +385,7 @@ class _TabCloseButton extends StatelessWidget {
           hoverColor: t.accentPrimary.withValues(alpha: 0.08),
           pressedColor: t.accentPrimary.withValues(alpha: 0.14),
           child: SizedBox.square(
-            dimension: 18,
+            dimension: context.usesTouchControls ? 44 : 22,
             child: Icon(Icons.close, size: 14, color: t.textSecondary),
           ),
         ),
@@ -422,174 +436,88 @@ class _ActiveTabView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final controller = ref.read(workspaceTabControllerProvider.notifier);
-    final isLocalTerminal = tab.content is LocalTerminalTabContent;
-    final compactFailureBanner = ref.watch(
-      platformCapabilitiesProvider.select((capabilities) => capabilities.isIOS),
-    );
-    final terminalContent =
-        tab.content is TerminalTabContent ||
-        tab.content is LocalTerminalTabContent;
-    final showBanner =
-        !terminalContent &&
+    if (tab.content is SftpTabContent &&
         (tab.lifecycle == SessionLifecycleState.disconnected ||
-            tab.lifecycle == SessionLifecycleState.failed);
-    final banner = showBanner
-        ? _RecoverableFailureBanner(
-            message:
-                (tab.failure == null
-                    ? null
-                    : localizedSessionFailureMessage(l10n, tab.failure!)) ??
-                (isLocalTerminal
-                    ? l10n.localShellInactive
-                    : l10n.connectionInactive),
-            actionLabel: isLocalTerminal
-                ? l10n.restartAction
-                : l10n.reconnectAction,
-            compact: compactFailureBanner,
-            onReconnect: () => controller.reconnect(tab.id),
-            onClose: () => controller.closeTab(tab.id),
-          )
-        : const SizedBox.shrink();
-
-    return Column(
-      children: [
-        banner,
-        Expanded(
-          child: switch (tab.content) {
-            TerminalTabContent(
-              :final panes,
-              :final showSplit,
-              :final layout,
-              :final activePane,
-            ) =>
-              _TerminalPane(
-                key: ValueKey(
-                  panes.map((pane) => pane.sessionId.value).join(':'),
-                ),
-                tabId: tab.id,
-                hostId: tab.hostId,
-                title: tab.title,
-                panes: panes,
-                showSplit: showSplit,
-                layout: layout,
-                activePane: activePane,
-                local: false,
-                onOpenSftp: () =>
-                    controller.openSftpFromTerminalPane(tab.id, activePane),
-                onToolbarSnapshotChanged: onTerminalToolbarChanged,
-              ),
-            LocalTerminalTabContent(
-              :final panes,
-              :final showSplit,
-              :final layout,
-              :final activePane,
-            ) =>
-              _TerminalPane(
-                key: ValueKey(
-                  panes.map((pane) => pane.sessionId.value).join(':'),
-                ),
-                tabId: tab.id,
-                hostId: null,
-                title: l10n.localShellTitle,
-                panes: panes,
-                showSplit: showSplit,
-                layout: layout,
-                activePane: activePane,
-                local: true,
-                onOpenSftp: () =>
-                    controller.openSftpFromTerminalPane(tab.id, activePane),
-                onToolbarSnapshotChanged: onTerminalToolbarChanged,
-              ),
-            SftpTabContent(
-              :final sessionId,
-              :final currentPath,
-              :final rootPath,
-            ) =>
-              _SftpPane(
-                key: ValueKey('${sessionId.value}:$rootPath'),
-                tabId: tab.id,
-                hostId: tab.hostId,
-                sourceMachineName: _sourceMachineNameFromTabTitle(
-                  l10n,
-                  tab.title,
-                ),
-                sessionId: sessionId,
-                path: currentPath,
-                rootPath: rootPath,
-                lifecycle: tab.lifecycle,
-                onOpenTerminal: tab.hostId == null
-                    ? null
-                    : () => controller.openTerminalFromTab(tab.id),
-              ),
-          },
-        ),
-      ],
-    );
-  }
-}
-
-class _RecoverableFailureBanner extends StatelessWidget {
-  const _RecoverableFailureBanner({
-    required this.message,
-    required this.actionLabel,
-    required this.compact,
-    required this.onReconnect,
-    required this.onClose,
-  });
-
-  final String message;
-  final String actionLabel;
-  final bool compact;
-  final VoidCallback onReconnect;
-  final VoidCallback onClose;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    final textStyle = compact
-        ? Theme.of(context).textTheme.bodySmall
-              ?.copyWith(color: t.textPrimary, height: 1.2)
-        : TextStyle(color: t.textPrimary);
-    final buttonSize = compact ? SerlinkButtonSize.xs : SerlinkButtonSize.lg;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: t.statusDanger.withValues(alpha: 0.12),
-        border: Border(bottom: BorderSide(color: t.borderSubtle)),
-      ),
-      child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: compact ? 10 : 12,
-          vertical: compact ? 5 : 8,
-        ),
-        child: Row(
+            tab.lifecycle == SessionLifecycleState.failed)) {
+      return _PlaceholderSurface(
+        icon: Icons.link_off,
+        title: l10n.sftpErrorTitle,
+        body: tab.failure == null
+            ? l10n.connectionInactive
+            : localizedSessionFailureMessage(l10n, tab.failure!),
+        action: Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 8,
+          runSpacing: 8,
           children: [
-            Icon(
-              Icons.error_outline,
-              size: compact ? 15 : 17,
-              color: t.statusDanger,
-            ),
-            SizedBox(width: compact ? 8 : 10),
-            Expanded(
-              child: Text(
-                message,
-                maxLines: compact ? 2 : null,
-                overflow: compact ? TextOverflow.ellipsis : null,
-                style: textStyle,
-              ),
+            SerlinkFilledButton(
+              onPressed: () => controller.reconnect(tab.id),
+              child: Text(l10n.reconnectAction),
             ),
             SerlinkTextButton(
-              onPressed: onReconnect,
-              size: buttonSize,
-              child: Text(actionLabel),
-            ),
-            SerlinkTextButton(
-              onPressed: onClose,
-              size: buttonSize,
-              child: Text(context.l10n.closeAction),
+              onPressed: () => controller.closeTab(tab.id),
+              child: Text(l10n.closeAction),
             ),
           ],
         ),
-      ),
-    );
+      );
+    }
+
+    return switch (tab.content) {
+      TerminalTabContent(
+        :final panes,
+        :final showSplit,
+        :final layout,
+        :final activePane,
+      ) =>
+        _TerminalPane(
+          key: ValueKey(panes.map((pane) => pane.sessionId.value).join(':')),
+          tabId: tab.id,
+          hostId: tab.hostId,
+          title: tab.title,
+          panes: panes,
+          showSplit: showSplit,
+          layout: layout,
+          activePane: activePane,
+          local: false,
+          onOpenSftp: () =>
+              controller.openSftpFromTerminalPane(tab.id, activePane),
+          onToolbarSnapshotChanged: onTerminalToolbarChanged,
+        ),
+      LocalTerminalTabContent(
+        :final panes,
+        :final showSplit,
+        :final layout,
+        :final activePane,
+      ) =>
+        _TerminalPane(
+          key: ValueKey(panes.map((pane) => pane.sessionId.value).join(':')),
+          tabId: tab.id,
+          hostId: null,
+          title: l10n.localShellTitle,
+          panes: panes,
+          showSplit: showSplit,
+          layout: layout,
+          activePane: activePane,
+          local: true,
+          onOpenSftp: () =>
+              controller.openSftpFromTerminalPane(tab.id, activePane),
+          onToolbarSnapshotChanged: onTerminalToolbarChanged,
+        ),
+      SftpTabContent(:final sessionId, :final currentPath, :final rootPath) =>
+        _SftpPane(
+          key: ValueKey('${sessionId.value}:$rootPath'),
+          tabId: tab.id,
+          hostId: tab.hostId,
+          sourceMachineName: _sourceMachineNameFromTabTitle(l10n, tab.title),
+          sessionId: sessionId,
+          path: currentPath,
+          rootPath: rootPath,
+          lifecycle: tab.lifecycle,
+          onOpenTerminal: tab.hostId == null
+              ? null
+              : () => controller.openTerminalFromTab(tab.id),
+        ),
+    };
   }
 }

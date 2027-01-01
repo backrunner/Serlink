@@ -27,30 +27,66 @@ class _HostGroupField extends StatelessWidget {
         : (selectedGroup ?? '');
     return Column(
       children: [
-        SerlinkSelect<String>(
-          key: const ValueKey('host-group-select'),
-          value: selectValue,
-          hintText: l10n.hostGroupLabel,
-          items: [
-            SerlinkSelectItem(
-              value: '',
-              label: l10n.hostGroupNone,
-              icon: Icons.block,
+        if (groupOptions.length > _inlineGroupLimit)
+          DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: SerlinkRadii.control,
+              border: Border.all(color: context.tokens.borderSubtle),
             ),
-            for (final group in groupOptions)
-              SerlinkSelectItem(
-                value: group,
-                label: group,
-                icon: Icons.folder_outlined,
+            child: SerlinkPressable(
+              key: const ValueKey('host-group-select'),
+              onTap: () async {
+                final result = await _pickHostGroup(
+                  context,
+                  groupOptions,
+                  selectValue,
+                );
+                if (context.mounted && result != null) onChanged(result);
+              },
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      _groupOptionLabel(l10n, selectValue),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  Icon(
+                    Icons.expand_more,
+                    size: 18,
+                    color: context.tokens.textSecondary,
+                  ),
+                ],
               ),
-            SerlinkSelectItem(
-              value: _kNewGroupSentinel,
-              label: l10n.hostGroupNew,
-              icon: Icons.create_new_folder_outlined,
             ),
-          ],
-          onChanged: onChanged,
-        ),
+          )
+        else
+          SerlinkSelect<String>(
+            key: const ValueKey('host-group-select'),
+            value: selectValue,
+            hintText: l10n.hostGroupLabel,
+            items: [
+              SerlinkSelectItem(
+                value: '',
+                label: l10n.hostGroupNone,
+                icon: Icons.block,
+              ),
+              for (final group in groupOptions)
+                SerlinkSelectItem(
+                  value: group,
+                  label: group,
+                  icon: Icons.folder_outlined,
+                ),
+              SerlinkSelectItem(
+                value: _kNewGroupSentinel,
+                label: l10n.hostGroupNew,
+                icon: Icons.create_new_folder_outlined,
+              ),
+            ],
+            onChanged: onChanged,
+          ),
         if (creatingNewGroup) ...[
           SizedBox(height: fieldGap),
           SerlinkTextField(
@@ -189,15 +225,17 @@ class _PrivateKeyFieldsState extends ConsumerState<_PrivateKeyFields> {
             ),
           ],
         ),
-        const SizedBox(height: 8),
-        Text(
-          widget.privateKeyController.text.isEmpty
-              ? l10n.credentialPrivateKeyFileHint
-              : (_fileName ?? l10n.credentialPrivateKeyLoaded),
-          key: const ValueKey('private-key-import-status'),
-          style: Theme.of(context).textTheme.bodySmall
-              ?.copyWith(color: context.tokens.textSecondary),
-        ),
+        if (_manualEntry || widget.privateKeyController.text.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text(
+            widget.privateKeyController.text.isEmpty
+                ? l10n.credentialPrivateKeyFileHint
+                : (_fileName ?? l10n.credentialPrivateKeyLoaded),
+            key: const ValueKey('private-key-import-status'),
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: context.tokens.textSecondary),
+          ),
+        ],
         if (_error != null) ...[
           const SizedBox(height: 8),
           SerlinkAlert.danger(message: _error!, compact: true),
@@ -546,90 +584,97 @@ class _HostPortForwardingSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _HostForwardingRuleEditor(
+        Text(
+          l10n.hostPortForwardingHint,
+          style: Theme.of(context).textTheme.bodySmall
+              ?.copyWith(color: context.tokens.textSecondary),
+        ),
+        const SizedBox(height: 8),
+        _ForwardSection(
           title: l10n.forwardingLocalTitle,
-          subtitle: l10n.hostPortForwardingLocalHint,
-          buttonLabel: l10n.createAction,
-          onAdd: onAddLocal,
+          subtitle: l10n.forwardingLocalSubtitle,
+          active: false,
+          startLabel: l10n.createAction,
+          onPressed: onAddLocal,
+          errorMessage: null,
           fields: [
-            _HostForwardingField(
+            SerlinkTextField(
+              key: const ValueKey('host-local-forward-local-port-field'),
               controller: localPortController,
-              label: l10n.forwardingLocalPortLabel,
-              number: true,
+              decoration: InputDecoration(
+                labelText: l10n.forwardingLocalPortLabel,
+              ),
+              keyboardType: TextInputType.number,
+              textInputAction: TextInputAction.next,
             ),
-            _HostForwardingField(
-              controller: localRemoteHostController,
-              label: l10n.forwardingRemoteHostLabel,
-              flex: 2,
-            ),
-            _HostForwardingField(
-              controller: localRemotePortController,
-              label: l10n.forwardingRemotePortLabel,
-              number: true,
+            _ForwardEndpointFields(
+              keyPrefix: 'host-local-forward-remote',
+              hostLabel: l10n.forwardingRemoteHostLabel,
+              hostController: localRemoteHostController,
+              portLabel: l10n.forwardingRemotePortLabel,
+              portController: localRemotePortController,
+              onSubmit: onAddLocal,
             ),
           ],
         ),
         _HostForwardingRuleList(
           entries: [
             for (final forward in localForwards)
-              '127.0.0.1:${forward.localPort} -> '
+              '127.0.0.1:${forward.localPort} → '
                   '${forward.remoteHost}:${forward.remotePort}',
           ],
           onRemove: onRemoveLocal,
         ),
         const SizedBox(height: 16),
-        _HostForwardingRuleEditor(
+        _ForwardSection(
           title: l10n.forwardingRemoteTitle,
-          subtitle: l10n.hostPortForwardingRemoteHint,
-          buttonLabel: l10n.createAction,
-          onAdd: onAddRemote,
+          subtitle: l10n.forwardingRemoteSubtitle,
+          active: false,
+          startLabel: l10n.createAction,
+          onPressed: onAddRemote,
+          errorMessage: null,
           fields: [
-            _HostForwardingField(
-              controller: remoteBindHostController,
-              label: l10n.forwardingBindHostLabel,
-              flex: 2,
+            _ForwardEndpointFields(
+              keyPrefix: 'host-remote-forward-bind',
+              hostLabel: l10n.forwardingBindHostLabel,
+              hostController: remoteBindHostController,
+              portLabel: l10n.forwardingBindPortLabel,
+              portController: remoteBindPortController,
             ),
-            _HostForwardingField(
-              controller: remoteBindPortController,
-              label: l10n.forwardingBindPortLabel,
-              number: true,
-            ),
-            _HostForwardingField(
-              controller: remoteLocalHostController,
-              label: l10n.forwardingLocalHostLabel,
-              flex: 2,
-            ),
-            _HostForwardingField(
-              controller: remoteLocalPortController,
-              label: l10n.forwardingLocalPortLabel,
-              number: true,
+            _ForwardEndpointFields(
+              keyPrefix: 'host-remote-forward-local',
+              hostLabel: l10n.forwardingLocalHostLabel,
+              hostController: remoteLocalHostController,
+              portLabel: l10n.forwardingLocalPortLabel,
+              portController: remoteLocalPortController,
+              onSubmit: onAddRemote,
             ),
           ],
         ),
         _HostForwardingRuleList(
           entries: [
             for (final forward in remoteForwards)
-              '${forward.bindHost}:${forward.bindPort} -> '
+              '${forward.bindHost}:${forward.bindPort} → '
                   '${forward.localHost}:${forward.localPort}',
           ],
           onRemove: onRemoveRemote,
         ),
         const SizedBox(height: 16),
-        _HostForwardingRuleEditor(
+        _ForwardSection(
           title: l10n.forwardingSocksTitle,
-          subtitle: l10n.hostPortForwardingDynamicHint,
-          buttonLabel: l10n.createAction,
-          onAdd: onAddDynamic,
+          subtitle: '',
+          active: false,
+          startLabel: l10n.createAction,
+          onPressed: onAddDynamic,
+          errorMessage: null,
           fields: [
-            _HostForwardingField(
-              controller: dynamicBindHostController,
-              label: l10n.forwardingBindHostLabel,
-              flex: 2,
-            ),
-            _HostForwardingField(
-              controller: dynamicBindPortController,
-              label: l10n.forwardingBindPortLabel,
-              number: true,
+            _ForwardEndpointFields(
+              keyPrefix: 'host-dynamic-forward-bind',
+              hostLabel: l10n.forwardingBindHostLabel,
+              hostController: dynamicBindHostController,
+              portLabel: l10n.forwardingBindPortLabel,
+              portController: dynamicBindPortController,
+              onSubmit: onAddDynamic,
             ),
           ],
         ),
@@ -641,88 +686,6 @@ class _HostPortForwardingSection extends StatelessWidget {
           onRemove: onRemoveDynamic,
         ),
       ],
-    );
-  }
-}
-
-class _HostForwardingRuleEditor extends StatelessWidget {
-  const _HostForwardingRuleEditor({
-    required this.title,
-    required this.subtitle,
-    required this.buttonLabel,
-    required this.fields,
-    required this.onAdd,
-  });
-
-  final String title;
-  final String subtitle;
-  final String buttonLabel;
-  final List<_HostForwardingField> fields;
-  final VoidCallback onAdd;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: Theme.of(context).textTheme.labelLarge),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    style: Theme.of(context).textTheme.bodySmall
-                        ?.copyWith(color: t.textSecondary),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 12),
-            SerlinkFilledButton.tonal(
-              onPressed: onAdd,
-              child: Text(buttonLabel),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          children: [
-            for (final field in fields)
-              SizedBox(width: field.flex == 1 ? 130 : 210, child: field),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-class _HostForwardingField extends StatelessWidget {
-  const _HostForwardingField({
-    required this.controller,
-    required this.label,
-    this.flex = 1,
-    this.number = false,
-  });
-
-  final TextEditingController controller;
-  final String label;
-  final int flex;
-  final bool number;
-
-  @override
-  Widget build(BuildContext context) {
-    return SerlinkTextField(
-      controller: controller,
-      decoration: InputDecoration(labelText: label),
-      keyboardType: number ? TextInputType.number : TextInputType.text,
-      textInputAction: TextInputAction.next,
     );
   }
 }
@@ -761,7 +724,6 @@ class _HostForwardingRuleList extends StatelessWidget {
                     Expanded(
                       child: Text(
                         entries[index],
-                        overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.bodySmall
                             ?.copyWith(color: t.textSecondary),
                       ),
@@ -930,6 +892,7 @@ class _HostAuthenticationFields extends StatelessWidget {
     required this.onAuthModeChanged,
     required this.onTogglePasswordVisible,
     required this.onToggleIdentity,
+    required this.onSwapIdentities,
     required this.onEditIdentity,
     required this.onDeleteIdentity,
     required this.onSubmit,
@@ -950,6 +913,7 @@ class _HostAuthenticationFields extends StatelessWidget {
   final ValueChanged<_HostAuthInputMode> onAuthModeChanged;
   final VoidCallback onTogglePasswordVisible;
   final ValueChanged<IdentityId> onToggleIdentity;
+  final void Function(IdentityId, IdentityId) onSwapIdentities;
   final ValueChanged<IdentityConfig> onEditIdentity;
   final ValueChanged<IdentityConfig> onDeleteIdentity;
   final VoidCallback onSubmit;
@@ -1032,6 +996,7 @@ class _HostAuthenticationFields extends StatelessWidget {
             selectedIdentityIds: selectedIdentityIds,
             loadingOptions: loadingOptions,
             onToggleIdentity: onToggleIdentity,
+            onSwapIdentities: onSwapIdentities,
             onEditIdentity: onEditIdentity,
             onDeleteIdentity: onDeleteIdentity,
           ),
@@ -1261,9 +1226,11 @@ class _AgentFieldsState extends ConsumerState<_AgentFields> {
       children: [
         Row(
           children: [
-            Text(
-              l10n.agentProviderLabel,
-              style: Theme.of(context).textTheme.labelLarge,
+            Flexible(
+              child: Text(
+                l10n.agentProviderLabel,
+                style: Theme.of(context).textTheme.labelLarge,
+              ),
             ),
             const SizedBox(width: 6),
             SerlinkTooltip(
@@ -1741,6 +1708,7 @@ class _SavedCredentialFields extends StatefulWidget {
     required this.selectedIdentityIds,
     required this.loadingOptions,
     required this.onToggleIdentity,
+    required this.onSwapIdentities,
     required this.onEditIdentity,
     required this.onDeleteIdentity,
   });
@@ -1749,6 +1717,7 @@ class _SavedCredentialFields extends StatefulWidget {
   final Set<IdentityId> selectedIdentityIds;
   final bool loadingOptions;
   final ValueChanged<IdentityId> onToggleIdentity;
+  final void Function(IdentityId, IdentityId) onSwapIdentities;
   final ValueChanged<IdentityConfig> onEditIdentity;
   final ValueChanged<IdentityConfig> onDeleteIdentity;
 
@@ -1809,15 +1778,25 @@ class _SavedCredentialFieldsState extends State<_SavedCredentialFields> {
     final searchable =
         widget.identityOptions.length > _inlineLimit || _search.text.isNotEmpty;
 
-    Widget row(IdentityConfig identity) => _CredentialSelectionRow(
-      key: ValueKey('credential-row-${identity.id.value}'),
-      identity: identity,
-      selected: widget.selectedIdentityIds.contains(identity.id),
-      enabled: !widget.loadingOptions,
-      onToggle: widget.onToggleIdentity,
-      onEdit: widget.onEditIdentity,
-      onDelete: widget.onDeleteIdentity,
-    );
+    Widget row(IdentityConfig identity, {int? index}) =>
+        _CredentialSelectionRow(
+          key: ValueKey('credential-row-${identity.id.value}'),
+          identity: identity,
+          selected: index != null,
+          position: index != null && selected.length > 1 ? index + 1 : null,
+          onMoveUp: index != null && index > 0
+              ? () =>
+                    widget.onSwapIdentities(identity.id, selected[index - 1].id)
+              : null,
+          onMoveDown: index != null && index + 1 < selected.length
+              ? () =>
+                    widget.onSwapIdentities(identity.id, selected[index + 1].id)
+              : null,
+          enabled: !widget.loadingOptions,
+          onToggle: widget.onToggleIdentity,
+          onEdit: widget.onEditIdentity,
+          onDelete: widget.onDeleteIdentity,
+        );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1831,9 +1810,16 @@ class _SavedCredentialFieldsState extends State<_SavedCredentialFields> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (selected.length > 1) ...[
+                  Text(
+                    l10n.hostCredentialOrder,
+                    style: Theme.of(context).textTheme.labelLarge,
+                  ),
+                  const SizedBox(height: 8),
+                ],
                 for (var index = 0; index < selected.length; index += 1) ...[
                   if (index > 0) const SizedBox(height: 8),
-                  row(selected[index]),
+                  row(selected[index], index: index),
                 ],
                 if (remaining.isNotEmpty || _search.text.isNotEmpty) ...[
                   if (selected.isNotEmpty) const SizedBox(height: 12),
@@ -1924,14 +1910,37 @@ class _SavedCredentialFieldsState extends State<_SavedCredentialFields> {
   }
 }
 
-class _HostFormError extends StatelessWidget {
-  const _HostFormError({required this.message});
+/// Keep errors in view even when the form is scrolled or the keyboard is up.
+class _EditorContent extends StatelessWidget {
+  const _EditorContent({required this.error, required this.child});
 
-  final String message;
+  final String? error;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    return SerlinkAlert.danger(message: message, compact: true);
+    return LayoutBuilder(
+      builder: (context, constraints) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Flexible(child: child),
+          if (error case final message?)
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: constraints.maxHeight * 0.45,
+              ),
+              child: Semantics(
+                liveRegion: true,
+                child: SerlinkScrollView(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: SerlinkAlert.danger(message: message, compact: true),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
   }
 }
 
@@ -1972,6 +1981,9 @@ class _CredentialSelectionRow extends StatelessWidget {
     super.key,
     required this.identity,
     required this.selected,
+    required this.position,
+    required this.onMoveUp,
+    required this.onMoveDown,
     required this.enabled,
     required this.onToggle,
     required this.onEdit,
@@ -1980,6 +1992,9 @@ class _CredentialSelectionRow extends StatelessWidget {
 
   final IdentityConfig identity;
   final bool selected;
+  final int? position;
+  final VoidCallback? onMoveUp;
+  final VoidCallback? onMoveDown;
   final bool enabled;
   final ValueChanged<IdentityId> onToggle;
   final ValueChanged<IdentityConfig> onEdit;
@@ -1996,6 +2011,32 @@ class _CredentialSelectionRow extends StatelessWidget {
       if (identity.certificatePrincipal case final principal?)
         l10n.identityPrincipalLabel(principal),
     ]);
+    final side = context.usesTouchControls ? 44.0 : 32.0;
+    final controls = [
+      if (onMoveUp != null)
+        SerlinkIconButton(
+          key: ValueKey('credential-up-${identity.id.value}'),
+          tooltip: l10n.hostMoveJumpUp,
+          constraints: BoxConstraints.tightFor(width: side, height: side),
+          onPressed: enabled ? onMoveUp : null,
+          icon: const Icon(Icons.arrow_upward, size: 18),
+        ),
+      if (onMoveDown != null)
+        SerlinkIconButton(
+          key: ValueKey('credential-down-${identity.id.value}'),
+          tooltip: l10n.hostMoveJumpDown,
+          constraints: BoxConstraints.tightFor(width: side, height: side),
+          onPressed: enabled ? onMoveDown : null,
+          icon: const Icon(Icons.arrow_downward, size: 18),
+        ),
+      SerlinkIconButton(
+        key: ValueKey('credential-edit-${identity.id.value}'),
+        tooltip: l10n.hostEditCredentialTooltip,
+        constraints: BoxConstraints.tightFor(width: side, height: side),
+        onPressed: enabled ? () => onEdit(identity) : null,
+        icon: const Icon(Icons.edit_outlined, size: 18),
+      ),
+    ];
     return SerlinkContextMenu(
       enabled: enabled,
       actions: [
@@ -2017,60 +2058,81 @@ class _CredentialSelectionRow extends StatelessWidget {
           horizontal: 12,
           vertical: selected || context.usesTouchControls ? 10 : 6,
         ),
-        child: Row(
-          children: [
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 160),
-              curve: Curves.easeOut,
-              width: 36,
-              height: 36,
-              decoration: BoxDecoration(
-                color: selected
-                    ? t.accentPrimary.withValues(alpha: 0.16)
-                    : t.surfaceSunken,
-                borderRadius: SerlinkRadii.control,
-              ),
-              child: Icon(
-                _identityKindIcon(identity.kind),
-                size: 18,
-                color: selected ? t.accentPrimary : t.textSecondary,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: SerlinkTooltip(
-                message: '${identity.displayName}\n$subtitle',
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      identity.displayName,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        color: t.textPrimary,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodySmall
-                          ?.copyWith(color: t.textSecondary),
-                    ),
-                  ],
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final stack =
+                position != null &&
+                constraints.maxWidth <
+                    side * controls.length +
+                        48 +
+                        MediaQuery.textScalerOf(context).scale(120);
+            final summary = Row(
+              children: [
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 160),
+                  curve: Curves.easeOut,
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: selected
+                        ? t.accentPrimary.withValues(alpha: 0.16)
+                        : t.surfaceSunken,
+                    borderRadius: SerlinkRadii.control,
+                  ),
+                  alignment: Alignment.center,
+                  child: position == null
+                      ? Icon(
+                          _identityKindIcon(identity.kind),
+                          size: 18,
+                          color: selected ? t.accentPrimary : t.textSecondary,
+                        )
+                      : Text(
+                          '$position',
+                          style: Theme.of(context).textTheme.labelLarge
+                              ?.copyWith(color: t.accentPrimary),
+                        ),
                 ),
-              ),
-            ),
-            SerlinkTooltip(
-              message: l10n.hostEditCredentialTooltip,
-              child: SerlinkIconButton(
-                key: ValueKey('credential-edit-${identity.id.value}'),
-                onPressed: enabled ? () => onEdit(identity) : null,
-                icon: const Icon(Icons.edit_outlined, size: 18),
-              ),
-            ),
-          ],
+                const SizedBox(width: 12),
+                Expanded(
+                  child: SerlinkTooltip(
+                    message: '${identity.displayName}\n$subtitle',
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          identity.displayName,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleSmall
+                              ?.copyWith(
+                                color: t.textPrimary,
+                                fontWeight: FontWeight.w700,
+                              ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          subtitle,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: t.textSecondary),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (!stack) ...controls,
+              ],
+            );
+            if (!stack) return summary;
+            return Column(
+              children: [
+                summary,
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.end,
+                  children: controls,
+                ),
+              ],
+            );
+          },
         ),
       ),
     );

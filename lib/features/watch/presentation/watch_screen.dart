@@ -749,13 +749,13 @@ class _PairingState extends State<_Pairing> {
     if (w.phone) {
       return _Panel(l.watchPairMac, [
         _Hint(l.watchPairSteps),
-        _Notice(l.watchPairExplain, icon: Icons.verified_user_outlined),
         SerlinkFilledButton.icon(
           key: const ValueKey('watch-scan'),
           onPressed: widget.working ? null : () => widget.run(_scan),
           icon: const Icon(Icons.qr_code_scanner),
           label: Text(l.watchScan),
         ),
+        _Hint(l.watchPairExplain),
       ], icon: Icons.laptop_mac);
     }
     return _Panel(l.watchPairPhone, [
@@ -772,22 +772,32 @@ class _PairingState extends State<_Pairing> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             spacing: 6,
             children: [
-              Row(
-                children: [
-                  Icon(
-                    _route.icon,
-                    size: 20,
-                    color: context.tokens.accentPrimary,
+              SerlinkTooltip(
+                message: l.watchChangeTransport,
+                child: SerlinkPressable(
+                  key: const ValueKey('watch-choose-route'),
+                  onTap: widget.working ? null : _chooseTransport,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 44),
+                    child: Row(
+                      children: [
+                        Icon(
+                          _route.icon,
+                          size: 20,
+                          color: context.tokens.accentPrimary,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(child: _Heading(_route.title(l))),
+                        const SizedBox(width: 8),
+                        Icon(
+                          Icons.unfold_more,
+                          color: context.tokens.textSecondary,
+                          size: 20,
+                        ),
+                      ],
+                    ),
                   ),
-                  const SizedBox(width: 10),
-                  Expanded(child: _Heading(_route.title(l))),
-                  const SizedBox(width: 8),
-                  SerlinkOutlinedButton(
-                    key: const ValueKey('watch-choose-route'),
-                    onPressed: widget.working ? null : _chooseTransport,
-                    child: Text(l.watchChangeTransport),
-                  ),
-                ],
+                ),
               ),
               _Hint(_route.detail(l)),
               if (_route == _Transport.worker)
@@ -1030,8 +1040,8 @@ class _PairedDeviceState extends State<_PairedDevice> {
       _Hint(link.relay ?? l.watchCloud),
       if (link.realtime && link.alertRoom == null)
         _Hint(l.watchRelayForeground),
-      if (link.realtime && link.alertRoom != null)
-        _Hint(w.phone ? l.watchRelayPhoneAlerts : l.watchRelayAlertHint),
+      if (link.realtime && link.alertRoom != null && !w.phone)
+        _Hint(l.watchRelayAlertHint),
       if (link.alertDelayed && (!w.phone || _alerts == 'on'))
         _Hint(l.watchRelayAlertDelayed, warning: true),
       if (!w.phone && link.alertRoom != null) ...[
@@ -1052,8 +1062,11 @@ class _PairedDeviceState extends State<_PairedDevice> {
         ]),
       ],
       if (w.phone && link.alertRoom != null) ...[
-        _Hint(l.watchAlertHint),
-        if (_alerts == 'on') _Hint(l.watchAlertsOn),
+        if (_alerts == 'off' && link.realtime) _Hint(l.watchRelayPhoneAlerts),
+        if (_alerts == 'on') ...[
+          _Heading(l.watchAlertsOn),
+          _Hint(l.watchAlertHint),
+        ],
         if (_alerts == 'blocked' || _alerts == 'muted')
           _Hint(l.watchAlertsMuted, warning: true),
         if (_alerts == 'error') _Hint(l.watchNotificationError, warning: true),

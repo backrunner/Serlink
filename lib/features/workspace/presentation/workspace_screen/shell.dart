@@ -1,13 +1,25 @@
 part of '../workspace_screen.dart';
 
 final _workspaceSearchQueryProvider =
-    NotifierProvider<_WorkspaceSearchQueryController, String>(
-      _WorkspaceSearchQueryController.new,
-    );
+    NotifierProvider.family<
+      _WorkspaceSearchQueryController,
+      String,
+      WorkspaceArea
+    >((_) => _WorkspaceSearchQueryController());
 
 class _WorkspaceSearchQueryController extends Notifier<String> {
   @override
-  String build() => '';
+  String build() {
+    // Never show a previous vault's search terms after locking or switching.
+    ref.watch(
+      vaultSessionControllerProvider.select(
+        (session) => session.value?.vaultState == VaultState.unlocked
+            ? session.value?.unlockGeneration
+            : null,
+      ),
+    );
+    return '';
+  }
 
   void setQuery(String query) {
     state = query;
@@ -73,15 +85,6 @@ class WorkspaceScreen extends ConsumerWidget {
       ),
     );
   }
-}
-
-bool _showsMobileWorkspaceSearch(WorkspaceArea area) {
-  return switch (area) {
-    WorkspaceArea.hosts ||
-    WorkspaceArea.transfers ||
-    WorkspaceArea.snippets => true,
-    WorkspaceArea.sessions || WorkspaceArea.settings => false,
-  };
 }
 
 String _workspaceSearchPlaceholder(AppLocalizations l10n, WorkspaceArea area) {
@@ -334,44 +337,49 @@ class _NavItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 3),
-      child: AnimatedContainer(
-        duration: MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : const Duration(milliseconds: 120),
-        curve: Curves.easeOut,
-        decoration: BoxDecoration(
-          color: selected ? t.surfaceRaised : Colors.transparent,
-          borderRadius: SerlinkRadii.control,
-        ),
-        child: SerlinkPressable(
-          onTap: onTap,
-          borderRadius: SerlinkRadii.control,
-          hoverColor: selected ? Colors.transparent : t.surfaceOverlay,
-          pressedColor: t.surfaceOverlay,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-            child: Row(
-              children: [
-                Icon(
-                  icon,
-                  size: 18,
-                  color: selected ? t.accentPrimary : t.textSecondary,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    label,
-                    overflow: TextOverflow.ellipsis,
-                    maxLines: 1,
-                    style: TextStyle(
-                      color: selected ? t.textPrimary : t.textSecondary,
-                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+    return Semantics(
+      selected: selected,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 3),
+        child: AnimatedContainer(
+          duration: MediaQuery.disableAnimationsOf(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 120),
+          curve: Curves.easeOut,
+          decoration: BoxDecoration(
+            color: selected ? t.surfaceRaised : Colors.transparent,
+            borderRadius: SerlinkRadii.control,
+          ),
+          child: SerlinkPressable(
+            onTap: onTap,
+            borderRadius: SerlinkRadii.control,
+            hoverColor: selected ? Colors.transparent : t.surfaceOverlay,
+            pressedColor: t.surfaceOverlay,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+              child: Row(
+                children: [
+                  Icon(
+                    icon,
+                    size: 18,
+                    color: selected ? t.accentPrimary : t.textSecondary,
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      label,
+                      overflow: TextOverflow.ellipsis,
+                      maxLines: 1,
+                      style: TextStyle(
+                        color: selected ? t.textPrimary : t.textSecondary,
+                        fontWeight: selected
+                            ? FontWeight.w600
+                            : FontWeight.w500,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

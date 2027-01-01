@@ -1,6 +1,105 @@
 part of 'workspace_smoke_test.dart';
 
 void _sftpMobileTests() {
+  for (final language in [
+    AppLanguage.english,
+    AppLanguage.simplifiedChinese,
+    AppLanguage.japanese,
+  ]) {
+    testWidgets('SFTP file actions and recovery at 320pt in ${language.name}', (
+      tester,
+    ) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 640);
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final host = _hostConfig(
+        id: 'file-review',
+        displayName: 'File review',
+        hostname: 'files.example.test',
+        createdAt: DateTime.utc(2026),
+      );
+      await _pumpLockedVaultApp(
+        tester,
+        capabilities: const PlatformCapabilities(
+          operatingSystem: 'ios',
+          targetPlatform: TargetPlatform.iOS,
+        ),
+        sshService: _ReconnectSftpService(),
+        hostRepository: _MemoryHostRepository()..hosts.add(host),
+        connectionProfileResolver: StaticConnectionProfileResolver({
+          host.id: StaticConnectionProfile(
+            hostId: host.id,
+            hostname: host.hostname,
+            port: 22,
+            username: host.username,
+            authMethods: [staticPasswordAuth('fixture-only')],
+          ),
+        }),
+        languageRepository: _FontReviewLanguageRepository(language),
+      );
+      await _submitVaultPassphrase(tester, 'correct horse battery staple');
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(SerlinkApp)),
+      );
+      final tabs = container.read(workspaceTabControllerProvider.notifier);
+      final tab = tabs.openSftp(host.toSummary());
+      await _pumpUntil(
+        tester,
+        () =>
+            tabs.state.activeTab?.lifecycle == SessionLifecycleState.connected,
+      );
+      tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+      await tester.pumpAndSettle();
+      final l10n = lookupSerlinkLocalizations(language);
+      final menu = find.byKey(const ValueKey('sftp-entry-actions-/app.env'));
+      expect(tester.getSize(menu), const Size.square(44));
+      expect(find.textContaining('deploy:ops'), findsNothing);
+      expect(
+        tester.getTopLeft(menu).dx - tester.getTopLeft(find.text('app.env')).dx,
+        greaterThan(170),
+      );
+      await tester.tap(menu);
+      await tester.pumpAndSettle();
+      for (final label in [
+        l10n.downloadAction,
+        l10n.renameAction,
+        l10n.moveAction,
+        l10n.sftpChangePermissionsTitle,
+        l10n.deleteAction,
+      ]) {
+        expect(find.text(label), findsOneWidget);
+      }
+      await tester.tap(find.text(l10n.viewDetailsAction));
+      await tester.pumpAndSettle();
+      final details = tester.widget<SelectableText>(
+        find.byType(SelectableText),
+      );
+      expect(details.data, contains('deploy:ops'));
+      expect(details.data, contains('/app.env'));
+      await tester.tap(find.text(l10n.closeAction));
+      await tester.pumpAndSettle();
+      await tester.tap(menu);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.deleteAction));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.sftpDeleteEntryTitle('app.env')), findsOneWidget);
+      await tester.tap(find.text(l10n.cancelAction));
+      await tester.pumpAndSettle();
+      expect(menu, findsOneWidget);
+      tabs.markDisconnected(tab.id);
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.sftpWaitingBody), findsNothing);
+      expect(find.text(l10n.sftpErrorTitle), findsOneWidget);
+      expect(find.byKey(const ValueKey('sftp-search-field')), findsNothing);
+      await tester.tap(find.text(l10n.reconnectAction));
+      await tester.pumpAndSettle();
+      expect(menu, findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   for (final scenario in [
     'binary',
     'preview failure',
@@ -185,4 +284,10 @@ class _MobileOpenDocumentGateway extends DocumentGateway {
     openedPaths.add(path);
     return true;
   }
+}
+
+class _ReconnectSftpService extends _FakeSshSessionService {
+  @override
+  Future<SftpConnection> openSftp(ConnectionProfileSnapshot profile) async =>
+      _MutableFakeSftpConnection();
 }

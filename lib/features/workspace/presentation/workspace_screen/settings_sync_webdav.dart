@@ -61,6 +61,15 @@ class _WebDavSyncDialogState extends ConsumerState<_WebDavSyncDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final ios = Theme.of(context).platform == TargetPlatform.iOS;
+    final remove = SerlinkTextButton(
+      key: const ValueKey('webdav-remove-button'),
+      onPressed: _saving ? null : _delete,
+      child: Text(
+        l10n.removeAction,
+        style: TextStyle(color: context.tokens.statusDanger),
+      ),
+    );
     return SerlinkDialog(
       maxWidth: _adaptiveDialogWidth(context, _dialogWidthMedium),
       title: Text(l10n.webDavSyncTitle),
@@ -77,6 +86,10 @@ class _WebDavSyncDialogState extends ConsumerState<_WebDavSyncDialog> {
                 SerlinkTextField(
                   key: const ValueKey('webdav-endpoint-field'),
                   controller: _endpointController,
+                  enabled: !_saving,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  keyboardType: TextInputType.url,
                   decoration: InputDecoration(
                     labelText: l10n.webDavEndpointLabel,
                     hintText: l10n.webDavEndpointHint,
@@ -87,6 +100,9 @@ class _WebDavSyncDialogState extends ConsumerState<_WebDavSyncDialog> {
                 SerlinkTextField(
                   key: const ValueKey('webdav-username-field'),
                   controller: _usernameController,
+                  enabled: !_saving,
+                  autocorrect: false,
+                  enableSuggestions: false,
                   decoration: InputDecoration(
                     labelText: l10n.webDavUsernameLabel,
                   ),
@@ -96,6 +112,9 @@ class _WebDavSyncDialogState extends ConsumerState<_WebDavSyncDialog> {
                 SerlinkTextField(
                   key: const ValueKey('webdav-password-field'),
                   controller: _passwordController,
+                  enabled: !_saving,
+                  autocorrect: false,
+                  enableSuggestions: false,
                   decoration: InputDecoration(
                     labelText: _isEditing
                         ? l10n.webDavPasswordKeepLabel
@@ -108,6 +127,9 @@ class _WebDavSyncDialogState extends ConsumerState<_WebDavSyncDialog> {
                 SerlinkTextField(
                   key: const ValueKey('webdav-base-path-field'),
                   controller: _basePathController,
+                  enabled: !_saving,
+                  autocorrect: false,
+                  enableSuggestions: false,
                   decoration: InputDecoration(
                     labelText: l10n.webDavBasePathLabel,
                   ),
@@ -120,11 +142,9 @@ class _WebDavSyncDialogState extends ConsumerState<_WebDavSyncDialog> {
                   value: _enabled,
                   label: l10n.webDavEnableTitle,
                   mobileLabel: l10n.webDavEnableMobileLabel,
-                  onChanged: (value) {
-                    setState(() {
-                      _enabled = value;
-                    });
-                  },
+                  onChanged: _saving
+                      ? null
+                      : (value) => setState(() => _enabled = value),
                 ),
                 const SizedBox(height: 8),
                 _WebDavOptionRow(
@@ -132,12 +152,11 @@ class _WebDavSyncDialogState extends ConsumerState<_WebDavSyncDialog> {
                   value: _allowInsecureHttp,
                   label: l10n.webDavAllowHttpTitle,
                   mobileLabel: l10n.webDavAllowHttpMobileLabel,
-                  onChanged: (value) {
-                    setState(() {
-                      _allowInsecureHttp = value;
-                    });
-                  },
+                  onChanged: _saving
+                      ? null
+                      : (value) => setState(() => _allowInsecureHttp = value),
                 ),
+                if (ios && _isEditing) ...[const SizedBox(height: 12), remove],
                 if (_errorMessage != null) ...[
                   const SizedBox(height: 8),
                   SerlinkAlert.danger(message: _errorMessage!, compact: true),
@@ -148,11 +167,7 @@ class _WebDavSyncDialogState extends ConsumerState<_WebDavSyncDialog> {
         ),
       ),
       actions: [
-        if (_isEditing)
-          SerlinkTextButton(
-            onPressed: _saving ? null : _delete,
-            child: Text(l10n.removeAction),
-          ),
+        if (!ios && _isEditing) remove,
         SerlinkTextButton(
           onPressed: _saving ? null : () => Navigator.of(context).pop(),
           child: Text(l10n.cancelAction),
@@ -167,6 +182,7 @@ class _WebDavSyncDialogState extends ConsumerState<_WebDavSyncDialog> {
   }
 
   Future<void> _save() async {
+    if (_saving) return;
     final l10n = context.l10n;
     var allowInsecureHttp = _allowInsecureHttp;
     final endpoint = Uri.tryParse(_endpointController.text.trim());
@@ -178,15 +194,9 @@ class _WebDavSyncDialogState extends ConsumerState<_WebDavSyncDialog> {
         confirmLabel: l10n.webDavAllowHttpAction,
         destructive: true,
       );
-      if (!confirmed) {
-        return;
-      }
+      if (!mounted || !confirmed) return;
       allowInsecureHttp = true;
-      if (mounted) {
-        setState(() {
-          _allowInsecureHttp = true;
-        });
-      }
+      _allowInsecureHttp = true;
     }
 
     setState(() {
@@ -315,7 +325,7 @@ class _WebDavSyncDialogState extends ConsumerState<_WebDavSyncDialog> {
       confirmLabel: l10n.removeAction,
       destructive: true,
     );
-    if (!confirmed) {
+    if (!mounted || !confirmed) {
       return;
     }
     setState(() {
@@ -352,7 +362,7 @@ class _WebDavOptionRow extends StatelessWidget {
   final bool value;
   final String label;
   final String mobileLabel;
-  final ValueChanged<bool> onChanged;
+  final ValueChanged<bool>? onChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -360,7 +370,7 @@ class _WebDavOptionRow extends StatelessWidget {
     final mobile = MediaQuery.sizeOf(context).width < 560;
 
     return SerlinkPressable(
-      onTap: () => onChanged(!value),
+      onTap: onChanged == null ? null : () => onChanged!(!value),
       borderRadius: SerlinkRadii.control,
       hoverColor: t.accentPrimary.withValues(alpha: 0.06),
       pressedColor: t.accentPrimary.withValues(alpha: 0.12),
@@ -374,8 +384,6 @@ class _WebDavOptionRow extends StatelessWidget {
             Expanded(
               child: Text(
                 mobile ? mobileLabel : label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                   color: t.textPrimary,
                   fontWeight: FontWeight.w600,
@@ -384,6 +392,7 @@ class _WebDavOptionRow extends StatelessWidget {
             ),
             const SizedBox(width: SerlinkSpacing.md),
             SerlinkSwitch(
+              semanticsLabel: label,
               value: value,
               onChanged: onChanged,
               scale: mobile ? 0.6 : 0.72,

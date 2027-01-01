@@ -4,10 +4,6 @@ part of '../workspace_screen.dart';
 /// dialogs; longer lists are truncated to keep the dialogs compact.
 const int _maxImportWarningsShown = 3;
 
-/// Caps the host picker list in [_showHostSelectionDialog] so large host
-/// lists scroll inside the dialog instead of growing it past the viewport.
-const double _hostSelectionListMaxHeight = 320;
-
 Future<void> _exportVaultBackup(BuildContext context, WidgetRef ref) async {
   final l10n = context.l10n;
   final confirmed = await _confirmDialog(
@@ -237,96 +233,188 @@ Future<List<HostId>?> _showHostSelectionDialog(
   required String title,
   required String description,
 }) {
-  final selected = {for (final host in hosts) host.id};
   return showSerlinkDialog<List<HostId>>(
     context: context,
     barrierDismissible: false,
-    builder: (context) {
-      return StatefulBuilder(
-        builder: (context, setState) {
-          return SerlinkDialog(
-            maxWidth: _adaptiveDialogWidth(context, _dialogWidthMedium),
-            title: Text(title),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  description,
+    builder: (context) => _HostExportPicker(
+      hosts: [for (final host in hosts) host.toSummary()],
+      title: title,
+      description: description,
+    ),
+  );
+}
+
+class _HostExportPicker extends StatefulWidget {
+  const _HostExportPicker({
+    required this.hosts,
+    required this.title,
+    required this.description,
+  });
+
+  final List<HostSummary> hosts;
+  final String title;
+  final String description;
+
+  @override
+  State<_HostExportPicker> createState() => _HostExportPickerState();
+}
+
+class _HostExportPickerState extends State<_HostExportPicker> {
+  late final _selected = {for (final host in widget.hosts) host.id};
+  late List<HostSummary> _matches = widget.hosts;
+  final _search = TextEditingController();
+  final _searchField = GlobalKey();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  void _filter(String query) {
+    setState(() => _matches = filterHostSummaries(widget.hosts, query));
+    // Keep the field and first result together even if the explanation
+    // fills most of the dialog at large text sizes.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_searchField.currentContext case final field?) {
+        unawaited(Scrollable.ensureVisible(field));
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final filtered = _search.text.trim().isNotEmpty;
+    final allSelected =
+        _matches.isNotEmpty &&
+        _matches.every((host) => _selected.contains(host.id));
+    final searchable = widget.hosts.length > 4;
+    return SerlinkDialog(
+      maxWidth: _adaptiveDialogWidth(context, _dialogWidthMedium),
+      title: Text(widget.title),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxHeight: 440),
+        child: SerlinkScrollFade(
+          child: CustomScrollView(
+            shrinkWrap: !searchable,
+            slivers: [
+              SliverToBoxAdapter(
+                child: Text(
+                  widget.description,
                   style: Theme.of(context).textTheme.bodySmall
                       ?.copyWith(color: context.tokens.textSecondary),
                 ),
-                const SizedBox(height: 12),
-                ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    maxHeight: _hostSelectionListMaxHeight,
-                  ),
-                  child: SerlinkScrollFade(
-                    child: ListView(
-                      shrinkWrap: true,
-                      children: [
-                        for (final host in hosts)
-                          SerlinkCheckboxListTile(
-                            dense: true,
-                            value: selected.contains(host.id),
-                            title: Text(host.displayName),
-                            subtitle: Text(
-                              '${host.username}@${host.hostname}:${host.port}',
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            onChanged: (value) {
-                              setState(() {
-                                if (value ?? false) {
-                                  selected.add(host.id);
-                                } else {
-                                  selected.remove(host.id);
-                                }
-                              });
-                            },
-                          ),
-                      ],
+              ),
+              if (searchable)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    key: _searchField,
+                    padding: const EdgeInsets.only(top: 12),
+                    child: SerlinkTextField(
+                      key: const ValueKey('export-host-filter'),
+                      controller: _search,
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      textInputAction: TextInputAction.search,
+                      onChanged: _filter,
+                      decoration: InputDecoration(
+                        hintText: l10n.searchHostsPlaceholder,
+                        prefixIcon: const Icon(Icons.search, size: 18),
+                        suffixIcon: _search.text.isEmpty
+                            ? null
+                            : SerlinkIconButton(
+                                tooltip: l10n.clearSearchTooltip,
+                                onPressed: () {
+                                  _search.clear();
+                                  _filter('');
+                                },
+                                icon: const Icon(Icons.close, size: 16),
+                              ),
+                      ),
                     ),
                   ),
                 ),
-              ],
-            ),
-            actions: [
-              SerlinkTextButton(
-                onPressed: () => Navigator.of(context).pop(),
-                child: Text(context.l10n.cancelAction),
-              ),
-              SerlinkTextButton(
-                onPressed: () {
-                  setState(() {
-                    if (selected.length == hosts.length) {
-                      selected.clear();
-                    } else {
-                      selected
-                        ..clear()
-                        ..addAll(hosts.map((host) => host.id));
-                    }
-                  });
-                },
-                child: Text(
-                  selected.length == hosts.length
-                      ? context.l10n.clearAllAction
-                      : context.l10n.selectAllAction,
+              SliverToBoxAdapter(
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: _matches.isEmpty
+                      ? Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          child: Text(l10n.hostsNoMatchesTitle),
+                        )
+                      : SerlinkTextButton(
+                          size: SerlinkButtonSize.sm,
+                          onPressed: () {
+                            setState(() {
+                              final ids = _matches.map((host) => host.id);
+                              if (allSelected) {
+                                _selected.removeAll(ids);
+                              } else {
+                                _selected.addAll(ids);
+                              }
+                            });
+                          },
+                          child: Text(
+                            filtered
+                                ? allSelected
+                                      ? l10n.clearMatchesAction
+                                      : l10n.selectMatchesAction
+                                : allSelected
+                                ? l10n.clearAllAction
+                                : l10n.selectAllAction,
+                          ),
+                        ),
                 ),
               ),
-              SerlinkFilledButton(
-                onPressed: selected.isEmpty
-                    ? null
-                    : () =>
-                          Navigator.of(context)
-                              .pop(selected.toList(growable: false)),
-                child: Text(context.l10n.settingsExportAction),
+              SliverList.builder(
+                itemCount: _matches.length,
+                itemBuilder: (context, index) {
+                  final host = _matches[index];
+                  final address = host.username.isEmpty
+                      ? '${host.hostname}:${host.port}'
+                      : '${host.username}@${host.hostname}:${host.port}';
+                  return SerlinkCheckboxListTile(
+                    key: ValueKey('export-host-${host.id.value}'),
+                    contentPadding: const EdgeInsets.symmetric(vertical: 6),
+                    value: _selected.contains(host.id),
+                    title: Text(host.displayName),
+                    subtitle: Text(address),
+                    onChanged: (value) => setState(() {
+                      if (value == true) {
+                        _selected.add(host.id);
+                      } else {
+                        _selected.remove(host.id);
+                      }
+                    }),
+                  );
+                },
               ),
             ],
-          );
-        },
-      );
-    },
-  );
+          ),
+        ),
+      ),
+      actions: [
+        SerlinkTextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l10n.cancelAction),
+        ),
+        SerlinkFilledButton(
+          key: const ValueKey('export-host-confirm'),
+          onPressed: _selected.isEmpty
+              ? null
+              : () =>
+                    Navigator.of(context)
+                        .pop(_selected.toList(growable: false)),
+          child: Text(
+            widget.hosts.length == 1
+                ? l10n.settingsExportAction
+                : '${l10n.settingsExportAction} (${_selected.length})',
+          ),
+        ),
+      ],
+    );
+  }
 }
 
 Future<void> _exportDiagnosticBundle(

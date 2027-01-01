@@ -13,7 +13,9 @@ class _TransfersSurface extends ConsumerWidget {
         (capabilities) => capabilities.prefersMobileWorkspaceShell,
       ),
     );
-    final searchQuery = mobile ? ref.watch(_workspaceSearchQueryProvider) : '';
+    final searchQuery = ref.watch(
+      _workspaceSearchQueryProvider(WorkspaceArea.transfers),
+    );
     final filteredTasks = state == null
         ? const <TransferTask>[]
         : filterTransferTasks(state.tasks, searchQuery);
@@ -22,8 +24,9 @@ class _TransfersSurface extends ConsumerWidget {
       children: [
         if (!mobile)
           _TransfersHeader(
-            state: state,
-            displayedCount: filteredTasks.length,
+            tasks: filteredTasks,
+            hasHiddenTasks:
+                state != null && filteredTasks.length < state.tasks.length,
             onClear: state == null || state.tasks.isEmpty
                 ? null
                 : () => unawaited(_clearTransfers(context, ref, state)),
@@ -49,10 +52,6 @@ class _TransfersSurface extends ConsumerWidget {
                   body: l10n.transfersEmptyBody,
                 );
               }
-              final filteredTasks = filterTransferTasks(
-                state.tasks,
-                searchQuery,
-              );
               if (filteredTasks.isEmpty) {
                 return _PlaceholderSurface(
                   icon: Icons.search_off_outlined,
@@ -69,41 +68,45 @@ class _TransfersSurface extends ConsumerWidget {
   }
 }
 
-class _TransfersHeader extends ConsumerWidget {
+class _TransfersHeader extends StatelessWidget {
   const _TransfersHeader({
-    required this.state,
-    required this.displayedCount,
+    required this.tasks,
+    required this.hasHiddenTasks,
     required this.onClear,
   });
 
-  final TransferQueueState? state;
-  final int displayedCount;
+  final List<TransferTask> tasks;
+  final bool hasHiddenTasks;
   final VoidCallback? onClear;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final l10n = context.l10n;
     final t = context.tokens;
-    final tasks = state?.tasks ?? const <TransferTask>[];
     final activeCount = tasks.where(_transferIsActive).length;
 
     return _WorkspaceListHeader(
       title: l10n.transfersTitle,
-      count: displayedCount,
+      count: tasks.length,
+      beforeAction: const _WorkspaceHeaderSearch(area: WorkspaceArea.transfers),
       status: activeCount > 0
           ? StatusPill(
               label: l10n.transfersActiveCount(activeCount),
               color: t.statusInfo,
             )
           : null,
-      action: SerlinkTooltip(
-        message: l10n.transfersClearAction,
-        child: SerlinkIconButton(
-          key: const ValueKey('clear-transfers-button'),
-          onPressed: onClear,
-          icon: const Icon(Icons.delete_sweep_outlined),
-        ),
-      ),
+      action: onClear == null
+          ? null
+          : SerlinkTooltip(
+              message: hasHiddenTasks
+                  ? l10n.transfersClearFilteredHint
+                  : l10n.transfersClearAction,
+              child: SerlinkIconButton(
+                key: const ValueKey('clear-transfers-button'),
+                onPressed: hasHiddenTasks ? null : onClear,
+                icon: const Icon(Icons.delete_sweep_outlined),
+              ),
+            ),
     );
   }
 }
@@ -238,57 +241,7 @@ class _TransferTaskRow extends ConsumerWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  children: [
-                    Icon(
-                      task.itemKind == TransferItemKind.directory
-                          ? Icons.folder_outlined
-                          : task.direction == TransferDirection.upload
-                          ? Icons.upload_outlined
-                          : Icons.download_outlined,
-                      size: 18,
-                      color: t.textSecondary,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        task.direction == TransferDirection.upload
-                            ? _fileName(task.localPath)
-                            : _fileName(task.remotePath),
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          color: t.textPrimary,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    StatusPill(
-                      label: _transferStateLabel(l10n, task.state),
-                      color: _transferStateColor(task.state, t),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 180),
-                      child: SerlinkTag(label: _transferMachineTag(l10n, task)),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        task.direction == TransferDirection.upload
-                            ? '${task.localPath} -> ${task.remotePath}'
-                            : '${task.remotePath} -> ${task.localPath}',
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodySmall
-                            ?.copyWith(color: t.textSecondary),
-                      ),
-                    ),
-                  ],
-                ),
+                _TransferSummary(task: task),
                 if (isActive) ...[
                   const SizedBox(height: 10),
                   ClipRRect(
@@ -301,29 +254,34 @@ class _TransferTaskRow extends ConsumerWidget {
                     ),
                   ),
                   const SizedBox(height: 6),
-                  Text(
-                    _transferProgressLabel(l10n, task),
-                    style: Theme.of(context).textTheme.bodySmall
-                        ?.copyWith(color: t.textSecondary),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 2,
+                    children: [
+                      Text(
+                        _transferProgressLabel(l10n, task),
+                        style: Theme.of(context).textTheme.bodySmall
+                            ?.copyWith(color: t.textSecondary),
+                      ),
+                      if (task.bytesPerSecond != null)
+                        Text(
+                          l10n.joinMetadata([
+                            '${_formatBytes(task.bytesPerSecond!.round())}/s',
+                            if (task.eta case final eta?)
+                              l10n.transferEtaLeft(_formatDuration(eta)),
+                          ]),
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: t.textMuted),
+                        ),
+                    ],
                   ),
-                  if (task.bytesPerSecond != null) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      l10n.joinMetadata([
-                        '${_formatBytes(task.bytesPerSecond!.round())}/s',
-                        if (task.eta case final eta?)
-                          l10n.transferEtaLeft(_formatDuration(eta)),
-                      ]),
-                      style: Theme.of(context).textTheme.bodySmall
-                          ?.copyWith(color: t.textMuted),
-                    ),
-                  ],
                 ],
                 if (task.state == TransferState.failed &&
                     task.failure != null) ...[
                   const SizedBox(height: 8),
                   Text(
                     task.failure!.message,
+                    maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.bodySmall
                         ?.copyWith(color: t.statusDanger),
@@ -343,8 +301,9 @@ class _TransferTaskRow extends ConsumerWidget {
                 ],
                 if (_transferHasInlineActions(task, queue)) ...[
                   const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
+                  Wrap(
+                    alignment: WrapAlignment.end,
+                    runSpacing: 4,
                     children: [
                       if (task.state == TransferState.running)
                         SerlinkTextButton(
@@ -392,6 +351,125 @@ class _TransferTaskRow extends ConsumerWidget {
       );
     }
     return row;
+  }
+}
+
+class _TransferSummary extends StatelessWidget {
+  const _TransferSummary({required this.task});
+
+  final TransferTask task;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final l10n = context.l10n;
+    final upload = task.direction == TransferDirection.upload;
+    final name = _fileName(upload ? task.localPath : task.remotePath);
+    final machine = _transferMachineTag(l10n, task);
+    final status = StatusPill(
+      label: _transferStateLabel(l10n, task.state),
+      color: _transferStateColor(task.state, t),
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+        final stacked = constraints.maxWidth < 120 + 180 * scale;
+        return Row(
+          children: [
+            Icon(
+              task.itemKind == TransferItemKind.directory
+                  ? Icons.folder_outlined
+                  : upload
+                  ? Icons.upload_outlined
+                  : Icons.download_outlined,
+              size: 18,
+              color: t.textSecondary,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      color: t.textPrimary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    machine,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: t.textSecondary),
+                  ),
+                  if (stacked) ...[const SizedBox(height: 6), status],
+                ],
+              ),
+            ),
+            if (!stacked) ...[const SizedBox(width: 10), status],
+            const SizedBox(width: 4),
+            SerlinkIconButton(
+              key: ValueKey('transfer-details-${task.id.value}'),
+              tooltip: l10n.viewDetailsAction,
+              constraints: BoxConstraints.tight(
+                Size.square(context.usesTouchControls ? 44 : 32),
+              ),
+              icon: const Icon(Icons.info_outline, size: 18),
+              onPressed: () => _showDetails(context, name, machine),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  void _showDetails(BuildContext context, String name, String machine) {
+    final l10n = context.l10n;
+    final upload = task.direction == TransferDirection.upload;
+    final local = (l10n.transferLocalPathLabel, task.localPath);
+    final remote = (l10n.transferRemotePathLabel, task.remotePath);
+    showSerlinkDialog<void>(
+      context: context,
+      builder: (context) => SerlinkDialog(
+        maxWidth: _adaptiveDialogWidth(context, _dialogWidthPrompt),
+        title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
+        content: SerlinkScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(machine),
+              for (final (label, path)
+                  in upload ? [local, remote] : [remote, local]) ...[
+                const SizedBox(height: 14),
+                Text(label, style: Theme.of(context).textTheme.labelMedium),
+                const SizedBox(height: 4),
+                SelectableText(path),
+              ],
+              if (task.state == TransferState.failed &&
+                  task.failure != null) ...[
+                const SizedBox(height: 14),
+                SerlinkAlert.danger(
+                  message: task.failure!.message,
+                  compact: true,
+                ),
+              ],
+            ],
+          ),
+        ),
+        actions: [
+          SerlinkTextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(l10n.closeAction),
+          ),
+        ],
+      ),
+    );
   }
 }
 

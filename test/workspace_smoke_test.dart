@@ -33,6 +33,7 @@ import 'package:serlink/features/import_export/application/macos_ssh_config_star
 import 'package:serlink/features/sftp/application/sftp_connection.dart';
 import 'package:serlink/features/sftp/application/sftp_failure.dart';
 import 'package:serlink/features/sftp/domain/sftp_entry.dart';
+import 'package:serlink/features/snippets/application/snippet_write_service.dart';
 import 'package:serlink/features/ssh/application/connection_profile_resolver.dart';
 import 'package:serlink/features/ssh/application/ssh_session_service.dart';
 import 'package:serlink/features/ssh/domain/connection_profile.dart';
@@ -64,6 +65,7 @@ import 'package:xterm/xterm.dart';
 import 'fixtures/memory_ssh_config_import_settings_repository.dart';
 
 part 'workspace_smoke_test_fakes.dart';
+part 'workspace_smoke_test_snippets.dart';
 part 'workspace_smoke_test_host_groups.dart';
 part 'workspace_smoke_test_jump_hosts.dart';
 part 'workspace_smoke_test_credentials.dart';
@@ -75,6 +77,7 @@ part 'workspace_smoke_test_transfer_swipe.dart';
 part 'workspace_smoke_test_transfer_menu.dart';
 
 void main() {
+  _snippetPickerTests();
   _hostGroupTests();
   _jumpHostTests();
   _credentialSelectionTests();
@@ -296,6 +299,14 @@ void main() {
     }
     // Group headings sit outside the rows, without another column of icons.
     expect(find.byIcon(Icons.tune_outlined), findsNothing);
+    final webDav = find.text('WebDAV');
+    final hint = tester.element(webDav).l10n.syncWebDavNotConfiguredSubtitle;
+    expect(find.text(hint), findsNothing);
+    await tester.longPress(webDav);
+    await tester.pumpAndSettle();
+    expect(find.text(hint), findsOneWidget);
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
     await tester.tap(language);
     await tester.pumpAndSettle();
     expect(find.byType(CupertinoActionSheet), findsOneWidget);
@@ -306,6 +317,107 @@ void main() {
   });
 
   for (final mobile in [false, true]) {
+    testWidgets(
+      '${mobile ? 'mobile' : 'desktop'} searches are independent and reset on lock',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = mobile
+            ? const Size(375, 667)
+            : const Size(900, 650);
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        await _pumpLockedVaultApp(
+          tester,
+          hostRepository: _DelayedHostRepository([
+            _hostConfig(
+              id: 'search-host',
+              displayName: 'Production',
+              hostname: 'production.example.test',
+              createdAt: DateTime.utc(2026),
+            ),
+          ])..completeList(),
+          capabilities: PlatformCapabilities(
+            operatingSystem: mobile ? 'ios' : 'macos',
+            targetPlatform: mobile ? TargetPlatform.iOS : TargetPlatform.macOS,
+          ),
+        );
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(SerlinkApp)),
+        );
+        final controller = container.read(
+          workspaceTabControllerProvider.notifier,
+        );
+        final search = find.byKey(
+          ValueKey(
+            mobile ? 'mobile-workspace-search-field' : 'workspace-search-field',
+          ),
+        );
+        Future<void> visit(WorkspaceArea area) async {
+          controller.selectArea(area);
+          await tester.pumpAndSettle();
+        }
+
+        expect(search, findsNothing);
+        await visit(WorkspaceArea.snippets);
+        expect(search, findsNothing);
+        expect(
+          find.byKey(const ValueKey('vault-passphrase-field')),
+          findsOneWidget,
+        );
+        await _submitVaultPassphrase(tester, 'correct horse battery staple');
+        await tester.pumpAndSettle();
+        if (mobile) {
+          expect(search, findsNothing);
+          expect(
+            find.byKey(const ValueKey('mobile-header-count-badge')),
+            findsNothing,
+          );
+        } else {
+          expect(container.read(watchControllerProvider).unlocked, isTrue);
+        }
+        await container
+            .read(snippetWriteServiceProvider)
+            .create(
+              SnippetDraft(name: 'Check uptime', command: 'uptime', tags: {}),
+            );
+        await tester.pumpAndSettle();
+        String query() =>
+            tester.widget<SerlinkTextField>(search).controller!.text;
+        await tester.enterText(search, 'uptime');
+        await visit(WorkspaceArea.hosts);
+        expect(query(), isEmpty);
+        await tester.enterText(search, 'production');
+        await visit(WorkspaceArea.snippets);
+        expect(query(), 'uptime');
+        final clear = find.byKey(const ValueKey('workspace-clear-search'));
+        await tester.tap(clear);
+        await tester.pumpAndSettle();
+        expect(query(), isEmpty);
+        expect(
+          tester.widget<SerlinkTextField>(search).focusNode!.hasFocus,
+          isTrue,
+        );
+        await tester.enterText(search, 'uptime');
+        await visit(WorkspaceArea.hosts);
+        expect(query(), 'production');
+        await visit(WorkspaceArea.settings);
+        await tester.ensureVisible(find.text('Lock'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Lock'));
+        await tester.pumpAndSettle();
+        if (!mobile) {
+          expect(container.read(watchControllerProvider).unlocked, isFalse);
+        }
+        await visit(WorkspaceArea.hosts);
+        expect(search, findsNothing);
+        await _submitVaultPassphrase(tester, 'correct horse battery staple');
+        await tester.pumpAndSettle();
+        expect(query(), isEmpty);
+        await visit(WorkspaceArea.snippets);
+        expect(query(), isEmpty);
+      },
+    );
+
     testWidgets(
       '${mobile ? 'mobile' : 'desktop'} pages fit with enlarged localized text',
       (tester) async {
@@ -598,7 +710,8 @@ void main() {
     await _tapAddHost(tester);
 
     expect(find.text('Display name (optional)'), findsOneWidget);
-    expect(find.text('Leave blank to use the hostname.'), findsOneWidget);
+    expect(find.text('Same as hostname'), findsOneWidget);
+    expect(find.text('Leave blank to use the hostname.'), findsNothing);
     expect(
       tester
           .getTopLeft(find.byKey(const ValueKey('host-display-name-field')))
@@ -1210,7 +1323,19 @@ void main() {
     expect(find.text('Recovery Key'), findsOneWidget);
     expect(find.text('Enable biometric unlock?'), findsNothing);
 
+    tester.view.physicalSize = const Size(320, 568);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    final recoveryKey = find.byKey(const ValueKey('recovery-key-value'));
+    await tester.ensureVisible(recoveryKey);
+    await tester.pumpAndSettle();
+    expect(recoveryKey.hitTestable(), findsOneWidget);
+    expect(find.text('Copy').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
     await tester.tap(find.text('I have saved it'));
+    tester.platformDispatcher.clearTextScaleFactorTestValue();
+    tester.view.physicalSize = const Size(390, 844);
     await _pumpUntilFound(tester, find.text('Enable biometric unlock?'));
     expect(tester.takeException(), isNull);
 

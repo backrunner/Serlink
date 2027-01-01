@@ -105,32 +105,28 @@ class _SftpPaneState extends ConsumerState<_SftpPane> {
     final canTransferDirectories = capabilities.localDirectoryTransfer;
     final canDropUpload = canList && capabilities.isDesktop;
     final pathContent = _buildPathContent(context, enabled: canList);
-    // The touch-UI toolbar scrolls horizontally, so its children cannot use
-    // Expanded/Flexible and need explicit widths instead.
-    final toolbarScrollable = capabilities.prefersTouchUi && !compact;
-    final pathWidget = toolbarScrollable
-        ? SizedBox(width: _sftpToolbarPathWidth(context), child: pathContent)
-        : Expanded(child: pathContent);
-    final searchPill = _buildSearchPill(l10n, canList: canList);
-    final searchWidget = compact
-        ? Expanded(child: searchPill)
-        : toolbarScrollable
-        ? SizedBox(width: _sftpToolbarSearchWidth, child: searchPill)
-        : Flexible(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                maxWidth: _sftpToolbarSearchWidth,
-              ),
-              child: searchPill,
-            ),
-          );
+    final search = _buildSearchPill(l10n, canList: canList);
     final parentAction = _SftpToolbarIcon(
       message: l10n.sftpParentFolderTooltip,
       keyValue: 'sftp-parent-button',
       onPressed: canOpenParent ? _openParentDirectory : null,
       icon: const Icon(Icons.arrow_upward, size: 18),
     );
-    final toolbarActions = _buildToolbarActions(
+    final navigation = [
+      _SftpToolbarIcon(
+        message: l10n.sftpOpenTerminalTooltip,
+        onPressed: widget.onOpenTerminal,
+        icon: const Icon(Icons.terminal_outlined, size: 18),
+      ),
+      _SftpToolbarIcon(
+        message: l10n.sftpRefreshTooltip,
+        onPressed: canList
+            ? () => setState(() => _reload(bypassCache: true))
+            : null,
+        icon: const Icon(Icons.refresh, size: 18),
+      ),
+    ];
+    final fileActions = _buildFileActions(
       l10n,
       canList: canList,
       canTransferDirectories: canTransferDirectories,
@@ -141,40 +137,47 @@ class _SftpPaneState extends ConsumerState<_SftpPane> {
         _AgentPaneBadge(sessionId: widget.sessionId, sftp: true),
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-          child: _SftpToolbarContainer(
-            scrollable: toolbarScrollable,
-            child: compact
-                ? Column(
-                    children: [
-                      Row(
-                        children: [
-                          parentAction,
-                          const SizedBox(width: 8),
-                          pathWidget,
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          searchWidget,
-                          const SizedBox(width: 8),
-                          ..._spacedToolbarActions(toolbarActions),
-                        ],
-                      ),
-                    ],
-                  )
-                : Row(
-                    children: [
-                      const Icon(Icons.folder_open, size: 18),
-                      const SizedBox(width: 8),
-                      parentAction,
-                      const SizedBox(width: 4),
-                      pathWidget,
-                      searchWidget,
-                      const SizedBox(width: 8),
-                      ..._spacedToolbarActions(toolbarActions),
-                    ],
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              if (compact || constraints.maxWidth < 512) {
+                return Column(
+                  children: [
+                    Row(
+                      children: [
+                        parentAction,
+                        const SizedBox(width: 8),
+                        Expanded(child: pathContent),
+                        ...navigation,
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        Expanded(child: search),
+                        const SizedBox(width: 8),
+                        ...fileActions,
+                      ],
+                    ),
+                  ],
+                );
+              }
+              return Row(
+                children: [
+                  parentAction,
+                  const SizedBox(width: 4),
+                  Expanded(child: pathContent),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 220),
+                      child: search,
+                    ),
                   ),
+                  const SizedBox(width: 8),
+                  ..._spacedToolbarActions([...fileActions, ...navigation]),
+                ],
+              );
+            },
           ),
         ),
         const SizedBox(height: SerlinkSpacing.xs),
@@ -217,9 +220,7 @@ class _SftpPaneState extends ConsumerState<_SftpPane> {
     );
   }
 
-  /// Toolbar actions shared by the compact and desktop layouts, in the
-  /// canonical desktop order (refresh last).
-  List<Widget> _buildToolbarActions(
+  List<Widget> _buildFileActions(
     AppLocalizations l10n, {
     required bool canList,
     required bool canTransferDirectories,
@@ -244,13 +245,9 @@ class _SftpPaneState extends ConsumerState<_SftpPane> {
           size: 18,
         ),
       ),
-      _SftpToolbarIcon(
-        message: l10n.sftpOpenTerminalTooltip,
-        onPressed: widget.onOpenTerminal,
-        icon: const Icon(Icons.terminal_outlined, size: 18),
-      ),
       SerlinkMenuButton(
         key: const ValueKey('sftp-upload-button'),
+        constraints: _sftpActionConstraints(context),
         tooltip: l10n.uploadAction,
         enabled: canList,
         icon: const Icon(Icons.upload_file_outlined, size: 18),
@@ -273,15 +270,6 @@ class _SftpPaneState extends ConsumerState<_SftpPane> {
         keyValue: 'sftp-new-folder-button',
         onPressed: canList ? _createDirectory : null,
         icon: const Icon(Icons.create_new_folder_outlined, size: 18),
-      ),
-      _SftpToolbarIcon(
-        message: l10n.sftpRefreshTooltip,
-        onPressed: canList
-            ? () {
-                setState(() => _reload(bypassCache: true));
-              }
-            : null,
-        icon: const Icon(Icons.refresh, size: 18),
       ),
     ];
   }
@@ -346,6 +334,11 @@ class _SftpPaneState extends ConsumerState<_SftpPane> {
           return _PlaceholderSurface(
             title: l10n.sftpErrorTitle,
             body: sftpFailureMessage(snapshot.error!),
+            action: SerlinkTextButton.icon(
+              onPressed: () => setState(() => _reload(bypassCache: true)),
+              icon: const Icon(Icons.refresh, size: 18),
+              label: Text(l10n.retryAction),
+            ),
           );
         }
         final allEntries = _sortedEntries(snapshot.data ?? const []);
@@ -371,6 +364,13 @@ class _SftpPaneState extends ConsumerState<_SftpPane> {
               filterText: _filterText,
               showHidden: _showHidden,
             ),
+            action:
+                !_showHidden && allEntries.isNotEmpty && visibleEntries.isEmpty
+                ? SerlinkTextButton(
+                    onPressed: () => setState(() => _showHidden = true),
+                    child: Text(l10n.sftpShowHiddenFilesTooltip),
+                  )
+                : null,
           );
         }
         return SerlinkScrollFade(
@@ -383,32 +383,18 @@ class _SftpPaneState extends ConsumerState<_SftpPane> {
                 const SizedBox(height: SerlinkSpacing.xs),
             itemBuilder: (context, index) {
               if (_showParentEntry && index == 0) {
-                return _SftpEntryRow(
-                  name: '..',
-                  typeLabel: l10n.sftpDirectoryLabel,
-                  icon: Icons.drive_folder_upload_outlined,
-                  sizeLabel: '',
-                  permissionsLabel: '',
-                  metadataLabel: '',
-                  onTap: () => _openDirectory(_parentPath(widget.path)),
-                  onRename: null,
-                  onMove: null,
-                  onChmod: null,
-                  onDelete: null,
-                  onDownload: null,
+                return SerlinkListTile(
+                  dense: true,
+                  leading: const Icon(Icons.drive_folder_upload_outlined),
+                  title: const Text('..'),
+                  subtitle: Text(l10n.sftpParentFolderTooltip),
+                  onTap: _openParentDirectory,
                 );
               }
               final entry = entries[_showParentEntry ? index - 1 : index];
               final isDirectory = entry.type == SftpEntryType.directory;
               return _SftpEntryRow(
-                name: entry.name,
-                typeLabel: _entryTypeLabel(l10n, entry.type),
-                icon: isDirectory
-                    ? Icons.folder_outlined
-                    : Icons.description_outlined,
-                sizeLabel: isDirectory ? '' : _formatBytes(entry.size),
-                permissionsLabel: entry.permissions?.symbolic ?? '',
-                metadataLabel: _sftpEntryMetadataLabel(l10n, entry),
+                entry: entry,
                 onTap: isDirectory
                     ? () => _openDirectory(entry.path)
                     : () => _previewFile(entry),
@@ -460,13 +446,22 @@ class _SftpPaneState extends ConsumerState<_SftpPane> {
         onSubmitted: (_) => _submitPath(),
       );
     }
-    return MouseRegion(
-      cursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
-      child: GestureDetector(
-        key: const ValueKey('sftp-path-display'),
-        behavior: HitTestBehavior.translucent,
-        onTap: enabled ? _startPathEditing : null,
-        child: Text(widget.path, overflow: TextOverflow.ellipsis, style: style),
+    return SerlinkPressable(
+      key: const ValueKey('sftp-path-display'),
+      onTap: enabled ? _startPathEditing : null,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          minHeight: context.usesTouchControls ? 44 : 32,
+        ),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: Text(
+            widget.path,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: style,
+          ),
+        ),
       ),
     );
   }
@@ -1240,7 +1235,7 @@ class _SftpToolbarIcon extends StatelessWidget {
       child: SerlinkIconButton(
         key: keyValue == null ? null : ValueKey<String>(keyValue!),
         onPressed: onPressed,
-        constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+        constraints: _sftpActionConstraints(context),
         icon: icon,
       ),
     );
@@ -1296,24 +1291,8 @@ class _SftpDropUploadSurface extends StatelessWidget {
   }
 }
 
-/// Width of the SFTP search field. On desktop the field is Flexible up to
-/// this width so narrow windows keep room for the path bar; the scrolling
-/// touch-UI toolbar uses it as a fixed width.
-const double _sftpToolbarSearchWidth = 220;
-
-// Width of the path field in the horizontally scrolling touch-UI toolbar:
-// about a third of the window, clamped so it stays tappable on narrow
-// windows and does not stretch needlessly on wide ones.
-const double _sftpToolbarPathMinWidth = 140;
-const double _sftpToolbarPathMaxWidth = 360;
-const double _sftpToolbarPathWidthFactor = 0.32;
-
-double _sftpToolbarPathWidth(BuildContext context) {
-  final width = MediaQuery.sizeOf(context).width;
-  return math.max(
-    _sftpToolbarPathMinWidth,
-    math.min(_sftpToolbarPathMaxWidth, width * _sftpToolbarPathWidthFactor),
-  );
+BoxConstraints _sftpActionConstraints(BuildContext context) {
+  return BoxConstraints.tight(Size.square(context.usesTouchControls ? 44 : 32));
 }
 
 /// Interleaves toolbar action widgets with the standard 4px gap.
@@ -1324,19 +1303,4 @@ List<Widget> _spacedToolbarActions(List<Widget> actions) {
       actions[i],
     ],
   ];
-}
-
-class _SftpToolbarContainer extends StatelessWidget {
-  const _SftpToolbarContainer({required this.scrollable, required this.child});
-
-  final bool scrollable;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    if (!scrollable) {
-      return child;
-    }
-    return SerlinkScrollView(scrollDirection: Axis.horizontal, child: child);
-  }
 }

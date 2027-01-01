@@ -672,7 +672,7 @@ class _SetupState extends ConsumerState<_Setup> {
             }
           }),
           key: const ValueKey('watch-planner-toggle'),
-          hint: l.watchPlannerHint,
+          hint: _ai ? l.watchPlannerHint : null,
         ),
         if (_ai) ...[
           _Heading(l.watchPlannerPath),
@@ -685,7 +685,7 @@ class _SetupState extends ConsumerState<_Setup> {
           l.watchMirror,
           _mirror,
           (v) => setState(() => _mirror = v),
-          hint: l.watchMirrorHint,
+          hint: _mirror ? l.watchMirrorHint : null,
         ),
         _Toggle(
           l.watchManualPermission,
@@ -695,7 +695,7 @@ class _SetupState extends ConsumerState<_Setup> {
             if (!v) _interactive = false;
           }),
           key: const ValueKey('watch-manual-toggle'),
-          hint: l.watchManualHint,
+          hint: _takeover ? l.watchManualHint : null,
         ),
         if (_takeover && widget.watch.link.realtime)
           _Toggle(

@@ -19,9 +19,14 @@ class _TopBar extends StatelessWidget {
 }
 
 class _WorkspaceHeaderSearch extends ConsumerStatefulWidget {
-  const _WorkspaceHeaderSearch({required this.placeholder});
+  const _WorkspaceHeaderSearch({
+    super.key,
+    required this.area,
+    this.mobile = false,
+  });
 
-  final String placeholder;
+  final WorkspaceArea area;
+  final bool mobile;
 
   @override
   ConsumerState<_WorkspaceHeaderSearch> createState() =>
@@ -46,7 +51,8 @@ class _WorkspaceHeaderSearchState
 
   @override
   Widget build(BuildContext context) {
-    final query = ref.watch(_workspaceSearchQueryProvider);
+    final provider = _workspaceSearchQueryProvider(widget.area);
+    final query = ref.watch(provider);
     if (_searchController.text != query) {
       _searchController.value = TextEditingValue(
         text: query,
@@ -54,19 +60,23 @@ class _WorkspaceHeaderSearchState
       );
     }
     return ConstrainedBox(
-      constraints: const BoxConstraints(minWidth: 180, maxWidth: 300),
+      constraints: widget.mobile
+          ? const BoxConstraints()
+          : const BoxConstraints(minWidth: 180, maxWidth: 300),
       child: _WorkspaceSearchPill(
-        fieldKey: const ValueKey('workspace-search-field'),
+        fieldKey: widget.mobile
+            ? const ValueKey('mobile-workspace-search-field')
+            : const ValueKey('workspace-search-field'),
         controller: _searchController,
-        placeholder: widget.placeholder,
+        placeholder: _workspaceSearchPlaceholder(context.l10n, widget.area),
         enabled: true,
-        hasQuery: query.trim().isNotEmpty,
+        hasQuery: query.isNotEmpty,
         onChanged: (value) {
-          ref.read(_workspaceSearchQueryProvider.notifier).setQuery(value);
+          ref.read(provider.notifier).setQuery(value);
         },
         onClear: () {
           _searchController.clear();
-          ref.read(_workspaceSearchQueryProvider.notifier).clear();
+          ref.read(provider.notifier).clear();
         },
       ),
     );
@@ -122,6 +132,11 @@ class _WorkspaceSearchPillState extends State<_WorkspaceSearchPill> {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    final touch = context.usesTouchControls;
+    final height = math.max(
+      touch ? 44.0 : 34.0,
+      MediaQuery.textScalerOf(context).scale(13.5) * 1.4 + 10,
+    );
     final focused = widget.enabled && _focusNode.hasFocus;
     final hovered = widget.enabled && _hovered;
     final borderColor = focused
@@ -137,8 +152,8 @@ class _WorkspaceSearchPillState extends State<_WorkspaceSearchPill> {
         opacity: widget.enabled ? 1 : 0.56,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 130),
-          height: 34,
-          padding: const EdgeInsets.only(left: 11, right: 6),
+          height: height,
+          padding: const EdgeInsets.only(left: 12, right: 2),
           decoration: BoxDecoration(
             color: focused ? t.surfaceBase : t.surfaceSunken,
             borderRadius: SerlinkRadii.pill,
@@ -153,72 +168,53 @@ class _WorkspaceSearchPillState extends State<_WorkspaceSearchPill> {
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: SerlinkTextField(
-                  key: widget.fieldKey,
-                  controller: widget.controller,
-                  enabled: widget.enabled,
-                  focusNode: _focusNode,
-                  style: TextStyle(color: t.textPrimary, fontSize: 13.5),
-                  decoration: InputDecoration(
-                    isCollapsed: true,
-                    contentPadding: const EdgeInsets.symmetric(vertical: 9),
-                    border: InputBorder.none,
-                    enabledBorder: InputBorder.none,
-                    focusedBorder: InputBorder.none,
-                    disabledBorder: InputBorder.none,
-                    filled: false,
-                    hintText: widget.placeholder,
-                    hintStyle: TextStyle(color: t.textMuted, fontSize: 13.5),
+                child: Semantics(
+                  label: widget.placeholder,
+                  child: SerlinkTextField(
+                    textInputAction: TextInputAction.search,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    key: widget.fieldKey,
+                    controller: widget.controller,
+                    enabled: widget.enabled,
+                    focusNode: _focusNode,
+                    style: TextStyle(color: t.textPrimary, fontSize: 13.5),
+                    decoration: InputDecoration(
+                      isCollapsed: true,
+                      contentPadding: const EdgeInsets.symmetric(vertical: 9),
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      disabledBorder: InputBorder.none,
+                      filled: false,
+                      hintText: widget.placeholder,
+                      hintStyle: TextStyle(color: t.textMuted, fontSize: 13.5),
+                    ),
+                    onChanged: widget.onChanged,
                   ),
-                  onChanged: widget.onChanged,
                 ),
               ),
               if (widget.enabled && widget.hasQuery)
-                _ClearChip(onTap: widget.onClear)
+                SerlinkIconButton(
+                  key: const ValueKey('workspace-clear-search'),
+                  tooltip: context.l10n.clearSearchTooltip,
+                  constraints: BoxConstraints.tightFor(
+                    width: touch ? 44 : 30,
+                    height: touch ? 44 : 30,
+                  ),
+                  icon: Icon(
+                    Icons.cancel,
+                    color: t.textSecondary,
+                    size: touch ? 18 : 16,
+                  ),
+                  onPressed: () {
+                    widget.onClear();
+                    _focusNode.requestFocus();
+                  },
+                )
               else
-                const SizedBox(width: 4),
+                const SizedBox(width: 10),
             ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ClearChip extends StatefulWidget {
-  const _ClearChip({required this.onTap});
-  final VoidCallback onTap;
-
-  @override
-  State<_ClearChip> createState() => _ClearChipState();
-}
-
-class _ClearChipState extends State<_ClearChip> {
-  bool _hovered = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final t = context.tokens;
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      cursor: SystemMouseCursors.click,
-      child: SerlinkTooltip(
-        message: l10n.clearSearchTooltip,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: widget.onTap,
-          child: Container(
-            width: 20,
-            height: 20,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: _hovered
-                  ? t.accentPrimary.withValues(alpha: 0.12)
-                  : t.surfaceOverlay,
-            ),
-            child: Icon(Icons.close, size: 12, color: t.textSecondary),
           ),
         ),
       ),

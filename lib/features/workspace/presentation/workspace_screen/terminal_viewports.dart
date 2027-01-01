@@ -1082,7 +1082,7 @@ class _TerminalPaneRecoveryOverlay extends StatelessWidget {
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 360),
-            child: Padding(
+            child: SerlinkScrollView(
               padding: const EdgeInsets.all(18),
               child: Column(
                 mainAxisSize: MainAxisSize.min,

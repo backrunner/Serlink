@@ -106,7 +106,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sessionsEmptyTitle => '没有活动标签';
 
   @override
-  String get sessionsEmptyBody => '从“主机”打开一个主机以创建终端或 SFTP 标签。';
+  String get sessionsEmptyBody => '选择主机以打开终端或 SFTP。';
 
   @override
   String get snippetsTitle => '片段';
@@ -122,6 +122,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get snippetsAddTooltip => '添加片段';
+
+  @override
+  String get snippetActionsTooltip => '片段操作';
 
   @override
   String get snippetsEmptyTitle => '没有片段';
@@ -159,6 +162,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get transfersClearAction => '清除';
+
+  @override
+  String get transfersClearFilteredHint => '清除筛选后可清空所有传输记录。';
 
   @override
   String get settingsTitle => '设置';
@@ -232,18 +238,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsVaultWaitingICloud => '正在等待 iCloud 同步，请稍候';
-
-  @override
-  String get settingsVaultNotCreatedPill => '保险库未创建';
-
-  @override
-  String get settingsVaultLockedPill => '保险库已锁定';
-
-  @override
-  String get settingsVaultUnlockedPill => '保险库已解锁';
-
-  @override
-  String get settingsVaultLoadingPill => '保险库加载中';
 
   @override
   String get settingsVaultNotCreated => '尚未创建。';
@@ -510,9 +504,6 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get settingsImportExportSubtitle =>
       '备份、OpenSSH 文件、证书、known_hosts 与元数据。';
-
-  @override
-  String get settingsImportExportSubtitleMobile => '备份与 SSH 数据';
 
   @override
   String get settingsOpenAction => '打开';
@@ -1043,7 +1034,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get securityAgentAccessWarning =>
-      '在退出 Serlink 或撤销授权前，代理可在此主机上新建会话、运行命令、读取终端输出、列出远程文件并下载文件。';
+      '代理可在此主机上新建会话、运行命令、读取终端输出、列出并下载远程文件。';
 
   @override
   String get securityAgentCommandTitle => '代理命令确认';
@@ -1096,9 +1087,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get hostDisplayNameHostnameHint => '与主机名一致';
-
-  @override
-  String get hostDisplayNameHostnameHelper => '留空则使用主机名。';
 
   @override
   String get hostHostnameLabel => '主机域名/IP';
@@ -1213,13 +1201,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get hostAdvancedConnectionTitle => '连接选项';
 
   @override
-  String get hostPortForwardingLocalHint => '每次启动 SSH 会话时启动这些本地转发。';
-
-  @override
-  String get hostPortForwardingRemoteHint => '每次启动 SSH 会话时启动这些远程转发。';
-
-  @override
-  String get hostPortForwardingDynamicHint => '每次启动 SSH 会话时启动这些 SOCKS 代理。';
+  String get hostPortForwardingHint => '每次建立 SSH 会话时自动启用这些规则。';
 
   @override
   String get hostTimeoutLabel => '超时（秒）';
@@ -1369,6 +1351,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get hostCredentialsHeading => '凭据';
 
   @override
+  String get hostHostnameRequired => '请输入主机名。';
+
+  @override
+  String get hostUsernameRequired => '请输入用户名。';
+
+  @override
+  String get hostPasswordRequired => '请输入密码。';
+
+  @override
+  String get hostCredentialOrder => '认证顺序';
+
+  @override
   String get hostEditCredentialTooltip => '编辑凭据';
 
   @override
@@ -1399,7 +1393,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get hostMoveJumpDown => '下移';
 
   @override
-  String get hostPortNumberError => '端口必须是数字。';
+  String get hostPortNumberError => '请输入 1 到 65535 之间的端口号。';
 
   @override
   String get hostSaveFailed => '无法保存主机。';
@@ -1582,18 +1576,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get syncDevicesWillRegister => '此设备将在首次同步时注册。';
 
   @override
-  String syncDeviceSingleSubtitle(String name) {
-    return '$name 已注册用于加密同步。';
-  }
-
-  @override
   String syncDevicesRegisteredSubtitle(num count) {
     return '$count 台设备已注册。';
-  }
-
-  @override
-  String syncDevicesMultipleSubtitle(num count, String name) {
-    return '$count 台设备已注册。最后写入者：$name。';
   }
 
   @override
@@ -1799,6 +1783,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get selectAllAction => '全选';
+
+  @override
+  String get selectMatchesAction => '全选匹配项';
+
+  @override
+  String get clearMatchesAction => '取消选中匹配项';
 
   @override
   String get restartAction => '重新启动';
@@ -2049,6 +2039,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get terminalScrollbackLabel => '回滚行数';
 
   @override
+  String terminalScrollbackCount(int count) {
+    return '$count 行';
+  }
+
+  @override
   String get terminalSaveForHostAction => '为主机保存';
 
   @override
@@ -2070,8 +2065,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get terminalCustomFamilyLabel => '自定义字体族';
 
   @override
-  String get terminalCustomFamilyHelper =>
-      '输入已安装的字体族，然后应用。普通字体的 Nerd Font 图标自动使用内置字体。';
+  String get terminalCustomFamilyHelper => '缺少的图标使用内置字体。';
 
   @override
   String get terminalCustomFamilyHint => '例如 JetBrains Mono';
@@ -2233,9 +2227,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get vaultCreateSubtitle => '用强密码短语加密主机和密钥。';
 
   @override
-  String get vaultUnlockSubtitle => '输入密码以解密工作区。';
-
-  @override
   String get vaultNewPassphraseLabel => '新密码短语';
 
   @override
@@ -2320,9 +2311,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get vaultRecoveryKeyTitle => '恢复密钥';
 
   @override
-  String get vaultRecoveryKeySaveInstruction => '继续前请保存此密钥。';
-
-  @override
   String get vaultRecoveryKeyWarningTitle => '立即保存此密钥';
 
   @override
@@ -2386,9 +2374,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get vaultResetSubtitle => '仅在无法用密码短语或恢复码解锁此保险库时重置。';
-
-  @override
-  String get vaultRecoveryCodeSubtitle => '输入恢复码以解锁此保险库。';
 
   @override
   String get vaultRecoveryCodeLabel => '恢复码';
@@ -2486,6 +2471,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get syncConflictReviewDialogTitle => '查看同步冲突';
 
   @override
+  String get syncConflictMergeTitle => '应用所选更改？';
+
+  @override
+  String get syncConflictMergeBody => '所选值将覆盖本机和远端的冲突字段。';
+
+  @override
   String get syncConflictApplying => '正在应用';
 
   @override
@@ -2498,7 +2489,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get syncConflictRemoteLabel => '远程';
 
   @override
-  String get syncConflictUnsupportedBody => '此记录类型当前需要整条记录解决。请对该冲突使用已有的本地或远程操作';
+  String get syncConflictUnsupportedBody => '为所有冲突记录统一选择本地或远端版本。';
 
   @override
   String syncConflictFieldCount(num count) {
@@ -2507,6 +2498,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get sftpParentFolderTooltip => '前往上级文件夹';
+
+  @override
+  String get sftpEntryActionsTooltip => '文件操作';
 
   @override
   String get sftpSearchPlaceholder => '搜索文件';
@@ -2792,6 +2786,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get transferRemoteMachineFallback => '远程机器';
+
+  @override
+  String get transferLocalPathLabel => '本地路径';
+
+  @override
+  String get transferRemotePathLabel => '远程路径';
 
   @override
   String get transferFolderKind => '文件夹';
@@ -3115,6 +3115,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get cancelAction => '取消';
 
   @override
+  String get viewDetailsAction => '查看详情';
+
+  @override
   String get selectAction => '选择';
 
   @override
@@ -3177,6 +3180,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsMcpStrictPrivacy => '严格主机隐私';
+
+  @override
+  String get settingsMcpPrivacyStrictSummary => '代理仅可发现主机显示名称和 ID。';
+
+  @override
+  String get settingsMcpPrivacyFullSummary => '已授权的代理可查看主机地址和连接设置。';
 
   @override
   String get settingsMcpStrictPrivacyDescription =>
@@ -3252,7 +3261,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get securityAgentSharingWarning =>
-      '代理可能按其设置和政策将共享数据发送给 AI 服务商。终端输出和文件可能含有密钥、密码或个人信息，请仅授权你信任的代理。你可以在“设置 > 代理访问”中撤销权限；退出 Serlink 后权限失效。';
+      '请仅授权可信代理。代理可能向 AI 服务商发送数据，文件和终端输出可能含有密钥或个人信息。';
 
   @override
   String securityAgentAttachBody(String client, String host) {
@@ -3262,6 +3271,10 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get securityAgentAttachWarning =>
       '允许后，代理可读取此连接已有的终端缓冲区及后续输出、运行命令、列出远程文件并下载文件。结束代理访问会保留你的连接。';
+
+  @override
+  String get securityAgentTemporaryAccess =>
+      '退出 Serlink 后权限失效，也可在「设置 → 代理访问」中提前撤销。';
 
   @override
   String securityAgentSessionIdLabel(String id) {
@@ -3548,11 +3561,11 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get securityAgentClientAccessScope =>
-      '允许按当前隐私设置发现主机、打开终端和 SFTP 会话，以及控制所有主机的已有连接并读取其终端历史。命令和 SFTP 操作按各自的审批设置执行。';
+      '按隐私设置发现主机，可在所有主机上新建终端和 SFTP 会话、控制已有连接并读取终端历史。命令和 SFTP 操作仍按审批设置执行。';
 
   @override
   String get securityAgentClientAccessRemember =>
-      '此权限按客户端名称在本机记住，重启应用后仍有效。可随时在“设置 → 代理访问”中撤销。';
+      '本机同名客户端在应用重启后仍有权限。可在「设置 → 代理访问」中撤销。';
 
   @override
   String get securityAgentRememberAction => '允许并记住';
@@ -3639,7 +3652,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get watchTestSending => '发送中…';
 
   @override
-  String get watchTestHint => '先在已配对的 iPhone 上开启通知，再锁屏测试。每分钟可测试一次。';
+  String get watchTestHint => '锁定 iPhone 后测试提醒，每分钟可测试一次。';
 
   @override
   String get watchTestSubmitted => '测试已提交到 iCloud，请在 iPhone 上确认是否收到。可在一分钟后重试。';
@@ -3657,10 +3670,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get watchPairMac => '连接你的 Mac';
 
   @override
-  String get watchPairSteps => '在 Mac 的设置中打开「AI 值守」，显示配对码。请只扫描自己 Mac 上的二维码。';
+  String get watchPairSteps => '在 Mac 的「设置」中打开「AI 值守」。只扫描自己 Mac 的配对码。';
 
   @override
-  String get watchPairExplain => 'Mac 负责执行，iPhone 逐次签名确认。值守使用的 SSH 凭据留在 Mac 上。';
+  String get watchPairExplain => 'iPhone 签名确认，Mac 执行。SSH 凭据保留在 Mac 上。';
 
   @override
   String get watchMacLocked => '请在这台 Mac 上解锁保险库，再配对设备或调整权限。';
@@ -3681,14 +3694,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get watchChangeTransport => '更改';
 
   @override
-  String get watchRelayAlertsOff =>
-      '关闭时可在 iPhone 上打开“审批”查看请求。锁屏提醒需要两端登录同一 iCloud 账号。';
+  String get watchRelayAlertsOff => '在 iPhone 上查看审批。启用提醒需使用同一 iCloud 账号。';
 
   @override
   String get watchOfficial => 'Serlink 官方中继';
 
   @override
-  String get watchOfficialHint => '无需配置密钥，支持实时终端。消息端到端加密，中继可见 IP 地址和连接时间。';
+  String get watchOfficialHint => '免密钥连接实时终端。消息端到端加密，中继可见 IP 地址和连接时间。';
 
   @override
   String get watchOfficialError => '无法连接 Serlink 官方中继。请检查网络和设备时间后重试。';
@@ -3734,7 +3746,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get watchRelayAlertHint =>
-      '两台设备需使用同一 iCloud 账号。待审批时 Mac 只向 iCloud 写入随机信号。配对后请在 iPhone 上开启通知。';
+      '使用同一 iCloud 账号，配对后开启 iPhone 通知。iCloud 仅接收随机信号。';
 
   @override
   String get watchRelayForeground =>
@@ -3828,13 +3840,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get watchAlerts => '开启值守通知';
 
   @override
-  String get watchAlertsOn => '系统通知权限和 iCloud 订阅均已开启。';
+  String get watchAlertsOn => 'iCloud 提醒已开启。';
 
   @override
   String get watchAlertBody => '请打开 Serlink 查看审批或值守更新。';
 
   @override
-  String get watchAlertHint => '通知不显示主机和命令。漏收提醒时，点主机页的铃铛即可向 Mac 查询。过期请求无法审批。';
+  String get watchAlertHint => '提醒中不含主机和命令。请求过期前可点主机页的铃铛查看。';
 
   @override
   String get watchReady => '可以安排值守';
@@ -4290,8 +4302,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get watchResumeHint => '之前获准的客户端将能重新连接这台主机。可在 MCP 设置中检查客户端权限。';
 
   @override
-  String get watchSetupHint =>
-      '想从 iPhone 派发任务，请选择按需启用或定时巡检，并在下一步开启「通过 Codex 接收任务」。';
+  String get watchSetupHint => '从 iPhone 派发任务，请选按需启用或定时巡检，再开启 Codex。';
 
   @override
   String get watchTasksOff => '本次值守未开启派活。下次在 Mac 上设置值守时可开启「通过 Codex 接收任务」。';

@@ -32,6 +32,49 @@ void main() {
     remote = _InMemorySyncProvider();
   });
 
+  testWidgets(
+    'editing WebDAV on iOS keeps Cancel and Save above the keyboard',
+    (tester) async {
+      final harness = await _pumpUnlockedWorkspace(tester, remote, ios: true);
+      await _openWebDavDialog(tester);
+      await _fillWebDavForm(tester);
+      await tester.tap(find.byKey(const ValueKey('webdav-save-button')));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Edit'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Edit'));
+      await tester.pumpAndSettle();
+      final cancel = find.text('Cancel');
+      final save = find.byKey(const ValueKey('webdav-save-button'));
+      final remove = find.byKey(const ValueKey('webdav-remove-button'));
+      expect(
+        tester.getCenter(cancel).dy,
+        closeTo(tester.getCenter(save).dy, 2),
+      );
+      expect(
+        tester.getCenter(remove).dy,
+        greaterThan(tester.getCenter(save).dy),
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('webdav-username-field')),
+        'unsaved',
+      );
+      tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pumpAndSettle();
+      expect(cancel.hitTestable(), findsOneWidget);
+      expect(save.hitTestable(), findsOneWidget);
+      await tester.tap(cancel);
+      await tester.pumpAndSettle();
+      expect(save, findsNothing);
+      final saved = await harness.container
+          .read(syncSettingsServiceProvider)
+          .readWebDav();
+      expect(saved?.username, 'sync-user');
+    },
+  );
+
   testWidgets('enabling WebDAV on an empty remote saves without a prompt', (
     tester,
   ) async {
@@ -243,10 +286,11 @@ class _WebDavHarness {
 
 Future<_WebDavHarness> _pumpUnlockedWorkspace(
   WidgetTester tester,
-  _InMemorySyncProvider remote,
-) async {
+  _InMemorySyncProvider remote, {
+  bool ios = false,
+}) async {
   tester.view.devicePixelRatio = 1;
-  tester.view.physicalSize = const Size(1280, 900);
+  tester.view.physicalSize = ios ? const Size(390, 844) : const Size(1280, 900);
   addTearDown(tester.view.resetPhysicalSize);
   addTearDown(tester.view.resetDevicePixelRatio);
 
@@ -259,10 +303,15 @@ Future<_WebDavHarness> _pumpUnlockedWorkspace(
     ProviderScope(
       overrides: [
         platformCapabilitiesProvider.overrideWithValue(
-          const PlatformCapabilities(
-            operatingSystem: 'linux',
-            targetPlatform: TargetPlatform.linux,
-          ),
+          ios
+              ? const PlatformCapabilities(
+                  operatingSystem: 'ios',
+                  targetPlatform: TargetPlatform.iOS,
+                )
+              : const PlatformCapabilities(
+                  operatingSystem: 'linux',
+                  targetPlatform: TargetPlatform.linux,
+                ),
         ),
         serlinkDatabaseProvider.overrideWithValue(database),
         vaultCryptoConfigProvider.overrideWithValue(
@@ -304,9 +353,19 @@ Future<_WebDavHarness> _pumpUnlockedWorkspace(
       .read(vaultSessionControllerProvider.notifier)
       .initialize(passphrase: 'local passphrase');
   await _pumpUntilFound(tester, find.text('I have saved it'));
+  await tester.ensureVisible(find.text('I have saved it'));
+  await tester.pumpAndSettle();
   await tester.tap(find.text('I have saved it'));
   await tester.pumpAndSettle();
 
+  if (ios && find.text('Not now').evaluate().isNotEmpty) {
+    await tester.tap(find.text('Not now'));
+    await tester.pumpAndSettle();
+  }
+  if (ios && find.text('Cancel').evaluate().isNotEmpty) {
+    await tester.tap(find.text('Cancel').last);
+    await tester.pumpAndSettle();
+  }
   return _WebDavHarness(container: container, database: database);
 }
 

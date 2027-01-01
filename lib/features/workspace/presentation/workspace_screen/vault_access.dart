@@ -51,7 +51,7 @@ class _VaultAccessSurfaceState extends ConsumerState<_VaultAccessSurface>
       return;
     }
     _lastShownError = errorMessage;
-    _shake.forward(from: 0);
+    if (!MediaQuery.disableAnimationsOf(context)) _shake.forward(from: 0);
   }
 
   void _showOneShotNotice(VaultSessionNotice? notice) {
@@ -117,9 +117,10 @@ class _VaultAccessSurfaceState extends ConsumerState<_VaultAccessSurface>
       _requestInitialPassphraseFocus();
     });
 
+    final compact = MediaQuery.sizeOf(context).width < 600;
     return Center(
       child: SerlinkScrollView(
-        padding: const EdgeInsets.all(32),
+        padding: EdgeInsets.all(compact ? 16 : 32),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 420),
           child: AnimatedBuilder(
@@ -131,8 +132,10 @@ class _VaultAccessSurfaceState extends ConsumerState<_VaultAccessSurface>
               return Transform.translate(offset: Offset(dx, 0), child: child);
             },
             child: GlassPanel(
-              elevation: 28,
-              padding: const EdgeInsets.fromLTRB(32, 36, 32, 32),
+              elevation: compact ? 8 : 18,
+              padding: compact
+                  ? const EdgeInsets.all(20)
+                  : const EdgeInsets.fromLTRB(32, 36, 32, 32),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -151,16 +154,16 @@ class _VaultAccessSurfaceState extends ConsumerState<_VaultAccessSurface>
                       color: t.textPrimary,
                     ),
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    isInitializing
-                        ? l10n.vaultCreateSubtitle
-                        : l10n.vaultUnlockSubtitle,
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodyMedium
-                        ?.copyWith(color: t.textSecondary, height: 1.4),
-                  ),
-                  const SizedBox(height: 24),
+                  if (isInitializing) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      l10n.vaultCreateSubtitle,
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodyMedium
+                          ?.copyWith(color: t.textSecondary, height: 1.4),
+                    ),
+                  ],
+                  const SizedBox(height: 20),
                   SerlinkTextField(
                     key: const ValueKey('vault-passphrase-field'),
                     controller: _passphraseController,
@@ -174,7 +177,6 @@ class _VaultAccessSurfaceState extends ConsumerState<_VaultAccessSurface>
                       labelText: isInitializing
                           ? l10n.vaultNewPassphraseLabel
                           : l10n.vaultPassphraseLabel,
-                      prefixIcon: const Icon(Icons.lock_outline, size: 19),
                       suffixIcon: SerlinkIconButton(
                         key: const ValueKey(
                           'vault-passphrase-visibility-toggle',
@@ -193,8 +195,14 @@ class _VaultAccessSurfaceState extends ConsumerState<_VaultAccessSurface>
                         ),
                       ),
                     ),
-                    onSubmitted: (_) => _submit(isInitializing),
+                    onChanged: (_) {
+                      if (_localErrorMessage != null) {
+                        setState(() => _localErrorMessage = null);
+                      }
+                    },
+                    onSubmitted: busy ? null : (_) => _submit(isInitializing),
                   ),
+                  _VaultErrorText(message: errorMessage),
                   const SizedBox(height: 14),
                   _VaultPrimaryButton(
                     key: const ValueKey('vault-submit-button'),
@@ -227,7 +235,6 @@ class _VaultAccessSurfaceState extends ConsumerState<_VaultAccessSurface>
                       label: Text(l10n.vaultUseRecoveryCodeAction),
                     ),
                   ],
-                  _VaultErrorText(message: errorMessage),
                   if (recoveryKey != null) ...[
                     const SizedBox(height: 20),
                     _RecoveryKeyValueBox(recoveryKey: recoveryKey.value),
@@ -332,8 +339,10 @@ class _VaultAccessSurfaceState extends ConsumerState<_VaultAccessSurface>
         return SerlinkDialog(
           maxWidth: _adaptiveDialogWidth(context, _dialogWidthPrompt),
           title: Text(l10n.vaultCreateICloudVaultExistsTitle),
-          content: SerlinkAlert.warning(
-            message: l10n.vaultCreateICloudVaultExistsBody,
+          content: SerlinkScrollView(
+            child: SerlinkAlert.warning(
+              message: l10n.vaultCreateICloudVaultExistsBody,
+            ),
           ),
           actions: [
             SerlinkTextButton(
@@ -414,14 +423,17 @@ class _VaultRecoverySurfaceState extends ConsumerState<_VaultRecoverySurface> {
     };
     final detail = session.failureMessage;
 
+    final compact = MediaQuery.sizeOf(context).width < 600;
     return Center(
       child: SerlinkScrollView(
-        padding: const EdgeInsets.all(32),
+        padding: EdgeInsets.all(compact ? 16 : 32),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 520),
           child: GlassPanel(
-            elevation: 28,
-            padding: const EdgeInsets.fromLTRB(32, 36, 32, 32),
+            elevation: compact ? 8 : 18,
+            padding: compact
+                ? const EdgeInsets.all(20)
+                : const EdgeInsets.fromLTRB(32, 36, 32, 32),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -644,9 +656,13 @@ class _VaultLockBadgeState extends State<_VaultLockBadge>
   );
 
   @override
-  void initState() {
-    super.initState();
-    _controller.forward();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.value = 1;
+    } else if (_controller.isDismissed) {
+      _controller.forward();
+    }
   }
 
   @override
@@ -758,8 +774,8 @@ class _VaultPrimaryButton extends StatelessWidget {
           borderRadius: SerlinkRadii.control,
           hoverColor: t.onAccent.withValues(alpha: 0.06),
           pressedColor: Colors.black.withValues(alpha: 0.08),
-          child: SizedBox(
-            height: 46,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 46),
             child: Center(
               child: loading
                   ? SizedBox(
@@ -772,6 +788,7 @@ class _VaultPrimaryButton extends StatelessWidget {
                     )
                   : Text(
                       label,
+                      textAlign: TextAlign.center,
                       style: TextStyle(
                         color: t.onAccent,
                         fontWeight: FontWeight.w700,
@@ -795,14 +812,19 @@ class _VaultErrorText extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AnimatedSize(
-      duration: const Duration(milliseconds: 220),
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 220),
       curve: Curves.easeOut,
       alignment: Alignment.topCenter,
       child: message == null
           ? const SizedBox(width: double.infinity)
           : Padding(
               padding: const EdgeInsets.only(top: 14),
-              child: SerlinkAlert.danger(message: message, compact: true),
+              child: Semantics(
+                liveRegion: true,
+                child: SerlinkAlert.danger(message: message, compact: true),
+              ),
             ),
     );
   }

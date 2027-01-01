@@ -69,7 +69,12 @@ class _SyncSettingsSectionState extends ConsumerState<_SyncSettingsSection> {
       data: (settings) => _SettingsActionRow(
         icon: Icons.cloud_queue,
         title: 'WebDAV',
-        subtitle: _webDavSettingsSubtitle(l10n, settings, autoSync, vaultState),
+        subtitle: settings == null
+            ? null
+            : _webDavSettingsSubtitle(l10n, settings, autoSync, vaultState),
+        helpText: settings == null
+            ? l10n.syncWebDavNotConfiguredSubtitle
+            : null,
         action: _SettingsTextButton(
           onPressed: () => _showWebDavSyncDialog(context, ref, settings),
           child: Text(
@@ -115,12 +120,10 @@ class _SyncSettingsSectionState extends ConsumerState<_SyncSettingsSection> {
                 return _SettingsActionRow(
                   icon: Icons.cloud_outlined,
                   title: 'iCloud',
-                  subtitle: _iCloudSettingsSubtitle(
-                    l10n,
-                    enabled,
-                    autoSync,
-                    vaultState,
-                  ),
+                  subtitle: enabled
+                      ? _autoSyncStatusSubtitle(l10n, autoSync, vaultState)
+                      : l10n.syncPausedStatus,
+                  helpText: enabled ? null : l10n.syncPausedICloudSubtitle,
                   action: _SettingsSwitch(
                     key: const ValueKey('settings-icloud-sync-switch'),
                     value: enabled,
@@ -168,53 +171,18 @@ class _SyncSettingsSectionState extends ConsumerState<_SyncSettingsSection> {
               subtitle: _syncSettingsErrorMessage(l10n, error),
               action: null,
             ),
-            data: (devices) => LayoutBuilder(
-              builder: (context, constraints) {
-                // Below the row compact breakpoint the trailing slot cannot
-                // hold multiple buttons; keep the single view button and move
-                // the reset action into the devices dialog.
-                final compactActions =
-                    mobile ||
-                    constraints.maxWidth < _settingsRowCompactBreakpoint;
-                final viewButton = _SettingsTextButton(
-                  key: const ValueKey('settings-sync-devices-view-button'),
-                  onPressed: () => _showSyncDevicesDialog(
-                    context,
-                    ref,
-                    devices,
-                    allowReset: compactActions,
-                  ),
-                  child: Text(
-                    compactActions
-                        ? l10n.syncViewAction
-                        : devices.isEmpty
-                        ? l10n.syncViewAction
-                        : l10n.settingsManageAction,
-                  ),
-                );
-                return _SettingsActionRow(
-                  icon: Icons.devices_outlined,
-                  title: l10n.syncDevicesTitle,
-                  subtitle: _syncDevicesSubtitle(l10n, devices, mobile: true),
-                  action: compactActions
-                      ? viewButton
-                      : Wrap(
-                          spacing: 4,
-                          runSpacing: 4,
-                          alignment: WrapAlignment.end,
-                          children: [
-                            viewButton,
-                            _SettingsTextButton(
-                              key: const ValueKey(
-                                'settings-sync-devices-reset-button',
-                              ),
-                              onPressed: () => _rotateSyncDevice(context, ref),
-                              child: Text(l10n.syncResetAction),
-                            ),
-                          ],
-                        ),
-                );
-              },
+            data: (devices) => _SettingsActionRow(
+              icon: Icons.devices_outlined,
+              title: l10n.syncDevicesTitle,
+              subtitle: devices.isEmpty
+                  ? null
+                  : l10n.syncDevicesRegisteredSubtitle(devices.length),
+              helpText: devices.isEmpty ? l10n.syncDevicesWillRegister : null,
+              action: _SettingsTextButton(
+                key: const ValueKey('settings-sync-devices-view-button'),
+                onPressed: () => _showSyncDevicesDialog(context, ref, devices),
+                child: Text(l10n.settingsManageAction),
+              ),
             ),
           ),
       ],
@@ -755,14 +723,12 @@ Future<void> _reviewSyncConflicts(
   }
 }
 
-Future<void> _resolveSyncConflicts(
+Future<bool> _confirmSyncConflictResolution(
   BuildContext context,
-  WidgetRef ref,
   SyncConflictResolution resolution,
-  List<SyncRecordConflict> conflicts,
-) async {
+) {
   final useRemote = resolution == SyncConflictResolution.useRemote;
-  final confirmed = await _confirmDialog(
+  return _confirmDialog(
     context,
     title: useRemote
         ? context.l10n.syncUseRemoteTitle
@@ -775,6 +741,15 @@ Future<void> _resolveSyncConflicts(
         : context.l10n.syncKeepLocalAction,
     destructive: true,
   );
+}
+
+Future<void> _resolveSyncConflicts(
+  BuildContext context,
+  WidgetRef ref,
+  SyncConflictResolution resolution,
+  List<SyncRecordConflict> conflicts,
+) async {
+  final confirmed = await _confirmSyncConflictResolution(context, resolution);
   if (!confirmed || !context.mounted) {
     return;
   }
@@ -1062,27 +1037,12 @@ Future<void> _setICloudSync(
   }
 }
 
-String _iCloudSettingsSubtitle(
-  AppLocalizations l10n,
-  bool enabled,
-  AutoSyncStatus autoSync,
-  VaultState? vaultState,
-) {
-  if (!enabled) {
-    return l10n.syncPausedICloudSubtitle;
-  }
-  return _autoSyncStatusSubtitle(l10n, autoSync, vaultState);
-}
-
 String _webDavSettingsSubtitle(
   AppLocalizations l10n,
-  WebDavSyncSettings? settings,
+  WebDavSyncSettings settings,
   AutoSyncStatus autoSync,
   VaultState? vaultState,
 ) {
-  if (settings == null) {
-    return l10n.syncWebDavNotConfiguredSubtitle;
-  }
   final state = settings.enabled
       ? l10n.syncEnabledStatus
       : l10n.syncPausedStatus;

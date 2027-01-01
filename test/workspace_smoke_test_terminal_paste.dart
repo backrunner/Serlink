@@ -364,10 +364,12 @@ void _terminalPasteTests() {
       // 2. Mobile accessory bar Copy button copies search-selected matches.
       await tester.tap(find.byKey(const ValueKey('terminal-key-search')));
       await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(const ValueKey('terminal-search-field')),
-        'searchTarget',
-      );
+      final searchField = find.byKey(const ValueKey('terminal-search-field'));
+      expect(find.text('No results'), findsNothing);
+      await tester.enterText(searchField, 'notfound');
+      await tester.pumpAndSettle();
+      expect(find.text('No results'), findsOneWidget);
+      await tester.enterText(searchField, 'searchTarget');
       await tester.pumpAndSettle();
       expect(controller.selection, isNotNull);
       tester.testTextInput.updateEditingValue(

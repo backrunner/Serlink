@@ -8,6 +8,7 @@ import 'package:serlink/app/app_dependencies.dart';
 import 'package:serlink/app/serlink_app.dart';
 import 'package:serlink/core/ids/entity_id.dart';
 import 'package:serlink/database/serlink_database.dart';
+import 'package:serlink/design_system/design_system.dart';
 import 'package:serlink/features/settings/application/app_language_settings.dart';
 import 'package:serlink/features/sftp/application/sftp_connection.dart';
 import 'package:serlink/features/sftp/domain/sftp_entry.dart';
@@ -275,6 +276,14 @@ void main() {
     await tester.pump();
 
     expect(find.text('release.zip'), findsNothing);
+    expect(find.text('access.log'), findsOneWidget);
+    final clearAll = find.byKey(const ValueKey('clear-transfers-button'));
+    await tester.tap(clearAll, warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(find.byType(SerlinkDialog), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('workspace-clear-search')));
+    await tester.pumpAndSettle();
+    expect(find.text('release.zip'), findsOneWidget);
     expect(find.text('access.log'), findsOneWidget);
 
     await tester.enterText(

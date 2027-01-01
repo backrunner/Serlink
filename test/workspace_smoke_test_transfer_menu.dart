@@ -1,6 +1,117 @@
 part of 'workspace_smoke_test.dart';
 
 void _desktopTransferMenuTests() {
+  for (final mobile in [false, true]) {
+    for (final language in [
+      AppLanguage.english,
+      AppLanguage.simplifiedChinese,
+      AppLanguage.japanese,
+    ]) {
+      testWidgets(
+        '${mobile ? 'mobile' : 'desktop'} transfer search protects hidden tasks and opens details in ${language.name}',
+        (tester) async {
+          tester.view.devicePixelRatio = 1;
+          tester.view.physicalSize = mobile
+              ? const Size(320, 640)
+              : const Size(800, 600);
+          addTearDown(tester.view.resetPhysicalSize);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+          final l10n = lookupSerlinkLocalizations(language);
+          await _pumpLockedVaultApp(
+            tester,
+            languageRepository: _FontReviewLanguageRepository(language),
+            capabilities: mobile
+                ? const PlatformCapabilities(
+                    operatingSystem: 'ios',
+                    targetPlatform: TargetPlatform.iOS,
+                  )
+                : null,
+          );
+          await _submitVaultPassphrase(tester, 'correct horse battery staple');
+          await tester.tap(find.text(l10n.navTransfers).last);
+          await tester.pumpAndSettle();
+          final clear = find.byKey(const ValueKey('clear-transfers-button'));
+          expect(clear, findsNothing);
+          final clearButton = mobile
+              ? find.descendant(
+                  of: clear,
+                  matching: find.byType(SerlinkIconButton),
+                )
+              : clear;
+          final container = ProviderScope.containerOf(
+            tester.element(find.byType(WorkspaceScreen)),
+          );
+          final queue = container.read(transferQueueControllerProvider);
+          final connection = _MenuTransferConnection();
+          final remotePath = '/srv/${'documents/' * 12}active.log';
+          final localPath = '/downloads/${'folder/' * 10}active.log';
+          final first = queue.enqueueDownload(
+            connection: connection,
+            remotePath: remotePath,
+            localPath: localPath,
+          );
+          queue.enqueueDownload(
+            connection: connection,
+            remotePath: '/other.log',
+            localPath: '/downloads/other.log',
+          );
+          tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+          await tester.pumpAndSettle();
+          expect(find.text(l10n.transfersActiveCount(2)), findsOneWidget);
+          expect(
+            tester.widget<SerlinkIconButton>(clearButton).onPressed,
+            isNotNull,
+          );
+          final search = find.byKey(
+            ValueKey(
+              mobile
+                  ? 'mobile-workspace-search-field'
+                  : 'workspace-search-field',
+            ),
+          );
+          await tester.enterText(search, 'documents');
+          await tester.pumpAndSettle();
+          expect(find.text('active.log'), findsOneWidget);
+          expect(find.text('other.log'), findsNothing);
+          expect(find.text(l10n.transfersActiveCount(1)), findsOneWidget);
+          expect(
+            tester.widget<SerlinkIconButton>(clearButton).onPressed,
+            isNull,
+          );
+          expect(find.textContaining('/srv/'), findsNothing);
+          await tester.tap(
+            find.byKey(ValueKey('transfer-details-${first.value}')),
+          );
+          await tester.pumpAndSettle();
+          expect(
+            tester
+                .widgetList<SelectableText>(find.byType(SelectableText))
+                .map((text) => text.data),
+            [remotePath, localPath],
+          );
+          await tester.tap(find.text(l10n.closeAction));
+          await tester.pumpAndSettle();
+          await tester.enterText(search, 'missing');
+          await tester.pumpAndSettle();
+          expect(find.text(l10n.hostsNoMatchesTitle), findsOneWidget);
+          expect(
+            tester.widget<SerlinkIconButton>(clearButton).onPressed,
+            isNull,
+          );
+          await tester.enterText(search, '');
+          await tester.pumpAndSettle();
+          expect(find.text(l10n.transfersActiveCount(2)), findsOneWidget);
+          expect(
+            tester.widget<SerlinkIconButton>(clearButton).onPressed,
+            isNotNull,
+          );
+          expect(queue.state.tasks, hasLength(2));
+        },
+      );
+    }
+  }
+
   for (final appStore in [false, true]) {
     testWidgets(
       'desktop transfer context menu opens and deletes items (App Store: $appStore)',

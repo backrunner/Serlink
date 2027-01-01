@@ -154,7 +154,9 @@ class _ForwardingDialogState extends State<_ForwardingDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final fieldGap = context.usesTouchControls ? 8.0 : 12.0;
+    final local = widget.activeLocalForward;
+    final remote = widget.activeRemoteForward;
+    final dynamic = widget.activeDynamicForward;
     final sectionGap = context.usesTouchControls ? 10.0 : 16.0;
     final viewportHeight = math.min(
       560.0,
@@ -172,235 +174,97 @@ class _ForwardingDialogState extends State<_ForwardingDialog> {
         width: contentWidth,
         height: viewportHeight,
         controller: _scrollController,
-        fillHeight: true,
+        fillHeight: false,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             _ForwardSection(
               title: l10n.forwardingLocalTitle,
-              subtitle: widget.activeLocalForward == null
+              subtitle: local == null
                   ? l10n.forwardingLocalSubtitle
-                  : '127.0.0.1:${widget.activeLocalForward!.localPort}'
-                        ' -> ${widget.activeLocalForward!.remoteHost}'
-                        ':${widget.activeLocalForward!.remotePort}',
-              actionLabel: widget.activeLocalForward == null
-                  ? l10n.startAction
-                  : l10n.stopAction,
-              destructive: widget.activeLocalForward != null,
-              onPressed: widget.activeLocalForward == null
+                  : '127.0.0.1:${local.localPort} → ${local.remoteHost}:${local.remotePort}',
+              active: local != null,
+              onPressed: local == null
                   ? _submitLocal
-                  : () => Navigator.of(
-                      context,
-                    ).pop(const _ForwardDialogAction.stopLocal()),
-              child: widget.activeLocalForward != null
-                  ? null
-                  : Column(
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: SerlinkTextField(
-                                key: const ValueKey(
-                                  'local-forward-local-port-field',
-                                ),
-                                controller: _localPortController,
-                                decoration: InputDecoration(
-                                  labelText: l10n.forwardingLocalPortLabel,
-                                ),
-                                keyboardType: TextInputType.number,
-                                textInputAction: TextInputAction.next,
-                              ),
-                            ),
-                            SizedBox(width: fieldGap),
-                            Expanded(
-                              flex: 2,
-                              child: SerlinkTextField(
-                                key: const ValueKey(
-                                  'local-forward-remote-host-field',
-                                ),
-                                controller: _remoteHostController,
-                                decoration: InputDecoration(
-                                  labelText: l10n.forwardingRemoteHostLabel,
-                                ),
-                                textInputAction: TextInputAction.next,
-                              ),
-                            ),
-                          ],
-                        ),
-                        SizedBox(height: fieldGap),
-                        SerlinkTextField(
-                          key: const ValueKey(
-                            'local-forward-remote-port-field',
-                          ),
-                          controller: _remotePortController,
-                          decoration: InputDecoration(
-                            labelText: l10n.forwardingRemotePortLabel,
-                          ),
-                          keyboardType: TextInputType.number,
-                          onSubmitted: (_) => _submitLocal(),
-                        ),
-                        if (_localErrorMessage != null) ...[
-                          const SizedBox(height: 8),
-                          SerlinkAlert.danger(
-                            message: _localErrorMessage!,
-                            compact: true,
-                          ),
-                        ],
-                      ],
-                    ),
+                  : () =>
+                        Navigator.of(context)
+                            .pop(const _ForwardDialogAction.stopLocal()),
+              errorMessage: _localErrorMessage,
+              fields: [
+                SerlinkTextField(
+                  key: const ValueKey('local-forward-local-port-field'),
+                  controller: _localPortController,
+                  decoration: InputDecoration(
+                    labelText: l10n.forwardingLocalPortLabel,
+                  ),
+                  keyboardType: TextInputType.number,
+                  textInputAction: TextInputAction.next,
+                ),
+                _ForwardEndpointFields(
+                  keyPrefix: 'local-forward-remote',
+                  hostLabel: l10n.forwardingRemoteHostLabel,
+                  hostController: _remoteHostController,
+                  portLabel: l10n.forwardingRemotePortLabel,
+                  portController: _remotePortController,
+                  onSubmit: _submitLocal,
+                ),
+              ],
             ),
             SizedBox(height: sectionGap),
             _ForwardSection(
               title: l10n.forwardingRemoteTitle,
-              subtitle: widget.activeRemoteForward == null
+              subtitle: remote == null
                   ? l10n.forwardingRemoteSubtitle
-                  : '${widget.activeRemoteForward!.bindHost}'
-                        ':${widget.activeRemoteForward!.bindPort}'
-                        ' -> ${widget.activeRemoteForward!.localHost}'
-                        ':${widget.activeRemoteForward!.localPort}',
-              actionLabel: widget.activeRemoteForward == null
-                  ? l10n.startAction
-                  : l10n.stopAction,
-              destructive: widget.activeRemoteForward != null,
-              onPressed: widget.activeRemoteForward == null
+                  : '${remote.bindHost}:${remote.bindPort} → ${remote.localHost}:${remote.localPort}',
+              active: remote != null,
+              onPressed: remote == null
                   ? _submitRemote
-                  : () => Navigator.of(
-                      context,
-                    ).pop(const _ForwardDialogAction.stopRemote()),
-              child: widget.activeRemoteForward != null
-                  ? null
-                  : Column(
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              flex: 2,
-                              child: SerlinkTextField(
-                                key: const ValueKey(
-                                  'remote-forward-bind-host-field',
-                                ),
-                                controller: _remoteBindHostController,
-                                decoration: InputDecoration(
-                                  labelText: l10n.forwardingBindHostLabel,
-                                ),
-                                textInputAction: TextInputAction.next,
-                              ),
-                            ),
-                            SizedBox(width: fieldGap),
-                            Expanded(
-                              child: SerlinkTextField(
-                                key: const ValueKey(
-                                  'remote-forward-bind-port-field',
-                                ),
-                                controller: _remoteBindPortController,
-                                decoration: InputDecoration(
-                                  labelText: l10n.forwardingBindPortLabel,
-                                ),
-                                keyboardType: TextInputType.number,
-                                textInputAction: TextInputAction.next,
-                              ),
-                            ),
-                          ],
-                        ),
-                        SizedBox(height: fieldGap),
-                        Row(
-                          children: [
-                            Expanded(
-                              flex: 2,
-                              child: SerlinkTextField(
-                                key: const ValueKey(
-                                  'remote-forward-local-host-field',
-                                ),
-                                controller: _remoteLocalHostController,
-                                decoration: InputDecoration(
-                                  labelText: l10n.forwardingLocalHostLabel,
-                                ),
-                                textInputAction: TextInputAction.next,
-                              ),
-                            ),
-                            SizedBox(width: fieldGap),
-                            Expanded(
-                              child: SerlinkTextField(
-                                key: const ValueKey(
-                                  'remote-forward-local-port-field',
-                                ),
-                                controller: _remoteLocalPortController,
-                                decoration: InputDecoration(
-                                  labelText: l10n.forwardingLocalPortLabel,
-                                ),
-                                keyboardType: TextInputType.number,
-                                onSubmitted: (_) => _submitRemote(),
-                              ),
-                            ),
-                          ],
-                        ),
-                        if (_remoteErrorMessage != null) ...[
-                          const SizedBox(height: 8),
-                          SerlinkAlert.danger(
-                            message: _remoteErrorMessage!,
-                            compact: true,
-                          ),
-                        ],
-                      ],
-                    ),
+                  : () =>
+                        Navigator.of(context)
+                            .pop(const _ForwardDialogAction.stopRemote()),
+              errorMessage: _remoteErrorMessage,
+              fields: [
+                _ForwardEndpointFields(
+                  keyPrefix: 'remote-forward-bind',
+                  hostLabel: l10n.forwardingBindHostLabel,
+                  hostController: _remoteBindHostController,
+                  portLabel: l10n.forwardingBindPortLabel,
+                  portController: _remoteBindPortController,
+                ),
+                _ForwardEndpointFields(
+                  keyPrefix: 'remote-forward-local',
+                  hostLabel: l10n.forwardingLocalHostLabel,
+                  hostController: _remoteLocalHostController,
+                  portLabel: l10n.forwardingLocalPortLabel,
+                  portController: _remoteLocalPortController,
+                  onSubmit: _submitRemote,
+                ),
+              ],
             ),
             SizedBox(height: sectionGap),
             _ForwardSection(
               title: l10n.forwardingSocksTitle,
-              subtitle: widget.activeDynamicForward == null
+              subtitle: dynamic == null
                   ? l10n.forwardingSocksSubtitle
-                  : '${widget.activeDynamicForward!.bindHost}'
-                        ':${widget.activeDynamicForward!.bindPort}',
-              actionLabel: widget.activeDynamicForward == null
-                  ? l10n.startAction
-                  : l10n.stopAction,
-              destructive: widget.activeDynamicForward != null,
-              onPressed: widget.activeDynamicForward == null
+                  : '${dynamic.bindHost}:${dynamic.bindPort}',
+              active: dynamic != null,
+              onPressed: dynamic == null
                   ? _submitDynamic
-                  : () => Navigator.of(
-                      context,
-                    ).pop(const _ForwardDialogAction.stopDynamic()),
-              child: widget.activeDynamicForward != null
-                  ? null
-                  : Row(
-                      children: [
-                        Expanded(
-                          flex: 2,
-                          child: SerlinkTextField(
-                            key: const ValueKey(
-                              'dynamic-forward-bind-host-field',
-                            ),
-                            controller: _dynamicBindHostController,
-                            decoration: InputDecoration(
-                              labelText: l10n.forwardingBindHostLabel,
-                            ),
-                            textInputAction: TextInputAction.next,
-                          ),
-                        ),
-                        SizedBox(width: fieldGap),
-                        Expanded(
-                          child: SerlinkTextField(
-                            key: const ValueKey(
-                              'dynamic-forward-bind-port-field',
-                            ),
-                            controller: _dynamicBindPortController,
-                            decoration: InputDecoration(
-                              labelText: l10n.forwardingBindPortLabel,
-                            ),
-                            keyboardType: TextInputType.number,
-                            onSubmitted: (_) => _submitDynamic(),
-                          ),
-                        ),
-                      ],
-                    ),
+                  : () =>
+                        Navigator.of(context)
+                            .pop(const _ForwardDialogAction.stopDynamic()),
+              errorMessage: _dynamicErrorMessage,
+              fields: [
+                _ForwardEndpointFields(
+                  keyPrefix: 'dynamic-forward-bind',
+                  hostLabel: l10n.forwardingBindHostLabel,
+                  hostController: _dynamicBindHostController,
+                  portLabel: l10n.forwardingBindPortLabel,
+                  portController: _dynamicBindPortController,
+                  onSubmit: _submitDynamic,
+                ),
+              ],
             ),
-            if (_dynamicErrorMessage != null) ...[
-              const SizedBox(height: 8),
-              SerlinkAlert.danger(
-                message: _dynamicErrorMessage!,
-                compact: true,
-              ),
-            ],
           ],
         ),
       ),
@@ -478,40 +342,155 @@ class _ForwardingDialogState extends State<_ForwardingDialog> {
   }
 }
 
-class _ForwardSection extends StatelessWidget {
+class _ForwardEndpointFields extends StatelessWidget {
+  const _ForwardEndpointFields({
+    required this.keyPrefix,
+    required this.hostLabel,
+    required this.hostController,
+    required this.portLabel,
+    required this.portController,
+    this.onSubmit,
+  });
+
+  final String keyPrefix;
+  final String hostLabel;
+  final TextEditingController hostController;
+  final String portLabel;
+  final TextEditingController portController;
+  final VoidCallback? onSubmit;
+
+  @override
+  Widget build(BuildContext context) {
+    final host = SerlinkTextField(
+      key: ValueKey('$keyPrefix-host-field'),
+      controller: hostController,
+      decoration: InputDecoration(labelText: hostLabel),
+      autocorrect: false,
+      enableSuggestions: false,
+      textInputAction: TextInputAction.next,
+    );
+    final port = SerlinkTextField(
+      key: ValueKey('$keyPrefix-port-field'),
+      controller: portController,
+      decoration: InputDecoration(labelText: portLabel),
+      keyboardType: TextInputType.number,
+      textInputAction: onSubmit == null
+          ? TextInputAction.next
+          : TextInputAction.done,
+      onSubmitted: onSubmit == null ? null : (_) => onSubmit!(),
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 400 ||
+            MediaQuery.textScalerOf(context).scale(14) > 17) {
+          return Column(children: [host, const SizedBox(height: 10), port]);
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(flex: 2, child: host),
+            const SizedBox(width: 12),
+            Expanded(child: port),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _ForwardSection extends StatefulWidget {
   const _ForwardSection({
     required this.title,
     required this.subtitle,
-    required this.actionLabel,
-    required this.destructive,
+    required this.active,
     required this.onPressed,
-    this.child,
+    required this.errorMessage,
+    required this.fields,
+    this.startLabel,
   });
 
   final String title;
   final String subtitle;
-  final String actionLabel;
-  final bool destructive;
+  final bool active;
   final VoidCallback onPressed;
-  final Widget? child;
+  final String? errorMessage;
+  final List<Widget> fields;
+  final String? startLabel;
+
+  @override
+  State<_ForwardSection> createState() => _ForwardSectionState();
+}
+
+class _ForwardSectionState extends State<_ForwardSection> {
+  bool _expanded = false;
 
   @override
   Widget build(BuildContext context) {
-    return _DialogSection(
-      title: title,
-      subtitle: subtitle,
-      action: destructive
-          ? SerlinkFilledButton.danger(
-              size: SerlinkButtonSize.md,
-              onPressed: onPressed,
-              child: Text(actionLabel),
-            )
-          : SerlinkOutlinedButton(
-              size: SerlinkButtonSize.md,
-              onPressed: onPressed,
-              child: Text(actionLabel),
+    final l10n = context.l10n;
+    if (widget.active) {
+      return _DialogSection(
+        title: widget.title,
+        subtitle: widget.subtitle,
+        action: SerlinkFilledButton.danger(
+          size: SerlinkButtonSize.md,
+          onPressed: widget.onPressed,
+          child: Text(l10n.stopAction),
+        ),
+        children: const [],
+      );
+    }
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: context.tokens.surfaceBase,
+        borderRadius: SerlinkRadii.dialog,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            expanded: _expanded,
+            child: SerlinkListTile(
+              title: Text(widget.title),
+              trailing: AnimatedRotation(
+                turns: _expanded ? 0.5 : 0,
+                duration: SerlinkDisclosureBody.durationOf(context),
+                child: const Icon(Icons.keyboard_arrow_down, size: 20),
+              ),
+              contentPadding: const EdgeInsets.all(14),
+              onTap: () => setState(() => _expanded = !_expanded),
             ),
-      children: [?child],
+          ),
+          SerlinkDisclosureBody(
+            expanded: _expanded,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (widget.subtitle.isNotEmpty) Text(widget.subtitle),
+                  for (final field in widget.fields) ...[
+                    const SizedBox(height: 10),
+                    field,
+                  ],
+                  if (widget.errorMessage case final error?) ...[
+                    const SizedBox(height: 8),
+                    SerlinkAlert.danger(message: error, compact: true),
+                  ],
+                  const SizedBox(height: 12),
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: SerlinkFilledButton(
+                      size: SerlinkButtonSize.md,
+                      onPressed: widget.onPressed,
+                      child: Text(widget.startLabel ?? l10n.startAction),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

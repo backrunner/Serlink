@@ -104,14 +104,10 @@ class _RecoveryKeyDialogState extends State<_RecoveryKeyDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final t = context.tokens;
     final compactActions = MediaQuery.sizeOf(context).width < 420;
 
     return SerlinkDialog(
       maxWidth: _adaptiveDialogWidth(context, _dialogWidthMedium),
-      titlePadding: const EdgeInsets.fromLTRB(24, 22, 24, 0),
-      contentPadding: const EdgeInsets.fromLTRB(24, 18, 24, 0),
-      actionsPadding: const EdgeInsets.fromLTRB(24, 18, 24, 24),
       title: Row(
         children: [
           Container(
@@ -140,25 +136,20 @@ class _RecoveryKeyDialogState extends State<_RecoveryKeyDialog> {
       ),
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 560),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              l10n.vaultRecoveryKeySaveInstruction,
-              style: Theme.of(
-                context,
-              ).textTheme.bodyMedium?.copyWith(color: t.textSecondary),
-            ),
-            const SizedBox(height: 14),
-            SerlinkAlert.warning(
-              key: const ValueKey('recovery-key-warning'),
-              title: l10n.vaultRecoveryKeyWarningTitle,
-              message: l10n.vaultRecoveryKeyWarningBody,
-            ),
-            const SizedBox(height: 14),
-            _RecoveryKeyValueBox(recoveryKey: widget.recoveryKey),
-          ],
+        child: SerlinkScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SerlinkAlert.warning(
+                key: const ValueKey('recovery-key-warning'),
+                title: l10n.vaultRecoveryKeyWarningTitle,
+                message: l10n.vaultRecoveryKeyWarningBody,
+              ),
+              const SizedBox(height: 14),
+              _RecoveryKeyValueBox(recoveryKey: widget.recoveryKey),
+            ],
+          ),
         ),
       ),
       actions: [
@@ -216,10 +207,8 @@ class _RecoveryKeyValueBox extends StatelessWidget {
         child: SelectableText(
           recoveryKey,
           key: const ValueKey('recovery-key-value'),
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-            fontFamily: 'monospace',
-            height: 1.35,
-          ),
+          style: Theme.of(context).textTheme.bodyMedium
+              ?.copyWith(fontFamily: 'monospace', height: 1.35),
         ),
       ),
     );
@@ -287,24 +276,20 @@ class _RecoveryCodeDialogState extends ConsumerState<_RecoveryCodeDialog> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  _resetMode
-                      ? l10n.vaultResetSubtitle
-                      : l10n.vaultRecoveryCodeSubtitle,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: t.textSecondary,
-                    height: 1.4,
+                if (_resetMode) ...[
+                  Text(
+                    l10n.vaultResetSubtitle,
+                    style: Theme.of(context).textTheme.bodyMedium
+                        ?.copyWith(color: t.textSecondary, height: 1.4),
                   ),
-                ),
-                const SizedBox(height: 16),
-                if (_resetMode)
+                  const SizedBox(height: 16),
                   _VaultResetConfirmationSection(
                     controller: _resetConfirmationController,
                     onChanged: (_) => setState(() {
                       _errorMessage = null;
                     }),
-                  )
-                else
+                  ),
+                ] else
                   SerlinkTextField(
                     key: const ValueKey('vault-recovery-code-field'),
                     controller: _recoveryCodeController,
@@ -313,9 +298,8 @@ class _RecoveryCodeDialogState extends ConsumerState<_RecoveryCodeDialog> {
                     enableSuggestions: false,
                     keyboardType: TextInputType.visiblePassword,
                     textInputAction: TextInputAction.done,
-                    style: Theme.of(
-                      context,
-                    ).textTheme.bodyMedium?.copyWith(fontFamily: 'monospace'),
+                    style: Theme.of(context).textTheme.bodyMedium
+                        ?.copyWith(fontFamily: 'monospace'),
                     decoration: InputDecoration(
                       labelText: l10n.vaultRecoveryCodeLabel,
                       helperText: l10n.vaultRecoveryCodeHelper,
@@ -457,10 +441,8 @@ class _VaultResetConfirmationSection extends StatelessWidget {
           controller: controller,
           autofocus: true,
           textInputAction: TextInputAction.done,
-          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-            fontFamily: 'monospace',
-            fontWeight: FontWeight.w700,
-          ),
+          style: Theme.of(context).textTheme.bodyMedium
+              ?.copyWith(fontFamily: 'monospace', fontWeight: FontWeight.w700),
           decoration: InputDecoration(
             labelText: l10n.vaultResetTypePhraseLabel(
               _vaultResetConfirmationPhrase,
@@ -522,10 +504,8 @@ class _VaultResetWarningLine extends StatelessWidget {
         Expanded(
           child: Text(
             text,
-            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: t.textSecondary,
-              height: 1.4,
-            ),
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: t.textSecondary, height: 1.4),
           ),
         ),
       ],

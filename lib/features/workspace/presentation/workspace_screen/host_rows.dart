@@ -185,30 +185,49 @@ class _HostRow extends StatelessWidget {
           icon: Icons.copy_rounded,
           onPressed: onDuplicate,
         ),
-        SerlinkMenuAction(
-          label: l10n.hostGroupAddToMenu,
-          icon: Icons.drive_file_move_outlined,
-          children: [
-            _newHostGroupAction(context, hostId: host.id),
-            for (final group in groupNames)
+        if (groupNames.length > _inlineGroupLimit)
+          SerlinkMenuAction(
+            label: l10n.hostGroupAddToMenu,
+            icon: Icons.drive_file_move_outlined,
+            onPressed: () async {
+              final selected = await _pickHostGroup(
+                context,
+                groupNames,
+                host.groupId ?? '',
+              );
+              if (!context.mounted || selected == null) return;
+              if (selected == _kNewGroupSentinel) {
+                await _createHostGroup(context, hostId: host.id);
+              } else if (selected != (host.groupId ?? '')) {
+                onMoveToGroup(selected.isEmpty ? null : selected);
+              }
+            },
+          )
+        else
+          SerlinkMenuAction(
+            label: l10n.hostGroupAddToMenu,
+            icon: Icons.drive_file_move_outlined,
+            children: [
+              _newHostGroupAction(context, hostId: host.id),
+              for (final group in groupNames)
+                SerlinkMenuAction(
+                  label: group,
+                  icon: Icons.folder_outlined,
+                  checked: host.groupId == group,
+                  onPressed: host.groupId == group
+                      ? null
+                      : () => onMoveToGroup(group),
+                ),
               SerlinkMenuAction(
-                label: group,
-                icon: Icons.folder_outlined,
-                checked: host.groupId == group,
-                onPressed: host.groupId == group
+                label: l10n.hostsUngroupedGroup,
+                icon: Icons.folder_off_outlined,
+                checked: host.groupId == null,
+                onPressed: host.groupId == null
                     ? null
-                    : () => onMoveToGroup(group),
+                    : () => onMoveToGroup(null),
               ),
-            SerlinkMenuAction(
-              label: l10n.hostsUngroupedGroup,
-              icon: Icons.folder_off_outlined,
-              checked: host.groupId == null,
-              onPressed: host.groupId == null
-                  ? null
-                  : () => onMoveToGroup(null),
-            ),
-          ],
-        ),
+            ],
+          ),
         SerlinkMenuAction(
           label: l10n.hostDeleteMenu,
           icon: Icons.delete_outline,

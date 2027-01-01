@@ -292,7 +292,7 @@ abstract class AppLocalizations {
   /// No description provided for @sessionsEmptyBody.
   ///
   /// In en, this message translates to:
-  /// **'Open a host from Hosts to create a terminal or SFTP tab.'**
+  /// **'Choose a host for Terminal or SFTP.'**
   String get sessionsEmptyBody;
 
   /// No description provided for @snippetsTitle.
@@ -324,6 +324,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Add snippet'**
   String get snippetsAddTooltip;
+
+  /// No description provided for @snippetActionsTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Snippet actions'**
+  String get snippetActionsTooltip;
 
   /// No description provided for @snippetsEmptyTitle.
   ///
@@ -390,6 +396,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Clear'**
   String get transfersClearAction;
+
+  /// No description provided for @transfersClearFilteredHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear the filter to remove all transfers.'**
+  String get transfersClearFilteredHint;
 
   /// No description provided for @settingsTitle.
   ///
@@ -534,30 +546,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Waiting for iCloud sync. Please wait.'**
   String get settingsVaultWaitingICloud;
-
-  /// No description provided for @settingsVaultNotCreatedPill.
-  ///
-  /// In en, this message translates to:
-  /// **'Vault not created'**
-  String get settingsVaultNotCreatedPill;
-
-  /// No description provided for @settingsVaultLockedPill.
-  ///
-  /// In en, this message translates to:
-  /// **'Vault locked'**
-  String get settingsVaultLockedPill;
-
-  /// No description provided for @settingsVaultUnlockedPill.
-  ///
-  /// In en, this message translates to:
-  /// **'Vault unlocked'**
-  String get settingsVaultUnlockedPill;
-
-  /// No description provided for @settingsVaultLoadingPill.
-  ///
-  /// In en, this message translates to:
-  /// **'Vault loading'**
-  String get settingsVaultLoadingPill;
 
   /// No description provided for @settingsVaultNotCreated.
   ///
@@ -1044,12 +1032,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Backups, OpenSSH files, certificates, known_hosts, and metadata.'**
   String get settingsImportExportSubtitle;
-
-  /// No description provided for @settingsImportExportSubtitleMobile.
-  ///
-  /// In en, this message translates to:
-  /// **'Backups and SSH data'**
-  String get settingsImportExportSubtitleMobile;
 
   /// No description provided for @settingsOpenAction.
   ///
@@ -1990,7 +1972,7 @@ abstract class AppLocalizations {
   /// No description provided for @securityAgentAccessWarning.
   ///
   /// In en, this message translates to:
-  /// **'Until Serlink quits or you revoke access, the agent can open new sessions on this host, run commands, read terminal output, list remote files and download files.'**
+  /// **'The agent can open new sessions on this host, run commands, read terminal output, list remote files and download them.'**
   String get securityAgentAccessWarning;
 
   /// No description provided for @securityAgentCommandTitle.
@@ -2088,12 +2070,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Same as hostname'**
   String get hostDisplayNameHostnameHint;
-
-  /// No description provided for @hostDisplayNameHostnameHelper.
-  ///
-  /// In en, this message translates to:
-  /// **'Leave blank to use the hostname.'**
-  String get hostDisplayNameHostnameHelper;
 
   /// No description provided for @hostHostnameLabel.
   ///
@@ -2317,23 +2293,11 @@ abstract class AppLocalizations {
   /// **'Connection options'**
   String get hostAdvancedConnectionTitle;
 
-  /// No description provided for @hostPortForwardingLocalHint.
+  /// No description provided for @hostPortForwardingHint.
   ///
   /// In en, this message translates to:
-  /// **'Start these local forwards with every SSH session.'**
-  String get hostPortForwardingLocalHint;
-
-  /// No description provided for @hostPortForwardingRemoteHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Start these remote forwards with every SSH session.'**
-  String get hostPortForwardingRemoteHint;
-
-  /// No description provided for @hostPortForwardingDynamicHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Start these SOCKS proxies with every SSH session.'**
-  String get hostPortForwardingDynamicHint;
+  /// **'Rules start with each SSH session.'**
+  String get hostPortForwardingHint;
 
   /// No description provided for @hostTimeoutLabel.
   ///
@@ -2617,6 +2581,30 @@ abstract class AppLocalizations {
   /// **'Credentials'**
   String get hostCredentialsHeading;
 
+  /// No description provided for @hostHostnameRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a hostname.'**
+  String get hostHostnameRequired;
+
+  /// No description provided for @hostUsernameRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a username.'**
+  String get hostUsernameRequired;
+
+  /// No description provided for @hostPasswordRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a password.'**
+  String get hostPasswordRequired;
+
+  /// No description provided for @hostCredentialOrder.
+  ///
+  /// In en, this message translates to:
+  /// **'Authentication order'**
+  String get hostCredentialOrder;
+
   /// No description provided for @hostEditCredentialTooltip.
   ///
   /// In en, this message translates to:
@@ -2680,7 +2668,7 @@ abstract class AppLocalizations {
   /// No description provided for @hostPortNumberError.
   ///
   /// In en, this message translates to:
-  /// **'Port must be a number.'**
+  /// **'Enter a port from 1 to 65535.'**
   String get hostPortNumberError;
 
   /// No description provided for @hostSaveFailed.
@@ -3025,23 +3013,11 @@ abstract class AppLocalizations {
   /// **'This device will be registered on first sync.'**
   String get syncDevicesWillRegister;
 
-  /// No description provided for @syncDeviceSingleSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'{name} registered for encrypted sync.'**
-  String syncDeviceSingleSubtitle(String name);
-
   /// No description provided for @syncDevicesRegisteredSubtitle.
   ///
   /// In en, this message translates to:
   /// **'{count, plural, =1{1 device registered.} other{{count} devices registered.}}'**
   String syncDevicesRegisteredSubtitle(num count);
-
-  /// No description provided for @syncDevicesMultipleSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'{count} devices registered. Last writer: {name}.'**
-  String syncDevicesMultipleSubtitle(num count, String name);
 
   /// No description provided for @syncDeviceThisDevice.
   ///
@@ -3426,6 +3402,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Select all'**
   String get selectAllAction;
+
+  /// No description provided for @selectMatchesAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Select matches'**
+  String get selectMatchesAction;
+
+  /// No description provided for @clearMatchesAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear matches'**
+  String get clearMatchesAction;
 
   /// No description provided for @restartAction.
   ///
@@ -3889,6 +3877,12 @@ abstract class AppLocalizations {
   /// **'Scrollback'**
   String get terminalScrollbackLabel;
 
+  /// No description provided for @terminalScrollbackCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} lines'**
+  String terminalScrollbackCount(int count);
+
   /// No description provided for @terminalSaveForHostAction.
   ///
   /// In en, this message translates to:
@@ -3934,7 +3928,7 @@ abstract class AppLocalizations {
   /// No description provided for @terminalCustomFamilyHelper.
   ///
   /// In en, this message translates to:
-  /// **'Type an installed font family, then apply. Nerd Font icons use the built-in font with ordinary fonts.'**
+  /// **'Missing icons use the built-in font.'**
   String get terminalCustomFamilyHelper;
 
   /// No description provided for @terminalCustomFamilyHint.
@@ -4255,12 +4249,6 @@ abstract class AppLocalizations {
   /// **'Use a strong passphrase for hosts and keys.'**
   String get vaultCreateSubtitle;
 
-  /// No description provided for @vaultUnlockSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Enter your passphrase to decrypt your workspace.'**
-  String get vaultUnlockSubtitle;
-
   /// No description provided for @vaultNewPassphraseLabel.
   ///
   /// In en, this message translates to:
@@ -4417,12 +4405,6 @@ abstract class AppLocalizations {
   /// **'Recovery Key'**
   String get vaultRecoveryKeyTitle;
 
-  /// No description provided for @vaultRecoveryKeySaveInstruction.
-  ///
-  /// In en, this message translates to:
-  /// **'Save this key before continuing.'**
-  String get vaultRecoveryKeySaveInstruction;
-
   /// No description provided for @vaultRecoveryKeyWarningTitle.
   ///
   /// In en, this message translates to:
@@ -4548,12 +4530,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Reset only if you cannot unlock this vault with your passphrase or recovery code.'**
   String get vaultResetSubtitle;
-
-  /// No description provided for @vaultRecoveryCodeSubtitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Enter your recovery code to unlock this vault.'**
-  String get vaultRecoveryCodeSubtitle;
 
   /// No description provided for @vaultRecoveryCodeLabel.
   ///
@@ -4735,6 +4711,18 @@ abstract class AppLocalizations {
   /// **'Review sync conflicts'**
   String get syncConflictReviewDialogTitle;
 
+  /// No description provided for @syncConflictMergeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply selected changes?'**
+  String get syncConflictMergeTitle;
+
+  /// No description provided for @syncConflictMergeBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The selected values will replace conflicting fields on this device and the remote server.'**
+  String get syncConflictMergeBody;
+
   /// No description provided for @syncConflictApplying.
   ///
   /// In en, this message translates to:
@@ -4762,7 +4750,7 @@ abstract class AppLocalizations {
   /// No description provided for @syncConflictUnsupportedBody.
   ///
   /// In en, this message translates to:
-  /// **'This record type currently requires whole-record resolution. Use the existing local or remote action for this conflict.'**
+  /// **'Choose one version for all conflicting records.'**
   String get syncConflictUnsupportedBody;
 
   /// No description provided for @syncConflictFieldCount.
@@ -4776,6 +4764,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Go to parent folder'**
   String get sftpParentFolderTooltip;
+
+  /// No description provided for @sftpEntryActionsTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'File actions'**
+  String get sftpEntryActionsTooltip;
 
   /// No description provided for @sftpSearchPlaceholder.
   ///
@@ -5274,6 +5268,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Remote machine'**
   String get transferRemoteMachineFallback;
+
+  /// No description provided for @transferLocalPathLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Local path'**
+  String get transferLocalPathLabel;
+
+  /// No description provided for @transferRemotePathLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Remote path'**
+  String get transferRemotePathLabel;
 
   /// No description provided for @transferFolderKind.
   ///
@@ -5785,6 +5791,12 @@ abstract class AppLocalizations {
   /// **'Cancel'**
   String get cancelAction;
 
+  /// No description provided for @viewDetailsAction.
+  ///
+  /// In en, this message translates to:
+  /// **'View details'**
+  String get viewDetailsAction;
+
   /// No description provided for @selectAction.
   ///
   /// In en, this message translates to:
@@ -5904,6 +5916,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Strict host privacy'**
   String get settingsMcpStrictPrivacy;
+
+  /// No description provided for @settingsMcpPrivacyStrictSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Agents discover only display names and IDs.'**
+  String get settingsMcpPrivacyStrictSummary;
+
+  /// No description provided for @settingsMcpPrivacyFullSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Authorized agents can see host addresses and connection settings.'**
+  String get settingsMcpPrivacyFullSummary;
 
   /// No description provided for @settingsMcpStrictPrivacyDescription.
   ///
@@ -6040,7 +6064,7 @@ abstract class AppLocalizations {
   /// No description provided for @securityAgentSharingWarning.
   ///
   /// In en, this message translates to:
-  /// **'The agent may send shared data to its AI provider under its own settings and policies. Terminal output and files may contain secrets or personal data. Allow only an agent you trust. You can revoke this permission in Settings > Agent access; it expires when Serlink quits.'**
+  /// **'Only allow trusted agents. They may send data to their AI provider. Files and terminal output can contain secrets or personal data.'**
   String get securityAgentSharingWarning;
 
   /// No description provided for @securityAgentAttachBody.
@@ -6054,6 +6078,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This allows reading the existing terminal buffer and future output, running commands, listing remote files and downloading files on this connection. Closing agent access leaves your connection open.'**
   String get securityAgentAttachWarning;
+
+  /// No description provided for @securityAgentTemporaryAccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Access expires when Serlink quits. Revoke sooner in Settings → Agent access.'**
+  String get securityAgentTemporaryAccess;
 
   /// No description provided for @securityAgentSessionIdLabel.
   ///
@@ -6580,13 +6610,13 @@ abstract class AppLocalizations {
   /// No description provided for @securityAgentClientAccessScope.
   ///
   /// In en, this message translates to:
-  /// **'This grants access to discover hosts under the current privacy setting, open terminal and SFTP sessions, and control existing connections, including their terminal history, on all hosts. Command and SFTP operations follow your approval settings.'**
+  /// **'Allow host discovery under your privacy settings, new terminal and SFTP sessions, and control of existing connections and their terminal history on all hosts. Command and SFTP approval settings still apply.'**
   String get securityAgentClientAccessScope;
 
   /// No description provided for @securityAgentClientAccessRemember.
   ///
   /// In en, this message translates to:
-  /// **'Access is remembered across app restarts for clients using this name on this device. Revoke it anytime in Settings → Agent access.'**
+  /// **'Applies to clients with this name on this device across app restarts. Revoke in Settings → Agent access.'**
   String get securityAgentClientAccessRemember;
 
   /// No description provided for @securityAgentRememberAction.
@@ -6748,7 +6778,7 @@ abstract class AppLocalizations {
   /// No description provided for @watchTestHint.
   ///
   /// In en, this message translates to:
-  /// **'Enable notifications on the paired iPhone, lock its screen and send a test. You can test once a minute.'**
+  /// **'Lock your iPhone to test alerts. One test per minute.'**
   String get watchTestHint;
 
   /// No description provided for @watchTestSubmitted.
@@ -6784,13 +6814,13 @@ abstract class AppLocalizations {
   /// No description provided for @watchPairSteps.
   ///
   /// In en, this message translates to:
-  /// **'On your Mac, open Settings, choose AI Watch, and show the pairing code. Scan only a code from your own Mac.'**
+  /// **'On your Mac, open Settings, then AI Watch. Scan only your own Mac’s code.'**
   String get watchPairSteps;
 
   /// No description provided for @watchPairExplain.
   ///
   /// In en, this message translates to:
-  /// **'Your Mac runs the work. Your iPhone signs each request. SSH credentials stay on the Mac.'**
+  /// **'iPhone signs requests. Your Mac runs them and keeps your SSH credentials.'**
   String get watchPairExplain;
 
   /// No description provided for @watchMacLocked.
@@ -6832,7 +6862,7 @@ abstract class AppLocalizations {
   /// No description provided for @watchRelayAlertsOff.
   ///
   /// In en, this message translates to:
-  /// **'Open Approvals on iPhone to check for requests. Lock screen alerts require the same iCloud account on both devices.'**
+  /// **'Check Approvals on iPhone. Alerts require the same iCloud account.'**
   String get watchRelayAlertsOff;
 
   /// No description provided for @watchOfficial.
@@ -6844,7 +6874,7 @@ abstract class AppLocalizations {
   /// No description provided for @watchOfficialHint.
   ///
   /// In en, this message translates to:
-  /// **'Connect to a live terminal without a relay key. Messages are end-to-end encrypted. The relay can see IP addresses and connection times.'**
+  /// **'Live terminal, no key needed. Messages are end-to-end encrypted. The relay sees IP addresses and connection times.'**
   String get watchOfficialHint;
 
   /// No description provided for @watchOfficialError.
@@ -6928,7 +6958,7 @@ abstract class AppLocalizations {
   /// No description provided for @watchRelayAlertHint.
   ///
   /// In en, this message translates to:
-  /// **'Both devices need the same iCloud account. The Mac sends only a random signal to iCloud when a review is needed. Enable notifications on iPhone after pairing.'**
+  /// **'Use the same iCloud account and enable iPhone notifications after pairing. iCloud receives only a random signal.'**
   String get watchRelayAlertHint;
 
   /// No description provided for @watchRelayForeground.
@@ -7102,7 +7132,7 @@ abstract class AppLocalizations {
   /// No description provided for @watchAlertsOn.
   ///
   /// In en, this message translates to:
-  /// **'Notification permission and iCloud subscription are active.'**
+  /// **'iCloud alerts are on.'**
   String get watchAlertsOn;
 
   /// No description provided for @watchAlertBody.
@@ -7114,7 +7144,7 @@ abstract class AppLocalizations {
   /// No description provided for @watchAlertHint.
   ///
   /// In en, this message translates to:
-  /// **'Notifications hide hosts and commands. If an alert is missed, open the bell on Hosts to check your Mac. Expired requests can’t be approved.'**
+  /// **'Alerts hide hosts and commands. Check the bell on Hosts before requests expire.'**
   String get watchAlertHint;
 
   /// No description provided for @watchReady.
@@ -7972,7 +8002,7 @@ abstract class AppLocalizations {
   /// No description provided for @watchSetupHint.
   ///
   /// In en, this message translates to:
-  /// **'To send tasks from iPhone, choose On demand or Scheduled checks and turn on Codex in the next step.'**
+  /// **'For iPhone tasks, choose On demand or Scheduled checks, then enable Codex.'**
   String get watchSetupHint;
 
   /// No description provided for @watchTasksOff.

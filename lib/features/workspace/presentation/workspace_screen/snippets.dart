@@ -7,7 +7,9 @@ class _SnippetsSurface extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final vaultSession = ref.watch(vaultSessionControllerProvider);
-    final searchQuery = ref.watch(_workspaceSearchQueryProvider);
+    final searchQuery = ref.watch(
+      _workspaceSearchQueryProvider(WorkspaceArea.snippets),
+    );
     final mobile = ref.watch(
       platformCapabilitiesProvider.select(
         (capabilities) => capabilities.prefersMobileWorkspaceShell,
@@ -28,10 +30,7 @@ class _SnippetsSurface extends ConsumerWidget {
       ),
       data: (session) {
         if (session.vaultState != VaultState.unlocked) {
-          return _PlaceholderSurface(
-            title: l10n.snippetsTitle,
-            body: l10n.snippetsLockedBody,
-          );
+          return _VaultAccessSurface(session: session);
         }
         final snippets = ref.watch(snippetsProvider(session.unlockGeneration));
         return snippets.when(
@@ -123,9 +122,7 @@ class _SnippetsHeader extends ConsumerWidget {
     return _WorkspaceListHeader(
       title: l10n.snippetsTitle,
       count: count,
-      beforeAction: _WorkspaceHeaderSearch(
-        placeholder: l10n.searchSnippetsPlaceholder,
-      ),
+      beforeAction: const _WorkspaceHeaderSearch(area: WorkspaceArea.snippets),
       action: SerlinkTooltip(
         message: l10n.snippetsAddTooltip,
         child: SerlinkIconButton(
@@ -156,35 +153,67 @@ class _WorkspaceListHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    return SurfaceToolbar(
-      height: SerlinkSizes.pageHeaderHeight,
-      child: Row(
-        children: [
-          Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.titleMedium
-                ?.copyWith(fontWeight: FontWeight.w600, color: t.textPrimary),
-          ),
-          const SizedBox(width: 8),
-          _CountBadge(count: count),
-          if (status != null) ...[const SizedBox(width: 8), status!],
-          if (beforeAction != null)
-            Expanded(
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: beforeAction!,
+    final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Keep the search field in the same row while filtering changes the
+        // counts and the active-transfer status appears or disappears.
+        final stacked =
+            beforeAction != null && constraints.maxWidth < 200 + 255 * scale;
+        final toolbar = SurfaceToolbar(
+          height: math.max(SerlinkSizes.pageHeaderHeight, 30 * scale),
+          child: Row(
+            children: [
+              Expanded(
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: t.textPrimary,
+                            ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    _CountBadge(count: count),
+                    if (status != null) ...[const SizedBox(width: 8), status!],
+                  ],
                 ),
               ),
-            )
-          else
-            const Spacer(),
-          ?action,
-        ],
-      ),
+              if (!stacked && beforeAction != null) ...[
+                const SizedBox(width: 8),
+                SizedBox(
+                  width: (constraints.maxWidth - 340 * scale)
+                      .clamp(150, 300)
+                      .toDouble(),
+                  child: beforeAction!,
+                ),
+                const SizedBox(width: 8),
+              ],
+              ?action,
+            ],
+          ),
+        );
+        if (!stacked) return toolbar;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            toolbar,
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: SerlinkSpacing.md,
+              ),
+              child: beforeAction!,
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -259,100 +288,73 @@ class _SnippetRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = context.tokens;
-    if (!ref.watch(platformCapabilitiesProvider).prefersMobileWorkspaceShell) {
-      return ListRow(
-        onTap: onEdit,
-        child: Row(
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    snippet.name,
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: t.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  ShellCodePreview(code: snippet.command),
-                  if (snippet.tags.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        for (final tag in snippet.tags) SerlinkTag(label: tag),
-                      ],
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(width: 12),
-            _SnippetRowActions(
-              snippet: snippet,
-              onInsert: onInsert,
-              onRun: onRun,
-              onEdit: onEdit,
-              onDelete: onDelete,
-            ),
-          ],
-        ),
-      );
-    }
-
-    return ListRow(
-      onTap: onEdit,
-      padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
+    final mobile = ref
+        .watch(platformCapabilitiesProvider)
+        .prefersMobileWorkspaceShell;
+    final title = SerlinkTooltip(
+      message: snippet.name,
+      child: Text(
+        snippet.name,
+        maxLines: mobile ? 2 : 1,
+        overflow: TextOverflow.ellipsis,
+        style: Theme.of(context).textTheme.titleSmall
+            ?.copyWith(fontWeight: FontWeight.w700, color: t.textPrimary),
+      ),
+    );
+    final actions = _SnippetRowActions(
+      snippet: snippet,
+      mobile: mobile,
+      onInsert: onInsert,
+      onRun: onRun,
+      onEdit: onEdit,
+      onDelete: onDelete,
+    );
+    final tags = context.l10n.joinMetadata(snippet.tags.toList()..sort());
+    final details = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (mobile)
           Row(
             children: [
-              Icon(Icons.code_outlined, size: 18, color: t.textSecondary),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  snippet.name,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: t.textPrimary,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              _SnippetRowActions(
-                snippet: snippet,
-                onInsert: onInsert,
-                onRun: onRun,
-                onEdit: onEdit,
-                onDelete: onDelete,
-              ),
+              Expanded(child: title),
+              const SizedBox(width: 4),
+              actions,
             ],
-          ),
+          )
+        else
+          title,
+        const SizedBox(height: 6),
+        ShellCodePreview(code: snippet.command),
+        if (tags.isNotEmpty) ...[
           const SizedBox(height: 6),
-          Padding(
-            padding: const EdgeInsets.only(left: 28),
-            child: ShellCodePreview(code: snippet.command),
-          ),
-          if (snippet.tags.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Padding(
-              padding: const EdgeInsets.only(left: 28),
-              child: Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (final tag in snippet.tags) SerlinkTag(label: tag),
-                ],
-              ),
+          SerlinkTooltip(
+            message: tags,
+            child: Text(
+              tags,
+              key: ValueKey('snippet-tags-${snippet.id.value}'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: t.textMuted),
             ),
-          ],
+          ),
         ],
-      ),
+      ],
+    );
+    return ListRow(
+      onTap: onEdit,
+      padding: mobile
+          ? const EdgeInsets.fromLTRB(14, 6, 12, 12)
+          : const EdgeInsets.all(SerlinkSpacing.lg),
+      child: mobile
+          ? details
+          : Row(
+              children: [
+                Expanded(child: details),
+                const SizedBox(width: 12),
+                actions,
+              ],
+            ),
     );
   }
 }
@@ -360,6 +362,7 @@ class _SnippetRow extends ConsumerWidget {
 class _SnippetRowActions extends StatelessWidget {
   const _SnippetRowActions({
     required this.snippet,
+    required this.mobile,
     required this.onInsert,
     required this.onRun,
     required this.onEdit,
@@ -367,6 +370,7 @@ class _SnippetRowActions extends StatelessWidget {
   });
 
   final CommandSnippet snippet;
+  final bool mobile;
   final VoidCallback onInsert;
   final VoidCallback onRun;
   final VoidCallback onEdit;
@@ -374,41 +378,60 @@ class _SnippetRowActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final size = mobile
+        ? const BoxConstraints.tightFor(width: 44, height: 44)
+        : null;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        SerlinkTooltip(
-          message: context.l10n.snippetInsertTooltip,
-          child: SerlinkIconButton(
-            key: ValueKey('snippet-insert-${snippet.id.value}'),
-            onPressed: onInsert,
-            icon: const Icon(Icons.input_outlined),
-          ),
+        SerlinkIconButton(
+          key: ValueKey('snippet-insert-${snippet.id.value}'),
+          tooltip: l10n.snippetInsertTooltip,
+          constraints: size,
+          onPressed: onInsert,
+          icon: const Icon(Icons.input_outlined),
         ),
-        SerlinkTooltip(
-          message: context.l10n.snippetRunTooltip,
-          child: SerlinkIconButton(
-            key: ValueKey('snippet-run-${snippet.id.value}'),
-            onPressed: onRun,
-            icon: const Icon(Icons.play_arrow_outlined),
-          ),
+        SerlinkIconButton(
+          key: ValueKey('snippet-run-${snippet.id.value}'),
+          tooltip: l10n.snippetRunTooltip,
+          constraints: size,
+          onPressed: onRun,
+          icon: const Icon(Icons.play_arrow_outlined),
         ),
-        SerlinkTooltip(
-          message: context.l10n.snippetEditTooltip,
-          child: SerlinkIconButton(
+        if (mobile)
+          SerlinkMenuButton(
+            key: ValueKey('snippet-actions-${snippet.id.value}'),
+            tooltip: l10n.snippetActionsTooltip,
+            icon: const Icon(Icons.more_horiz),
+            constraints: size,
+            actions: [
+              SerlinkMenuAction(
+                label: l10n.snippetEditTooltip,
+                icon: Icons.edit_outlined,
+                onPressed: onEdit,
+              ),
+              SerlinkMenuAction(
+                label: l10n.snippetDeleteTooltip,
+                icon: Icons.delete_outline,
+                onPressed: onDelete,
+              ),
+            ],
+          )
+        else ...[
+          SerlinkIconButton(
             key: ValueKey('snippet-edit-${snippet.id.value}'),
+            tooltip: l10n.snippetEditTooltip,
             onPressed: onEdit,
             icon: const Icon(Icons.edit_outlined),
           ),
-        ),
-        SerlinkTooltip(
-          message: context.l10n.snippetDeleteTooltip,
-          child: SerlinkIconButton(
+          SerlinkIconButton(
             key: ValueKey('snippet-delete-${snippet.id.value}'),
+            tooltip: l10n.snippetDeleteTooltip,
             onPressed: onDelete,
             icon: const Icon(Icons.delete_outline),
           ),
-        ),
+        ],
       ],
     );
   }
@@ -461,6 +484,9 @@ class _TerminalSnippetPickerDialog extends ConsumerWidget {
             const SizedBox(width: 8),
             SerlinkIconButton(
               key: const ValueKey('terminal-snippet-add-button'),
+              constraints: context.usesTouchControls
+                  ? const BoxConstraints.tightFor(width: 44, height: 44)
+                  : null,
               tooltip: l10n.snippetsAddTooltip,
               onPressed: () => _showSnippetDialog(context),
               icon: const Icon(Icons.add),
@@ -496,17 +522,14 @@ class _TerminalSnippetPickerDialog extends ConsumerWidget {
                         ),
                       );
                     }
-                    return SerlinkScrollFade(
-                      child: ListView.separated(
-                        shrinkWrap: true,
-                        itemCount: items.length,
-                        separatorBuilder: (context, index) =>
-                            const SizedBox(height: 8),
-                        itemBuilder: (context, index) {
-                          final snippet = items[index];
-                          return _TerminalSnippetPickerRow(snippet: snippet);
-                        },
-                      ),
+                    return _SearchableOptions<CommandSnippet>(
+                      keyPrefix: 'terminal-snippet',
+                      hint: l10n.searchSnippetsPlaceholder,
+                      items: items,
+                      filter: filterCommandSnippets,
+                      spacing: 8,
+                      itemBuilder: (snippet) =>
+                          _TerminalSnippetPickerRow(snippet: snippet),
                     );
                   },
                 ),
@@ -530,6 +553,9 @@ class _TerminalSnippetPickerRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final t = context.tokens;
+    final size = context.usesTouchControls
+        ? const BoxConstraints.tightFor(width: 44, height: 44)
+        : null;
     return ListRow(
       child: Row(
         children: [
@@ -548,7 +574,7 @@ class _TerminalSnippetPickerRow extends ConsumerWidget {
                 ),
                 const SizedBox(height: 5),
                 Text(
-                  _singleLineCommand(snippet.command),
+                  snippet.command,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
@@ -561,21 +587,19 @@ class _TerminalSnippetPickerRow extends ConsumerWidget {
             ),
           ),
           const SizedBox(width: 8),
-          SerlinkTooltip(
-            message: context.l10n.snippetInsertTooltip,
-            child: SerlinkIconButton(
-              key: ValueKey('terminal-snippet-insert-${snippet.id.value}'),
-              onPressed: () => _insert(context, ref, submit: false),
-              icon: const Icon(Icons.input_outlined),
-            ),
+          SerlinkIconButton(
+            key: ValueKey('terminal-snippet-insert-${snippet.id.value}'),
+            tooltip: context.l10n.snippetInsertTooltip,
+            constraints: size,
+            onPressed: () => _insert(context, ref, submit: false),
+            icon: const Icon(Icons.input_outlined),
           ),
-          SerlinkTooltip(
-            message: context.l10n.snippetRunTooltip,
-            child: SerlinkIconButton(
-              key: ValueKey('terminal-snippet-run-${snippet.id.value}'),
-              onPressed: () => _insert(context, ref, submit: true),
-              icon: const Icon(Icons.play_arrow_outlined),
-            ),
+          SerlinkIconButton(
+            key: ValueKey('terminal-snippet-run-${snippet.id.value}'),
+            tooltip: context.l10n.snippetRunTooltip,
+            constraints: size,
+            onPressed: () => _insert(context, ref, submit: true),
+            icon: const Icon(Icons.play_arrow_outlined),
           ),
         ],
       ),
@@ -587,8 +611,13 @@ class _TerminalSnippetPickerRow extends ConsumerWidget {
     WidgetRef ref, {
     required bool submit,
   }) async {
-    await _insertSnippet(context, ref, snippet, submit: submit);
-    if (context.mounted) {
+    final inserted = await _insertSnippet(
+      context,
+      ref,
+      snippet,
+      submit: submit,
+    );
+    if (inserted && context.mounted) {
       Navigator.of(context).pop();
     }
   }
@@ -1222,7 +1251,7 @@ Set<String> _parseSnippetTags(String value) {
   };
 }
 
-Future<void> _insertSnippet(
+Future<bool> _insertSnippet(
   BuildContext context,
   WidgetRef ref,
   CommandSnippet snippet, {
@@ -1232,13 +1261,11 @@ Future<void> _insertSnippet(
     final confirmed = await _confirmDialog(
       context,
       title: context.l10n.snippetRunTitle,
-      body: _singleLineCommand(snippet.command),
+      body: snippet.command,
       confirmLabel: context.l10n.runAction,
       destructive: true,
     );
-    if (!confirmed) {
-      return;
-    }
+    if (!confirmed || !context.mounted) return false;
   }
   final inserted = ref
       .read(workspaceTabControllerProvider.notifier)
@@ -1253,6 +1280,7 @@ Future<void> _insertSnippet(
           : context.l10n.snippetNoTerminalSnack,
     );
   }
+  return inserted;
 }
 
 Future<void> _deleteSnippet(
@@ -1281,8 +1309,4 @@ Future<void> _deleteSnippet(
       _showSnackBar(context, context.l10n.snippetDeleteFailedSnack);
     }
   }
-}
-
-String _singleLineCommand(String command) {
-  return command.trim().split(RegExp(r'\s+')).join(' ');
 }

@@ -190,19 +190,75 @@ class _JumpHostLabel extends StatelessWidget {
   }
 }
 
-class _JumpHostPicker extends StatefulWidget {
+class _JumpHostPicker extends StatelessWidget {
   const _JumpHostPicker({required this.hosts});
 
   final List<HostSummary> hosts;
 
   @override
-  State<_JumpHostPicker> createState() => _JumpHostPickerState();
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    void select(HostSummary host) => Navigator.pop(context, host.id);
+    return SerlinkDialog(
+      maxWidth: 480,
+      title: Text(l10n.hostAddJumpHost),
+      content: _SearchableOptions<HostSummary>(
+        keyPrefix: 'jump-host',
+        hint: l10n.searchHostsPlaceholder,
+        items: hosts,
+        filter: filterHostSummaries,
+        onUniqueSubmit: select,
+        itemBuilder: (host) => SerlinkPressable(
+          key: ValueKey('jump-host-option-${host.id.value}'),
+          borderRadius: SerlinkRadii.control,
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+          onTap: () => select(host),
+          child: Row(
+            children: [
+              Expanded(child: _JumpHostLabel(host)),
+              Icon(Icons.add, color: context.tokens.textMuted, size: 18),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        SerlinkTextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(l10n.cancelAction),
+        ),
+      ],
+    );
+  }
 }
 
-class _JumpHostPickerState extends State<_JumpHostPicker> {
+/// Share the same bounded, keyboard-friendly picker across workspace dialogs.
+/// Submitting a search must never implicitly insert or execute a command.
+class _SearchableOptions<T> extends StatefulWidget {
+  const _SearchableOptions({
+    required this.keyPrefix,
+    required this.hint,
+    required this.items,
+    required this.filter,
+    required this.itemBuilder,
+    this.onUniqueSubmit,
+    this.spacing = 0,
+  });
+
+  final String keyPrefix;
+  final String hint;
+  final List<T> items;
+  final List<T> Function(List<T>, String) filter;
+  final Widget Function(T) itemBuilder;
+  final ValueChanged<T>? onUniqueSubmit;
+  final double spacing;
+
+  @override
+  State<_SearchableOptions<T>> createState() => _SearchableOptionsState<T>();
+}
+
+class _SearchableOptionsState<T> extends State<_SearchableOptions<T>> {
   final _search = TextEditingController();
   final _scroll = ScrollController();
-  late List<HostSummary> _results = widget.hosts;
 
   @override
   void dispose() {
@@ -213,7 +269,7 @@ class _JumpHostPickerState extends State<_JumpHostPicker> {
 
   void _filter(String query) {
     if (_scroll.hasClients) _scroll.jumpTo(0);
-    setState(() => _results = filterHostSummaries(widget.hosts, query));
+    setState(() {});
   }
 
   @override
@@ -221,98 +277,69 @@ class _JumpHostPickerState extends State<_JumpHostPicker> {
     final l10n = context.l10n;
     final touch = context.usesTouchControls;
     final ios = Theme.of(context).platform == TargetPlatform.iOS;
-    final shortList = widget.hosts.length <= 4;
-    return SerlinkDialog(
-      maxWidth: 480,
-      title: Text(l10n.hostAddJumpHost),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          if (!shortList) ...[
-            SerlinkTextField(
-              key: const ValueKey('jump-host-search'),
-              controller: _search,
-              autofocus: !touch,
-              autocorrect: false,
-              enableSuggestions: false,
-              textInputAction: TextInputAction.search,
-              onChanged: _filter,
-              onSubmitted: (_) {
-                if (_results.length == 1) {
-                  Navigator.pop(context, _results.single.id);
-                }
-              },
-              decoration: InputDecoration(
-                hintText: l10n.searchHostsPlaceholder,
-                prefixIcon: Padding(
-                  padding: EdgeInsetsDirectional.only(start: ios ? 10 : 0),
-                  child: const Icon(Icons.search, size: 18),
-                ),
-                suffixIcon: _search.text.isEmpty
-                    ? null
-                    : SerlinkIconButton(
-                        tooltip: l10n.clearSearchTooltip,
-                        onPressed: () {
-                          _search.clear();
-                          _filter('');
-                        },
-                        icon: const Icon(Icons.close, size: 16),
-                      ),
+    final shortList = widget.items.length <= 4 && _search.text.isEmpty;
+    final results = widget.filter(widget.items, _search.text);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (!shortList) ...[
+          SerlinkTextField(
+            key: ValueKey('${widget.keyPrefix}-search'),
+            controller: _search,
+            autofocus: !touch,
+            autocorrect: false,
+            enableSuggestions: false,
+            textInputAction: TextInputAction.search,
+            onChanged: _filter,
+            onSubmitted: (_) {
+              if (results.length == 1) {
+                widget.onUniqueSubmit?.call(results.single);
+              }
+            },
+            decoration: InputDecoration(
+              hintText: widget.hint,
+              prefixIcon: Padding(
+                padding: EdgeInsetsDirectional.only(start: ios ? 10 : 0),
+                child: const Icon(Icons.search, size: 18),
               ),
-            ),
-            const SizedBox(height: 8),
-          ],
-          Flexible(
-            child: SizedBox(
-              height: ios ? double.infinity : (shortList ? null : 340),
-              child: _results.isEmpty
-                  ? Center(child: Text(l10n.hostsNoMatchesTitle))
-                  : Scrollbar(
-                      controller: _scroll,
-                      thumbVisibility: !touch,
-                      child: SerlinkScrollFade(
-                        child: ListView.builder(
-                          key: const ValueKey('jump-host-results'),
-                          shrinkWrap: shortList,
-                          controller: _scroll,
-                          padding: const EdgeInsetsDirectional.only(end: 8),
-                          itemCount: _results.length,
-                          itemBuilder: (context, index) {
-                            final host = _results[index];
-                            return SerlinkPressable(
-                              key: ValueKey(
-                                'jump-host-option-${host.id.value}',
-                              ),
-                              borderRadius: SerlinkRadii.control,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 9,
-                              ),
-                              onTap: () => Navigator.pop(context, host.id),
-                              child: Row(
-                                children: [
-                                  Expanded(child: _JumpHostLabel(host)),
-                                  Icon(
-                                    Icons.add,
-                                    color: context.tokens.textMuted,
-                                    size: 18,
-                                  ),
-                                ],
-                              ),
-                            );
-                          },
-                        ),
-                      ),
+              suffixIcon: _search.text.isEmpty
+                  ? null
+                  : SerlinkIconButton(
+                      tooltip: l10n.clearSearchTooltip,
+                      onPressed: () {
+                        _search.clear();
+                        _filter('');
+                      },
+                      icon: const Icon(Icons.close, size: 16),
                     ),
             ),
           ),
+          const SizedBox(height: 8),
         ],
-      ),
-      actions: [
-        SerlinkTextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(l10n.cancelAction),
+        Flexible(
+          child: SizedBox(
+            height: shortList ? null : (ios ? double.infinity : 340),
+            child: results.isEmpty
+                ? Center(child: Text(l10n.hostsNoMatchesTitle))
+                : Scrollbar(
+                    controller: _scroll,
+                    thumbVisibility: !touch,
+                    child: SerlinkScrollFade(
+                      child: ListView.separated(
+                        key: ValueKey('${widget.keyPrefix}-results'),
+                        shrinkWrap: shortList,
+                        controller: _scroll,
+                        padding: const EdgeInsetsDirectional.only(end: 8),
+                        itemCount: results.length,
+                        itemBuilder: (_, index) =>
+                            widget.itemBuilder(results[index]),
+                        separatorBuilder: (_, _) =>
+                            SizedBox(height: widget.spacing),
+                      ),
+                    ),
+                  ),
+          ),
         ),
       ],
     );

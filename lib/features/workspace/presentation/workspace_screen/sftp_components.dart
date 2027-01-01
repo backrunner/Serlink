@@ -159,31 +159,35 @@ class _SftpDefaultDirectoryDialogState
       title: Text(l10n.sftpDefaultDirectoryDialogTitle),
       content: SizedBox(
         width: 480,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            SerlinkAlert.warning(
-              message: l10n.sftpDefaultDirectoryFailedMessage(
-                widget.failedPath,
-                widget.failureMessage,
+        child: SerlinkScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SerlinkAlert.warning(
+                message: l10n.sftpDefaultDirectoryFailedMessage(
+                  widget.failedPath,
+                  widget.failureMessage,
+                ),
+                compact: true,
               ),
-              compact: true,
-            ),
-            const SizedBox(height: 12),
-            SerlinkTextField(
-              key: const ValueKey('sftp-default-directory-field'),
-              controller: _controller,
-              autofocus: true,
-              decoration: InputDecoration(
-                labelText: l10n.sftpStartFolderLabel,
-                hintText: l10n.sftpStartFolderHint,
-                errorText: _errorMessage,
+              const SizedBox(height: 12),
+              SerlinkTextField(
+                key: const ValueKey('sftp-default-directory-field'),
+                controller: _controller,
+                autofocus: true,
+                autocorrect: false,
+                enableSuggestions: false,
+                decoration: InputDecoration(
+                  labelText: l10n.sftpStartFolderLabel,
+                  hintText: l10n.sftpStartFolderHint,
+                  errorText: _errorMessage,
+                ),
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => _submit(),
               ),
-              textInputAction: TextInputAction.done,
-              onSubmitted: (_) => _submit(),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
       actions: [
@@ -214,12 +218,7 @@ class _SftpDefaultDirectoryDialogState
 
 class _SftpEntryRow extends StatelessWidget {
   const _SftpEntryRow({
-    required this.name,
-    required this.typeLabel,
-    required this.icon,
-    required this.sizeLabel,
-    required this.permissionsLabel,
-    required this.metadataLabel,
+    required this.entry,
     required this.onTap,
     required this.onRename,
     required this.onMove,
@@ -228,232 +227,149 @@ class _SftpEntryRow extends StatelessWidget {
     required this.onDownload,
   });
 
-  final String name;
-  final String typeLabel;
-  final IconData icon;
-  final String sizeLabel;
-  final String permissionsLabel;
-  final String metadataLabel;
-  final VoidCallback? onTap;
-  final VoidCallback? onRename;
-  final VoidCallback? onMove;
-  final VoidCallback? onChmod;
-  final VoidCallback? onDelete;
+  final SftpEntry entry;
+  final VoidCallback onTap;
+  final VoidCallback onRename;
+  final VoidCallback onMove;
+  final VoidCallback onChmod;
+  final VoidCallback onDelete;
   final VoidCallback? onDownload;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final directory = entry.type == SftpEntryType.directory;
+    final size = directory ? '' : _formatBytes(entry.size);
+    final permissions = entry.permissions?.symbolic ?? '';
+    final type = _entryTypeLabel(l10n, entry.type);
+    final metadata = _sftpEntryMetadataLabel(l10n, entry);
+    final actions = [
+      if (onDownload != null)
+        SerlinkMenuAction(
+          label: l10n.downloadAction,
+          onPressed: onDownload,
+          icon: Icons.download_outlined,
+        ),
+      SerlinkMenuAction(
+        label: l10n.renameAction,
+        onPressed: onRename,
+        icon: Icons.drive_file_rename_outline,
+      ),
+      SerlinkMenuAction(
+        label: l10n.moveAction,
+        onPressed: onMove,
+        icon: Icons.drive_file_move_outline,
+      ),
+      SerlinkMenuAction(
+        label: l10n.sftpChangePermissionsTitle,
+        onPressed: onChmod,
+        icon: Icons.admin_panel_settings_outlined,
+      ),
+      SerlinkMenuAction(
+        label: l10n.deleteAction,
+        onPressed: onDelete,
+        icon: Icons.delete_outline,
+      ),
+    ];
+    final details = [
+      entry.path,
+      l10n.joinMetadata([type, if (size.isNotEmpty) size]),
+      if (permissions.isNotEmpty) permissions,
+      if (metadata.isNotEmpty) metadata,
+    ];
     return LayoutBuilder(
       builder: (context, constraints) {
-        final compact = constraints.maxWidth < 560;
-        if (compact) {
-          return _CompactSftpEntryRow(
-            name: name,
-            typeLabel: typeLabel,
-            icon: icon,
-            sizeLabel: sizeLabel,
-            permissionsLabel: permissionsLabel,
-            metadataLabel: metadataLabel,
-            onTap: onTap,
-            onRename: onRename,
-            onMove: onMove,
-            onChmod: onChmod,
-            onDelete: onDelete,
-            onDownload: onDownload,
-          );
-        }
+        final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+        final compact =
+            context.usesTouchControls ||
+            constraints.maxWidth < 220 + 320 * scale;
+        final showType =
+            entry.type == SftpEntryType.symlink ||
+            entry.type == SftpEntryType.unknown ||
+            (permissions.isEmpty && size.isEmpty);
+        final subtitle = compact
+            ? l10n.joinMetadata([
+                if (showType) type,
+                if (permissions.isNotEmpty) permissions,
+                if (size.isNotEmpty) size,
+              ])
+            : l10n.joinMetadata([type, if (metadata.isNotEmpty) metadata]);
+        final title = Text(
+          entry.name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        );
         return SerlinkListTile(
           dense: true,
-          leading: Icon(icon),
-          title: Text(name, overflow: TextOverflow.ellipsis),
+          leading: Icon(
+            directory ? Icons.folder_outlined : Icons.description_outlined,
+          ),
+          title: compact
+              ? title
+              : SerlinkTooltip(message: details.join('\n'), child: title),
           subtitle: Text(
-            l10n.joinMetadata([
-              typeLabel,
-              if (metadataLabel.isNotEmpty) metadataLabel,
-            ]),
+            subtitle,
+            maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(sizeLabel, overflow: TextOverflow.ellipsis),
-              const SizedBox(width: 16),
-              // Permission strings look like `drwxr-xr-x`; keep a fixed
-              // column so rows stay aligned.
-              SizedBox(width: 88, child: Text(permissionsLabel)),
-              _SftpEntryActionButton(
-                tooltip: l10n.downloadAction,
-                onPressed: onDownload,
-                icon: const Icon(Icons.download_outlined, size: 16),
-              ),
-              _SftpEntryActionButton(
-                tooltip: l10n.renameAction,
-                onPressed: onRename,
-                icon: const Icon(Icons.drive_file_rename_outline, size: 16),
-              ),
-              _SftpEntryActionButton(
-                tooltip: l10n.moveAction,
-                onPressed: onMove,
-                icon: const Icon(Icons.drive_file_move_outline, size: 16),
-              ),
-              _SftpEntryActionButton(
-                tooltip: l10n.sftpChangePermissionsTitle,
-                onPressed: onChmod,
-                icon: const Icon(Icons.admin_panel_settings_outlined, size: 16),
-              ),
-              _SftpEntryActionButton(
-                tooltip: l10n.deleteAction,
-                onPressed: onDelete,
-                icon: const Icon(Icons.delete_outline, size: 16),
-              ),
-            ],
-          ),
+          trailing: compact
+              ? SerlinkMenuButton(
+                  key: ValueKey('sftp-entry-actions-${entry.path}'),
+                  constraints: const BoxConstraints.tightFor(
+                    width: 44,
+                    height: 44,
+                  ),
+                  tooltip: l10n.sftpEntryActionsTooltip,
+                  icon: const Icon(Icons.more_horiz, size: 20),
+                  actions: [
+                    SerlinkMenuAction(
+                      label: l10n.viewDetailsAction,
+                      icon: Icons.info_outline,
+                      onPressed: () => _showDetails(context, details),
+                    ),
+                    ...actions,
+                  ],
+                )
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(size),
+                    const SizedBox(width: 16),
+                    SizedBox(width: 96 * scale, child: Text(permissions)),
+                    if (onDownload == null) const SizedBox(width: 30),
+                    for (final action in actions)
+                      SerlinkIconButton(
+                        constraints: const BoxConstraints.tightFor(
+                          width: 30,
+                          height: 30,
+                        ),
+                        tooltip: action.label,
+                        onPressed: action.onPressed,
+                        icon: Icon(action.icon, size: 16),
+                      ),
+                  ],
+                ),
           onTap: onTap,
         );
       },
     );
   }
-}
 
-class _CompactSftpEntryRow extends StatelessWidget {
-  const _CompactSftpEntryRow({
-    required this.name,
-    required this.typeLabel,
-    required this.icon,
-    required this.sizeLabel,
-    required this.permissionsLabel,
-    required this.metadataLabel,
-    required this.onTap,
-    required this.onRename,
-    required this.onMove,
-    required this.onChmod,
-    required this.onDelete,
-    required this.onDownload,
-  });
-
-  final String name;
-  final String typeLabel;
-  final IconData icon;
-  final String sizeLabel;
-  final String permissionsLabel;
-  final String metadataLabel;
-  final VoidCallback? onTap;
-  final VoidCallback? onRename;
-  final VoidCallback? onMove;
-  final VoidCallback? onChmod;
-  final VoidCallback? onDelete;
-  final VoidCallback? onDownload;
-
-  @override
-  Widget build(BuildContext context) {
+  void _showDetails(BuildContext context, List<String> details) {
     final l10n = context.l10n;
-    final t = context.tokens;
-    final metadataParts = [
-      typeLabel,
-      if (permissionsLabel.isNotEmpty) permissionsLabel,
-      if (sizeLabel.isNotEmpty) sizeLabel,
-      if (metadataLabel.isNotEmpty) metadataLabel,
-    ];
-
-    return SerlinkPressable(
-      onTap: onTap,
-      borderRadius: BorderRadius.zero,
-      padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, size: 20, color: t.textSecondary),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: t.textPrimary,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 2,
-                  children: [
-                    for (final part in metadataParts)
-                      Text(
-                        part,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: t.textSecondary,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          Wrap(
-            spacing: 2,
-            runSpacing: 2,
-            alignment: WrapAlignment.end,
-            children: [
-              _SftpEntryActionButton(
-                tooltip: l10n.downloadAction,
-                onPressed: onDownload,
-                icon: const Icon(Icons.download_outlined, size: 16),
-              ),
-              _SftpEntryActionButton(
-                tooltip: l10n.renameAction,
-                onPressed: onRename,
-                icon: const Icon(Icons.drive_file_rename_outline, size: 16),
-              ),
-              _SftpEntryActionButton(
-                tooltip: l10n.moveAction,
-                onPressed: onMove,
-                icon: const Icon(Icons.drive_file_move_outline, size: 16),
-              ),
-              _SftpEntryActionButton(
-                tooltip: l10n.sftpChangePermissionsTitle,
-                onPressed: onChmod,
-                icon: const Icon(Icons.admin_panel_settings_outlined, size: 16),
-              ),
-              _SftpEntryActionButton(
-                tooltip: l10n.deleteAction,
-                onPressed: onDelete,
-                icon: const Icon(Icons.delete_outline, size: 16),
-              ),
-            ],
+    showSerlinkDialog<void>(
+      context: context,
+      builder: (context) => SerlinkDialog(
+        maxWidth: _adaptiveDialogWidth(context, _dialogWidthPrompt),
+        title: Text(entry.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+        content: SerlinkScrollView(child: SelectableText(details.join('\n'))),
+        actions: [
+          SerlinkTextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(l10n.closeAction),
           ),
         ],
       ),
-    );
-  }
-}
-
-class _SftpEntryActionButton extends StatelessWidget {
-  const _SftpEntryActionButton({
-    required this.tooltip,
-    required this.onPressed,
-    required this.icon,
-  });
-
-  final String tooltip;
-  final VoidCallback? onPressed;
-  final Widget icon;
-
-  @override
-  Widget build(BuildContext context) {
-    return SerlinkIconButton(
-      visualDensity: VisualDensity.compact,
-      constraints: const BoxConstraints.tightFor(width: 30, height: 30),
-      tooltip: tooltip,
-      onPressed: onPressed,
-      icon: icon,
     );
   }
 }

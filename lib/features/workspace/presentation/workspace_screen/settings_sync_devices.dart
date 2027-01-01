@@ -1,33 +1,10 @@
 part of '../workspace_screen.dart';
 
-String _syncDevicesSubtitle(
-  AppLocalizations l10n,
-  List<SyncDeviceMetadata> devices, {
-  required bool mobile,
-}) {
-  if (devices.isEmpty) {
-    return l10n.syncDevicesWillRegister;
-  }
-  if (mobile) {
-    return l10n.syncDevicesRegisteredSubtitle(devices.length);
-  }
-  if (devices.length == 1) {
-    return l10n.syncDeviceSingleSubtitle(devices.single.displayName);
-  }
-  final latest = [...devices]
-    ..sort((a, b) => b.lastSeenAt.compareTo(a.lastSeenAt));
-  return l10n.syncDevicesMultipleSubtitle(
-    devices.length,
-    latest.first.displayName,
-  );
-}
-
 Future<void> _showSyncDevicesDialog(
   BuildContext context,
   WidgetRef ref,
-  List<SyncDeviceMetadata> devices, {
-  bool allowReset = false,
-}) async {
+  List<SyncDeviceMetadata> devices,
+) async {
   final localDevice = await ref
       .read(syncDeviceServiceProvider)
       .readLocalDevice();
@@ -41,16 +18,12 @@ Future<void> _showSyncDevicesDialog(
       localDeviceId: localDevice?.id,
       onDelete: (device) =>
           _deleteSyncDevice(context, dialogContext, ref, device),
-      onReset: allowReset
-          ? () {
-              unawaited(() async {
-                final reset = await _rotateSyncDevice(dialogContext, ref);
-                if (reset && dialogContext.mounted) {
-                  Navigator.of(dialogContext).pop();
-                }
-              }());
-            }
-          : null,
+      onReset: () async {
+        final reset = await _rotateSyncDevice(dialogContext, ref);
+        if (reset && dialogContext.mounted) {
+          Navigator.of(dialogContext).pop();
+        }
+      },
     ),
   );
 }
@@ -133,13 +106,13 @@ class _SyncDevicesDialog extends StatelessWidget {
     required this.devices,
     required this.localDeviceId,
     required this.onDelete,
-    this.onReset,
+    required this.onReset,
   });
 
   final List<SyncDeviceMetadata> devices;
   final String? localDeviceId;
   final Future<void> Function(SyncDeviceMetadata device) onDelete;
-  final VoidCallback? onReset;
+  final VoidCallback onReset;
 
   @override
   Widget build(BuildContext context) {
@@ -172,12 +145,11 @@ class _SyncDevicesDialog extends StatelessWidget {
         ],
       ),
       actions: [
-        if (onReset != null)
-          SerlinkTextButton(
-            key: const ValueKey('sync-devices-dialog-reset-button'),
-            onPressed: onReset,
-            child: Text(l10n.syncResetAction),
-          ),
+        SerlinkTextButton(
+          key: const ValueKey('sync-devices-dialog-reset-button'),
+          onPressed: onReset,
+          child: Text(l10n.syncResetAction),
+        ),
         SerlinkTextButton(
           onPressed: () => Navigator.of(context).pop(),
           child: Text(l10n.closeAction),

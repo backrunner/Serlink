@@ -6,7 +6,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:serlink/app/app_dependencies.dart';
 import 'package:serlink/app/serlink_app.dart';
-import 'package:serlink/core/ids/entity_id.dart';
 import 'package:serlink/core/logging/offline_diagnostic_logger.dart';
 import 'package:serlink/database/database_recovery.dart';
 import 'package:serlink/database/serlink_database.dart';
@@ -105,7 +104,9 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Apply merge'));
-      await _pumpUntilFound(tester, find.text('Keep local records?'));
+      await _pumpUntilFound(tester, find.text('Apply selected changes?'));
+      expect(find.text('Keep local records?'), findsNothing);
+      expect(find.textContaining('replace conflicting fields'), findsOneWidget);
       await tester.tap(find.text('Apply merge').last);
       await tester.pumpAndSettle();
 
@@ -119,7 +120,7 @@ void main() {
   );
 
   testWidgets(
-    'renders unsupported conflict card in narrow layout and blocks field merge',
+    'narrow screens can resolve whole records with explicit confirmation',
     (tester) async {
       final remote = _InMemorySyncProvider();
       final harness = await _pumpUnlockedWorkspace(
@@ -133,13 +134,31 @@ void main() {
       );
       await _configureWebDav(harness.container);
 
+      await harness.container
+          .read(hostWriteServiceProvider)
+          .createPasswordHost(
+            const PasswordHostDraft(
+              displayName: 'Production Key',
+              hostname: 'prod.example.test',
+              username: 'ops',
+              port: 22,
+              password: 'pw',
+              tags: {},
+            ),
+          );
+      await harness.container
+          .read(syncRunServiceProvider)
+          .pushEncryptedSnapshot(remote);
+      final record =
+          (await harness.container.read(vaultRecordRepositoryProvider).list())
+              .firstWhere((record) => record.type == 'host');
       final unsupported = SyncRecordConflict(
-        id: VaultRecordId('secret-1'),
-        type: 'secret',
-        localRevision: 'rev-1',
+        id: record.id,
+        type: record.type,
+        localRevision: record.revision,
         remoteRevision: 'rev-2',
         title: 'Production Key',
-        subtitle: 'Secret',
+        subtitle: 'Host',
         fieldSet: null,
       );
       harness.container
@@ -158,14 +177,24 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Review sync conflicts'), findsOneWidget);
-      await tester.tap(find.text('Apply merge'));
+      expect(find.text('Apply merge'), findsNothing);
+      expect(find.text('Production Key'), findsOneWidget);
+      await tester.tap(find.text('Use remote'));
       await tester.pumpAndSettle();
-      // Dialog stays open because unsupported conflicts cannot be field-merged.
-      expect(find.text('Review sync conflicts'), findsOneWidget);
-
+      expect(find.text('Use remote records?'), findsOneWidget);
       await tester.tap(find.text('Cancel').last);
       await tester.pumpAndSettle();
+      expect(find.text('Review sync conflicts'), findsOneWidget);
+      expect(harness.container.read(syncConflictControllerProvider), [
+        unsupported,
+      ]);
+      await tester.tap(find.text('Keep local'));
+      await tester.pumpAndSettle();
+      expect(find.text('Keep local records?'), findsOneWidget);
+      await tester.tap(find.text('Keep local').last);
+      await tester.pumpAndSettle();
       expect(find.text('Review sync conflicts'), findsNothing);
+      expect(harness.container.read(syncConflictControllerProvider), isEmpty);
     },
   );
 

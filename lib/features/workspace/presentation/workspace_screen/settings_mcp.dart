@@ -75,6 +75,7 @@ class _McpManagerDialogState extends ConsumerState<_McpManagerDialog>
     with WidgetsBindingObserver {
   var _tab = _McpConfigTab.http;
   var _installExpanded = false;
+  var _showDetails = false;
   var _notificationStatus = 'unavailable';
   var _requestingNotifications = false;
   final _installingSkills = <String>{};
@@ -134,24 +135,27 @@ class _McpManagerDialogState extends ConsumerState<_McpManagerDialog>
             'denied' => l10n.mcpApprovalNotificationsDenied,
             _ => l10n.mcpApprovalNotificationsUnavailable,
           },
-          action: _SettingsTextButton(
-            key: const ValueKey('mcp-approval-notification-settings'),
-            onPressed:
-                _requestingNotifications || _notificationStatus == 'unavailable'
-                ? null
-                : () => unawaited(_configureNotifications()),
-            child: Text(
-              _notificationStatus == 'notDetermined'
-                  ? l10n.mcpApprovalEnableAction
-                  : l10n.mcpApprovalSystemSettingsAction,
-            ),
+          action: _notificationStatus == 'unavailable'
+              ? null
+              : _SettingsTextButton(
+                  key: const ValueKey('mcp-approval-notification-settings'),
+                  onPressed: _requestingNotifications
+                      ? null
+                      : () => unawaited(_configureNotifications()),
+                  child: Text(
+                    _notificationStatus == 'notDetermined'
+                        ? l10n.mcpApprovalEnableAction
+                        : l10n.mcpApprovalSystemSettingsAction,
+                  ),
+                ),
+        ),
+        if (_showDetails) ...[
+          const SizedBox(height: 8),
+          Text(
+            l10n.mcpApprovalWaitHint,
+            style: Theme.of(context).textTheme.bodySmall,
           ),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          l10n.mcpApprovalWaitHint,
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
+        ],
       ],
     );
   }
@@ -170,7 +174,16 @@ class _McpManagerDialogState extends ConsumerState<_McpManagerDialog>
 
     return SerlinkDialog(
       maxWidth: _adaptiveDialogWidth(context, _dialogWidthManagement),
-      title: Text(l10n.settingsMcpSection),
+      title: Row(
+        children: [
+          Expanded(child: Text(l10n.settingsMcpSection)),
+          _SettingsDetailsButton(
+            key: const ValueKey('settings-mcp-details'),
+            expanded: _showDetails,
+            onPressed: () => setState(() => _showDetails = !_showDetails),
+          ),
+        ],
+      ),
       content: SerlinkScrollView(
         key: const ValueKey('settings-mcp-scroll'),
         child: Column(
@@ -180,11 +193,11 @@ class _McpManagerDialogState extends ConsumerState<_McpManagerDialog>
             const SizedBox(height: 12),
             _buildNotificationCard(l10n),
             const SizedBox(height: 12),
-            const _McpHostPrivacySection(),
+            _McpHostPrivacySection(showDetails: _showDetails),
             const SizedBox(height: 12),
             const _McpCommandGuardSection(),
             const SizedBox(height: 12),
-            const _McpCommandApprovalSection(),
+            _McpCommandApprovalSection(showDetails: _showDetails),
             const SizedBox(height: 12),
             const _McpSftpApprovalSection(),
             const SizedBox(height: 18),
@@ -274,12 +287,14 @@ class _McpManagerDialogState extends ConsumerState<_McpManagerDialog>
                       ),
                     ],
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    _mcpServerSubtitle(l10n, serverState, url),
-                    style: Theme.of(context).textTheme.bodySmall
-                        ?.copyWith(color: t.textSecondary),
-                  ),
+                  if (serverState.lastError != null || url != null) ...[
+                    const SizedBox(height: 2),
+                    Text(
+                      serverState.lastError ?? url!,
+                      style: Theme.of(context).textTheme.bodySmall
+                          ?.copyWith(color: t.textSecondary),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -297,67 +312,73 @@ class _McpManagerDialogState extends ConsumerState<_McpManagerDialog>
             ),
           ],
         ),
-        const _McpCardGap(),
-        Row(
-          children: [
-            SizedBox.square(
-              dimension: 18,
-              child: Icon(Icons.key_outlined, size: 16, color: t.textSecondary),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    l10n.settingsMcpTokenTitle,
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: t.textMuted,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  if (token == null)
+        if (token != null || _showDetails) ...[
+          const _McpCardGap(),
+          Row(
+            children: [
+              SizedBox.square(
+                dimension: 18,
+                child: Icon(
+                  Icons.key_outlined,
+                  size: 16,
+                  color: t.textSecondary,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     Text(
-                      l10n.settingsMcpTokenNotAvailable,
-                      style: Theme.of(context).textTheme.bodySmall
-                          ?.copyWith(color: t.textMuted),
-                    )
-                  else
-                    SerlinkScrollView(
-                      key: const ValueKey('settings-mcp-token-scroll'),
-                      scrollDirection: Axis.horizontal,
-                      child: SelectableText(
-                        token,
-                        style: TextStyle(
-                          color: t.textSecondary,
-                          fontFamily: _mcpMonoFontFamily,
-                          fontFamilyFallback: _mcpMonoFontFallback,
-                          fontSize: 12,
-                          height: 1.3,
-                        ),
+                      l10n.settingsMcpTokenTitle,
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: t.textMuted,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0,
                       ),
                     ),
-                ],
-              ),
-            ),
-            if (token != null) ...[
-              const SizedBox(width: 8),
-              SerlinkIconButton(
-                key: const ValueKey('settings-mcp-token-copy-button'),
-                tooltip: l10n.settingsMcpTokenCopyTooltip,
-                constraints: const BoxConstraints.tightFor(
-                  width: 30,
-                  height: 30,
+                    const SizedBox(height: 4),
+                    if (token == null)
+                      Text(
+                        l10n.settingsMcpTokenNotAvailable,
+                        style: Theme.of(context).textTheme.bodySmall
+                            ?.copyWith(color: t.textMuted),
+                      )
+                    else
+                      SerlinkScrollView(
+                        key: const ValueKey('settings-mcp-token-scroll'),
+                        scrollDirection: Axis.horizontal,
+                        child: SelectableText(
+                          token,
+                          style: TextStyle(
+                            color: t.textSecondary,
+                            fontFamily: _mcpMonoFontFamily,
+                            fontFamilyFallback: _mcpMonoFontFallback,
+                            fontSize: 12,
+                            height: 1.3,
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
-                iconSize: 15,
-                onPressed: () => unawaited(_copyMcpToken(context, token)),
-                icon: const Icon(Icons.copy_outlined),
               ),
+              if (token != null) ...[
+                const SizedBox(width: 8),
+                SerlinkIconButton(
+                  key: const ValueKey('settings-mcp-token-copy-button'),
+                  tooltip: l10n.settingsMcpTokenCopyTooltip,
+                  constraints: const BoxConstraints.tightFor(
+                    width: 30,
+                    height: 30,
+                  ),
+                  iconSize: 15,
+                  onPressed: () => unawaited(_copyMcpToken(context, token)),
+                  icon: const Icon(Icons.copy_outlined),
+                ),
+              ],
             ],
-          ],
-        ),
+          ),
+        ],
       ],
     );
   }
@@ -521,7 +542,9 @@ class _McpManagerDialogState extends ConsumerState<_McpManagerDialog>
             padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
             child: Row(
               children: [
-                _McpGroupLabel(title: l10n.settingsMcpInstallTitle),
+                Flexible(
+                  child: _McpGroupLabel(title: l10n.settingsMcpInstallTitle),
+                ),
                 if (targets.isNotEmpty) ...[
                   const SizedBox(width: 8),
                   Container(
@@ -770,8 +793,8 @@ class _McpManagerDialogState extends ConsumerState<_McpManagerDialog>
                             l10n.settingsMcpExistingConnectionGrant,
                           l10n.settingsMcpGrantExpiry,
                         ]),
-                  action: Row(
-                    mainAxisSize: MainAxisSize.min,
+                  action: Wrap(
+                    alignment: WrapAlignment.end,
                     children: [
                       if (grants[index].clientWide)
                         _SettingsTextButton(
@@ -847,7 +870,9 @@ class _McpManagerDialogState extends ConsumerState<_McpManagerDialog>
 }
 
 class _McpHostPrivacySection extends ConsumerStatefulWidget {
-  const _McpHostPrivacySection();
+  const _McpHostPrivacySection({required this.showDetails});
+
+  final bool showDetails;
   @override
   ConsumerState<_McpHostPrivacySection> createState() =>
       _McpHostPrivacySectionState();
@@ -867,7 +892,13 @@ class _McpHostPrivacySectionState
           title: l10n.settingsMcpStrictPrivacy,
           subtitle: setting.hasError
               ? l10n.settingsMcpPrivacyUnavailable
-              : l10n.settingsMcpStrictPrivacyDescription,
+              : widget.showDetails
+              ? l10n.settingsMcpStrictPrivacyDescription
+              : setting.value == null
+              ? null
+              : setting.value!
+              ? l10n.settingsMcpPrivacyStrictSummary
+              : l10n.settingsMcpPrivacyFullSummary,
           action: _SettingsSwitch(
             key: const ValueKey('settings-mcp-strict-privacy'),
             semanticsLabel: l10n.settingsMcpStrictPrivacy,
@@ -991,55 +1022,84 @@ class _McpListItem extends StatelessWidget {
   final IconData? icon;
   final String? iconAsset;
   final String title;
-  final String subtitle;
-  final Widget action;
+  final String? subtitle;
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
     final asset = iconAsset;
-    return Row(
+    final labels = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        SizedBox.square(
-          dimension: 18,
-          child: asset != null
-              ? Image.asset(
-                  asset,
-                  width: 18,
-                  height: 18,
-                  color: t.textPrimary,
-                  colorBlendMode: BlendMode.modulate,
-                )
-              : Icon(icon, size: 16, color: t.textSecondary),
+        Text(
+          title,
+          style: Theme.of(context).textTheme.titleSmall
+              ?.copyWith(fontWeight: FontWeight.w600, color: t.textPrimary),
         ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w600,
-                  color: t.textPrimary,
+        if (subtitle != null) ...[
+          const SizedBox(height: 2),
+          Text(
+            subtitle!,
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: t.textSecondary),
+          ),
+        ],
+      ],
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final stacked =
+            action != null &&
+            action is! _SettingsSwitch &&
+            (constraints.maxWidth < 460 ||
+                MediaQuery.textScalerOf(context).scale(14) > 18);
+        return Row(
+          crossAxisAlignment: stacked
+              ? CrossAxisAlignment.start
+              : CrossAxisAlignment.center,
+          children: [
+            SizedBox.square(
+              dimension: 18,
+              child: asset != null
+                  ? Image.asset(
+                      asset,
+                      width: 18,
+                      height: 18,
+                      color: t.textPrimary,
+                      colorBlendMode: BlendMode.modulate,
+                    )
+                  : Icon(icon, size: 16, color: t.textSecondary),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: stacked
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        labels,
+                        const SizedBox(height: 6),
+                        Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: action,
+                        ),
+                      ],
+                    )
+                  : labels,
+            ),
+            if (!stacked && action != null) ...[
+              const SizedBox(width: 8),
+              ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: constraints.maxWidth * .48,
                 ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                subtitle,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodySmall
-                    ?.copyWith(color: t.textSecondary),
+                child: action!,
               ),
             ],
-          ),
-        ),
-        const SizedBox(width: 8),
-        action,
-      ],
+          ],
+        );
+      },
     );
   }
 }

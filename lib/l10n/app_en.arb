@@ -35,12 +35,13 @@
   "hostsEmptyBody": "Import SSH config or add hosts to start a session.",
   "hostsAddAction": "Add Host",
   "sessionsEmptyTitle": "No active tabs",
-  "sessionsEmptyBody": "Open a host from Hosts to create a terminal or SFTP tab.",
+  "sessionsEmptyBody": "Choose a host for Terminal or SFTP.",
   "snippetsTitle": "Snippets",
   "snippetsLockedBody": "Unlock the vault to manage command snippets.",
   "snippetsLoading": "Loading encrypted snippets.",
   "snippetsNoMatchesBody": "No snippets match the current workspace search.",
   "snippetsAddTooltip": "Add snippet",
+  "snippetActionsTooltip": "Snippet actions",
   "snippetsEmptyTitle": "No Snippets",
   "snippetsEmptyBody": "Add command snippets to reuse frequent terminal commands.",
   "snippetsAddAction": "Add Snippet",
@@ -66,6 +67,7 @@
     }
   },
   "transfersClearAction": "Clear",
+  "transfersClearFilteredHint": "Clear the filter to remove all transfers.",
   "settingsTitle": "Settings",
   "settingsSubtitle": "Security, sync, import/export, and runtime controls.",
   "settingsGeneralSection": "General",
@@ -90,10 +92,6 @@
   "settingsVaultTitle": "Vault",
   "settingsVaultPreparing": "Preparing encrypted storage",
   "settingsVaultWaitingICloud": "Waiting for iCloud sync. Please wait.",
-  "settingsVaultNotCreatedPill": "Vault not created",
-  "settingsVaultLockedPill": "Vault locked",
-  "settingsVaultUnlockedPill": "Vault unlocked",
-  "settingsVaultLoadingPill": "Vault loading",
   "settingsVaultNotCreated": "Not created.",
   "settingsVaultLocked": "Locked. Existing connections keep running.",
   "settingsVaultLockedMobile": "Locked",
@@ -220,7 +218,6 @@
   "settingsDataSection": "Data",
   "settingsImportExportTitle": "Import / Export",
   "settingsImportExportSubtitle": "Backups, OpenSSH files, certificates, known_hosts, and metadata.",
-  "settingsImportExportSubtitleMobile": "Backups and SSH data",
   "settingsOpenAction": "Open",
   "settingsRuntimeSection": "Runtime",
   "settingsDiagnosticBundleTitle": "Diagnostic logs",
@@ -604,7 +601,7 @@
       }
     }
   },
-  "securityAgentAccessWarning": "Until Serlink quits or you revoke access, the agent can open new sessions on this host, run commands, read terminal output, list remote files and download files.",
+  "securityAgentAccessWarning": "The agent can open new sessions on this host, run commands, read terminal output, list remote files and download them.",
   "securityAgentCommandTitle": "Agent command confirmation",
   "securityAgentCommandBody": "{client} wants to run a command on {host}.",
   "@securityAgentCommandBody": {
@@ -638,7 +635,6 @@
   "hostDisplayNameLabel": "Display name",
   "hostDisplayNameOptionalLabel": "Display name (optional)",
   "hostDisplayNameHostnameHint": "Same as hostname",
-  "hostDisplayNameHostnameHelper": "Leave blank to use the hostname.",
   "hostHostnameLabel": "Hostname",
   "hostPortLabel": "Port",
   "hostUsernameLabel": "Username",
@@ -676,9 +672,7 @@
   "credentialPrivateKeyImportFailed": "Could not read the private key file. Choose a non-empty UTF-8 text file.",
   "hostKeyPassphraseLabel": "Key passphrase",
   "hostAdvancedConnectionTitle": "Connection options",
-  "hostPortForwardingLocalHint": "Start these local forwards with every SSH session.",
-  "hostPortForwardingRemoteHint": "Start these remote forwards with every SSH session.",
-  "hostPortForwardingDynamicHint": "Start these SOCKS proxies with every SSH session.",
+  "hostPortForwardingHint": "Rules start with each SSH session.",
   "hostTimeoutLabel": "Timeout (s)",
   "hostKeepaliveLabel": "Keepalive (s)",
   "hostAutoReconnectLabel": "Auto reconnect",
@@ -733,6 +727,10 @@
   "agentHardwareKeyNote": "First load your hardware key into a compatible SSH agent (OpenSSH FIDO2 or smart card / PKCS#11). The agent handles device access, touch and PIN prompts.",
   "hostNoSavedCredentials": "No saved credentials are available yet.",
   "hostCredentialsHeading": "Credentials",
+  "hostHostnameRequired": "Enter a hostname.",
+  "hostUsernameRequired": "Enter a username.",
+  "hostPasswordRequired": "Enter a password.",
+  "hostCredentialOrder": "Authentication order",
   "hostEditCredentialTooltip": "Edit credential",
   "hostOtherCredentialsTitle": "Other credentials",
   "hostCredentialSearchHint": "Search name, username or type",
@@ -743,7 +741,7 @@
   "hostAddJumpHost": "Add jump host",
   "hostMoveJumpUp": "Move up",
   "hostMoveJumpDown": "Move down",
-  "hostPortNumberError": "Port must be a number.",
+  "hostPortNumberError": "Enter a port from 1 to 65535.",
   "hostSaveFailed": "Host could not be saved.",
   "hostConfigurationLoadFailed": "Host configuration could not be loaded.",
   "hostConnectionSettingsWholeNumbers": "Connection settings must be whole numbers.",
@@ -832,30 +830,11 @@
   "syncDevicesEmptyBody": "This device will be registered here after the first successful encrypted sync.",
   "syncDeviceRemoveTooltip": "Remove device",
   "syncDevicesWillRegister": "This device will be registered on first sync.",
-  "syncDeviceSingleSubtitle": "{name} registered for encrypted sync.",
-  "@syncDeviceSingleSubtitle": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
   "syncDevicesRegisteredSubtitle": "{count, plural, =1{1 device registered.} other{{count} devices registered.}}",
   "@syncDevicesRegisteredSubtitle": {
     "placeholders": {
       "count": {
         "type": "num"
-      }
-    }
-  },
-  "syncDevicesMultipleSubtitle": "{count} devices registered. Last writer: {name}.",
-  "@syncDevicesMultipleSubtitle": {
-    "placeholders": {
-      "count": {
-        "type": "num"
-      },
-      "name": {
-        "type": "String"
       }
     }
   },
@@ -978,6 +957,8 @@
   "copiedAction": "Copied",
   "clearAllAction": "Clear all",
   "selectAllAction": "Select all",
+  "selectMatchesAction": "Select matches",
+  "clearMatchesAction": "Clear matches",
   "restartAction": "Restart",
   "reconnectAction": "Reconnect",
   "windowCloseActiveTerminalsTitle": "Close active terminals?",
@@ -1083,6 +1064,14 @@
   "terminalFontSizeLabel": "Font size",
   "terminalLineHeightLabel": "Line height",
   "terminalScrollbackLabel": "Scrollback",
+  "terminalScrollbackCount": "{count} lines",
+  "@terminalScrollbackCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "terminalSaveForHostAction": "Save for host",
   "terminalUseGlobalAction": "Use global",
   "terminalFontLabel": "Font",
@@ -1090,7 +1079,7 @@
   "terminalSearchFontsHint": "Search fonts",
   "terminalSelectFontHint": "Select a font",
   "terminalCustomFamilyLabel": "Custom family",
-  "terminalCustomFamilyHelper": "Type an installed font family, then apply. Nerd Font icons use the built-in font with ordinary fonts.",
+  "terminalCustomFamilyHelper": "Missing icons use the built-in font.",
   "terminalCustomFamilyHint": "e.g. JetBrains Mono",
   "terminalApplyCustomFontTooltip": "Apply custom font",
   "terminalScanningFonts": "Scanning fonts",
@@ -1144,7 +1133,6 @@
   "vaultCreateTitle": "Create Vault",
   "vaultUnlockTitle": "Unlock Vault",
   "vaultCreateSubtitle": "Use a strong passphrase for hosts and keys.",
-  "vaultUnlockSubtitle": "Enter your passphrase to decrypt your workspace.",
   "vaultNewPassphraseLabel": "New passphrase",
   "vaultPassphraseLabel": "Passphrase",
   "vaultCreateAction": "Create Vault",
@@ -1214,7 +1202,6 @@
   "vaultLocalUnlockUnavailableError": "Biometric authentication is not available on this device.",
   "vaultEmptyPassphraseError": "Vault passphrase cannot be empty.",
   "vaultRecoveryKeyTitle": "Recovery Key",
-  "vaultRecoveryKeySaveInstruction": "Save this key before continuing.",
   "vaultRecoveryKeyWarningTitle": "Save this key now",
   "vaultRecoveryKeyWarningBody": "This key is shown only once. If it is lost, Serlink cannot retrieve it for you.",
   "vaultCopyRecoveryKeyAction": "Copy Recovery Key",
@@ -1268,7 +1255,6 @@
   "vaultResetTitle": "Reset Vault",
   "vaultRecoveryCodeTitle": "Recovery Code",
   "vaultResetSubtitle": "Reset only if you cannot unlock this vault with your passphrase or recovery code.",
-  "vaultRecoveryCodeSubtitle": "Enter your recovery code to unlock this vault.",
   "vaultRecoveryCodeLabel": "Recovery code",
   "vaultRecoveryCodeHelper": "Paste the full recovery code.",
   "vaultResetVaultAction": "Reset vault",
@@ -1313,11 +1299,13 @@
   "credentialCertificateLabel": "Certificate",
   "credentialImportCertificateTooltip": "Import certificate",
   "syncConflictReviewDialogTitle": "Review sync conflicts",
+  "syncConflictMergeTitle": "Apply selected changes?",
+  "syncConflictMergeBody": "The selected values will replace conflicting fields on this device and the remote server.",
   "syncConflictApplying": "Applying",
   "syncConflictApplyMergeAction": "Apply merge",
   "syncConflictLocalLabel": "Local",
   "syncConflictRemoteLabel": "Remote",
-  "syncConflictUnsupportedBody": "This record type currently requires whole-record resolution. Use the existing local or remote action for this conflict.",
+  "syncConflictUnsupportedBody": "Choose one version for all conflicting records.",
   "syncConflictFieldCount": "{count, plural, =1{1 field differs} other{{count} fields differ}}",
   "@syncConflictFieldCount": {
     "placeholders": {
@@ -1327,6 +1315,7 @@
     }
   },
   "sftpParentFolderTooltip": "Go to parent folder",
+  "sftpEntryActionsTooltip": "File actions",
   "sftpSearchPlaceholder": "Search files",
   "sftpHideHiddenFilesTooltip": "Hide hidden files",
   "sftpShowHiddenFilesTooltip": "Show hidden files",
@@ -1524,6 +1513,8 @@
     }
   },
   "transferRemoteMachineFallback": "Remote machine",
+  "transferLocalPathLabel": "Local path",
+  "transferRemotePathLabel": "Remote path",
   "transferFolderKind": "folder",
   "transferLinkKind": "link",
   "transferFileKind": "file",
@@ -1688,6 +1679,7 @@
   "exportFieldPublicKeyFingerprints": "public key fingerprints",
   "exportFieldCertificatePrincipals": "certificate principals",
   "cancelAction": "Cancel",
+  "viewDetailsAction": "View details",
   "selectAction": "Select",
   "searchAction": "Search",
   "settingsMcpGuardTitle": "Command protection",
@@ -1715,6 +1707,8 @@
   "settingsMcpGuardInvalid": "Check the model, connection settings and required API key.",
   "settingsMcpGuardSaveFailed": "Could not save protection settings. Please retry.",
   "settingsMcpStrictPrivacy": "Strict host privacy",
+  "settingsMcpPrivacyStrictSummary": "Agents discover only display names and IDs.",
+  "settingsMcpPrivacyFullSummary": "Authorized agents can see host addresses and connection settings.",
   "settingsMcpStrictPrivacyDescription": "Off by default: after discovery consent, agents can read host addresses and other connection settings. When enabled, discovery returns only display names and IDs. Startup commands and stored credentials are excluded. Authorized terminal output and files may contain sensitive data.",
   "settingsMcpPrivacyUnavailable": "Host privacy settings are unavailable. Host metadata access is blocked.",
   "demoBanner": "Demo mode: simulated terminal and remote files",
@@ -1737,9 +1731,10 @@
   "securityAgentDiscoveryBody": "{client} wants to discover your saved hosts and active remote connections.",
   "securityAgentDiscoveryStrict": "Share display names, IDs and connection states only. Addresses, usernames and startup commands are excluded. This does not grant terminal or file access.",
   "securityAgentDiscoveryFull": "Share host addresses, usernames, tags, remote paths, routing and connection settings, plus active connection names, IDs and states. Startup commands and stored credentials are excluded. This does not grant terminal or file access.",
-  "securityAgentSharingWarning": "The agent may send shared data to its AI provider under its own settings and policies. Terminal output and files may contain secrets or personal data. Allow only an agent you trust. You can revoke this permission in Settings > Agent access; it expires when Serlink quits.",
+  "securityAgentSharingWarning": "Only allow trusted agents. They may send data to their AI provider. Files and terminal output can contain secrets or personal data.",
   "securityAgentAttachBody": "{client} wants to read and control an existing connection to {host}.",
   "securityAgentAttachWarning": "This allows reading the existing terminal buffer and future output, running commands, listing remote files and downloading files on this connection. Closing agent access leaves your connection open.",
+  "securityAgentTemporaryAccess": "Access expires when Serlink quits. Revoke sooner in Settings → Agent access.",
   "securityAgentSessionIdLabel": "Connection ID: {id}",
   "settingsMcpDiscoveryGrant": "Host and connection discovery",
   "settingsMcpExistingConnectionGrant": "Existing connection",
@@ -1877,8 +1872,8 @@
   },
   "securityAgentClientAccessTitle": "Remember agent access",
   "securityAgentClientAccessBody": "Allow {client} to use Serlink on this device?",
-  "securityAgentClientAccessScope": "This grants access to discover hosts under the current privacy setting, open terminal and SFTP sessions, and control existing connections, including their terminal history, on all hosts. Command and SFTP operations follow your approval settings.",
-  "securityAgentClientAccessRemember": "Access is remembered across app restarts for clients using this name on this device. Revoke it anytime in Settings → Agent access.",
+  "securityAgentClientAccessScope": "Allow host discovery under your privacy settings, new terminal and SFTP sessions, and control of existing connections and their terminal history on all hosts. Command and SFTP approval settings still apply.",
+  "securityAgentClientAccessRemember": "Applies to clients with this name on this device across app restarts. Revoke in Settings → Agent access.",
   "securityAgentRememberAction": "Allow and remember",
   "settingsMcpRememberedClient": "Access to all hosts and connections is saved on this device.",
   "settingsMcpAuthorizationUnavailable": "Could not save agent access. Please try again.",
@@ -1926,23 +1921,23 @@
   "watchReviewClosed": "Withdrawn",
   "watchTestAlert": "Send test notification",
   "watchTestSending": "Sending…",
-  "watchTestHint": "Enable notifications on the paired iPhone, lock its screen and send a test. You can test once a minute.",
+  "watchTestHint": "Lock your iPhone to test alerts. One test per minute.",
   "watchTestSubmitted": "Test submitted to iCloud. Check your iPhone for delivery. You can retry after one minute.",
   "watchCheckAlerts": "Check notification settings",
   "watchPhoneHint": "Check approvals, send tasks and take control of your Mac’s watch.",
   "watchPairPhone": "Pair an iPhone",
   "watchPairMac": "Connect to your Mac",
-  "watchPairSteps": "On your Mac, open Settings, choose AI Watch, and show the pairing code. Scan only a code from your own Mac.",
-  "watchPairExplain": "Your Mac runs the work. Your iPhone signs each request. SSH credentials stay on the Mac.",
+  "watchPairSteps": "On your Mac, open Settings, then AI Watch. Scan only your own Mac’s code.",
+  "watchPairExplain": "iPhone signs requests. Your Mac runs them and keeps your SSH credentials.",
   "watchMacLocked": "Unlock the vault on this Mac to pair a device or change permissions.",
   "watchPhoneLocked": "Use biometrics to view private activity. Your local vault can stay locked.",
   "watchView": "View watch",
   "watchLock": "Lock watch",
   "watchTransport": "Connection method",
   "watchChangeTransport": "Change",
-  "watchRelayAlertsOff": "Open Approvals on iPhone to check for requests. Lock screen alerts require the same iCloud account on both devices.",
+  "watchRelayAlertsOff": "Check Approvals on iPhone. Alerts require the same iCloud account.",
   "watchOfficial": "Serlink relay",
-  "watchOfficialHint": "Connect to a live terminal without a relay key. Messages are end-to-end encrypted. The relay can see IP addresses and connection times.",
+  "watchOfficialHint": "Live terminal, no key needed. Messages are end-to-end encrypted. The relay sees IP addresses and connection times.",
   "watchOfficialError": "Could not connect to the Serlink relay. Check the network and device clock, then try again.",
   "watchOfficialBusy": "The Serlink relay is busy. Wait a minute before requesting another QR code.",
   "watchOfficialOnly": "Choose Serlink relay to use this address. No relay key is needed.",
@@ -1956,7 +1951,7 @@
   "watchRelayTrust": "Check this address against the one on your Mac. Connect only to a relay you trust.",
   "watchRelayKeyHint": "Enter the 43-character base64url key on this Mac only. Serlink uses it to issue tickets and does not save it.",
   "watchRelayAlerts": "Send approval alerts via iCloud",
-  "watchRelayAlertHint": "Both devices need the same iCloud account. The Mac sends only a random signal to iCloud when a review is needed. Enable notifications on iPhone after pairing.",
+  "watchRelayAlertHint": "Use the same iCloud account and enable iPhone notifications after pairing. iCloud receives only a random signal.",
   "watchRelayForeground": "Updates appear only while AI Watch is open. To get approval alerts, pair again with iCloud alerts enabled on the Mac.",
   "watchRelayCheck": "Verify and show QR code",
   "watchRelayConnectError": "Could not connect to the relay. Check the address, protocol version, key and device clock.",
@@ -1999,9 +1994,9 @@
   "watchForget": "Forget this Mac",
   "watchForgetHint": "This removes the pairing from this iPhone only. Stop any active work first. Remove the pairing on your Mac to revoke access there.",
   "watchAlerts": "Enable notifications",
-  "watchAlertsOn": "Notification permission and iCloud subscription are active.",
+  "watchAlertsOn": "iCloud alerts are on.",
   "watchAlertBody": "Open Serlink to check watch approvals or updates.",
-  "watchAlertHint": "Notifications hide hosts and commands. If an alert is missed, open the bell on Hosts to check your Mac. Expired requests can’t be approved.",
+  "watchAlertHint": "Alerts hide hosts and commands. Check the bell on Hosts before requests expire.",
   "watchReady": "Ready to set up",
   "watchIdle": "No active watch",
   "watchIdleHint": "Start a watch on the Mac to grant this iPhone access to one host.",
@@ -2213,7 +2208,7 @@
   "watchNeedIdentity": "To reconnect automatically, first add a separate private key in Credentials. Use a restricted SSH account.",
   "watchRootAccess": "This SSH login is root. Commands can change the entire system. Prefer a restricted account for unattended work.",
   "watchResumeHint": "Previously authorized clients can connect to this host again. Review their access in MCP settings.",
-  "watchSetupHint": "To send tasks from iPhone, choose On demand or Scheduled checks and turn on Codex in the next step.",
+  "watchSetupHint": "For iPhone tasks, choose On demand or Scheduled checks, then enable Codex.",
   "watchTasksOff": "Tasks are off for this watch. To accept tasks, enable Codex when setting up the next watch on the Mac.",
   "watchTransportError": "The watch link is unavailable. Check the network on both devices.",
   "watchMacIdleHint": "Choose a host and set the actions and time limit for this iPhone."

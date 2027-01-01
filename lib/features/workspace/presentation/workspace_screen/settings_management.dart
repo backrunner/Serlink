@@ -1,5 +1,30 @@
 part of '../workspace_screen.dart';
 
+class _SettingsDetailsButton extends StatelessWidget {
+  const _SettingsDetailsButton({
+    super.key,
+    required this.expanded,
+    required this.onPressed,
+  });
+
+  final bool expanded;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      expanded: expanded,
+      child: SerlinkIconButton(
+        tooltip: expanded
+            ? context.l10n.vaultRecoveryHideDetailsAction
+            : context.l10n.vaultRecoveryViewDetailsAction,
+        onPressed: onPressed,
+        icon: Icon(expanded ? Icons.info : Icons.info_outline),
+      ),
+    );
+  }
+}
+
 class _IOSLanguagePicker extends StatelessWidget {
   const _IOSLanguagePicker({required this.language, required this.onChanged});
 
@@ -58,6 +83,7 @@ class _IOSSettingsRow extends StatelessWidget {
     required this.icon,
     required this.title,
     this.subtitle,
+    this.helpText,
     this.subtitleWidget,
     this.action,
     this.leadingKey,
@@ -66,6 +92,7 @@ class _IOSSettingsRow extends StatelessWidget {
   final IconData icon;
   final String title;
   final String? subtitle;
+  final String? helpText;
   final Widget? subtitleWidget;
   final Widget? action;
   final Key? leadingKey;
@@ -85,7 +112,7 @@ class _IOSSettingsRow extends StatelessWidget {
                     subtitle!,
                     style: TextStyle(color: t.textSecondary, fontSize: 13),
                   ));
-        final labels = Column(
+        final text = Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -96,6 +123,9 @@ class _IOSSettingsRow extends StatelessWidget {
             ],
           ],
         );
+        final labels = helpText == null
+            ? text
+            : Tooltip(message: helpText!, child: text);
         return Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
           child: ConstrainedBox(
@@ -174,23 +204,19 @@ class _SettingsActionRow extends StatelessWidget {
         icon: icon,
         title: title,
         subtitle: subtitle,
+        helpText: helpText,
         subtitleWidget: subtitleWidget,
         action: action,
         leadingKey: leadingKey,
       );
     }
-    final subtitleStyle = Theme.of(
-      context,
-    ).textTheme.bodySmall?.copyWith(color: t.textSecondary);
-    Widget rowTitle({bool compact = false}) {
+    final subtitleStyle = Theme.of(context).textTheme.bodySmall
+        ?.copyWith(color: t.textSecondary);
+    Widget rowTitle() {
       final label = Text(
         title,
-        maxLines: compact ? 2 : null,
-        overflow: compact ? TextOverflow.ellipsis : null,
-        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-          fontWeight: FontWeight.w500,
-          color: t.textPrimary,
-        ),
+        style: Theme.of(context).textTheme.titleSmall
+            ?.copyWith(fontWeight: FontWeight.w500, color: t.textPrimary),
       );
       return helpText == null
           ? label
@@ -200,7 +226,7 @@ class _SettingsActionRow extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final compact = constraints.maxWidth < _settingsRowCompactBreakpoint;
-        final desktopSubtitle =
+        final description =
             subtitleWidget ??
             (subtitle == null || subtitle!.trim().isEmpty
                 ? null
@@ -217,7 +243,7 @@ class _SettingsActionRow extends StatelessWidget {
               subtitleGap: 1,
               leading: _SettingsRowIcon(icon: icon),
               title: rowTitle(),
-              subtitle: desktopSubtitle,
+              subtitle: description,
               trailing: action == null
                   ? null
                   : Padding(
@@ -230,24 +256,18 @@ class _SettingsActionRow extends StatelessWidget {
           );
         }
 
-        final effectiveSubtitle =
-            subtitleWidget ??
-            (subtitle == null || subtitle!.trim().isEmpty
-                ? null
-                : Tooltip(
-                    message: subtitle!,
-                    child: Text(
-                      subtitle!,
-                      maxLines: _settingsUseCompactControls(context) ? 1 : 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: subtitleStyle,
-                    ),
-                  ));
         final configuredActionWidth = compactActionWidth ?? actionWidth;
-        final slotWidth = math.min(
-          configuredActionWidth ?? _settingsMobileActionWidth,
-          configuredActionWidth ?? constraints.maxWidth * 0.42,
-        );
+        final stacked =
+            action != null &&
+            (MediaQuery.textScalerOf(context).scale(14) > 18 ||
+                constraints.maxWidth < 310);
+        final slotWidth = stacked
+            ? double.infinity
+            : configuredActionWidth ??
+                  math.min(
+                    _settingsMobileActionWidth,
+                    constraints.maxWidth * 0.42,
+                  );
         final actionSlot = action == null
             ? null
             : _SettingsActionSlot(
@@ -268,36 +288,27 @@ class _SettingsActionRow extends StatelessWidget {
         return Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
           child: Row(
-            crossAxisAlignment:
-                (effectiveSubtitle == null || actionSlot != null)
-                ? CrossAxisAlignment.center
-                : CrossAxisAlignment.start,
+            crossAxisAlignment: stacked
+                ? CrossAxisAlignment.start
+                : CrossAxisAlignment.center,
             children: [
-              Padding(
-                padding: EdgeInsets.only(
-                  top: effectiveSubtitle == null || actionSlot != null ? 0 : 2,
-                ),
-                child: _SettingsRowIcon(
-                  key: leadingKey,
-                  icon: icon,
-                  compact: true,
-                ),
-              ),
+              _SettingsRowIcon(key: leadingKey, icon: icon, compact: true),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    rowTitle(compact: true),
-                    if (effectiveSubtitle != null) ...[
+                    rowTitle(),
+                    if (description != null) ...[
                       const SizedBox(height: 2),
-                      effectiveSubtitle,
+                      description,
                     ],
+                    if (stacked) actionSlot!,
                   ],
                 ),
               ),
-              if (actionSlot != null) ...[
+              if (!stacked && actionSlot != null) ...[
                 const SizedBox(width: 10),
                 actionSlot,
               ],
@@ -599,15 +610,6 @@ Future<void> _setSshConfigAutoImport(
   }
 }
 
-String _vaultStatusPillLabel(AppLocalizations l10n, VaultState? state) {
-  return switch (state) {
-    VaultState.uninitialized => l10n.settingsVaultNotCreatedPill,
-    VaultState.locked => l10n.settingsVaultLockedPill,
-    VaultState.unlocked => l10n.settingsVaultUnlockedPill,
-    null => l10n.settingsVaultLoadingPill,
-  };
-}
-
 String _vaultStateLabel(
   AppLocalizations l10n,
   VaultSessionState? session,
@@ -697,13 +699,6 @@ String _settingsKnownHostsLocked(AppLocalizations l10n, bool mobile) {
     return l10n.settingsKnownHostsLocked;
   }
   return l10n.settingsKnownHostsLockedMobile;
-}
-
-String _settingsImportExportSubtitle(AppLocalizations l10n, bool mobile) {
-  if (!mobile) {
-    return l10n.settingsImportExportSubtitle;
-  }
-  return l10n.settingsImportExportSubtitleMobile;
 }
 
 Future<void> _setLocalVaultUnlock(
@@ -918,7 +913,9 @@ Future<void> _deleteIdentity(
     title: context.l10n.credentialDeleteTitle,
     body: linkedHosts.isEmpty
         ? context.l10n.credentialDeleteBody
-        : context.l10n.credentialDeleteLinkedBody(linkedHosts.join(', ')),
+        : context.l10n.credentialDeleteLinkedBody(
+            context.l10n.joinMetadata(linkedHosts),
+          ),
     confirmLabel: linkedHosts.isEmpty
         ? context.l10n.deleteAction
         : context.l10n.closeAction,

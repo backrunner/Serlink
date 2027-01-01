@@ -156,7 +156,9 @@ class _HostsSurface extends ConsumerWidget {
     final session = vaultSession.value;
     final vaultBusyReason =
         session?.busyReason ?? ref.watch(vaultSessionBusyReasonProvider);
-    final searchQuery = ref.watch(_workspaceSearchQueryProvider);
+    final searchQuery = ref.watch(
+      _workspaceSearchQueryProvider(WorkspaceArea.hosts),
+    );
     final sortOrder = ref.watch(_hostSortOrderProvider);
     final mobile = ref.watch(
       platformCapabilitiesProvider.select(
@@ -943,9 +945,7 @@ class _HostsHeader extends ConsumerWidget {
           Expanded(
             child: Align(
               alignment: Alignment.centerRight,
-              child: _WorkspaceHeaderSearch(
-                placeholder: l10n.searchHostsPlaceholder,
-              ),
+              child: const _WorkspaceHeaderSearch(area: WorkspaceArea.hosts),
             ),
           ),
           const SizedBox(width: 8),
